@@ -24,6 +24,10 @@ logging:
       # 하루 단위 롤링, 30일 보관, 파일당 최대 10MB (디스크 과다 사용 방지)
       max-history: 30
       max-file-size: 10MB
+      # 보관 중인 로그 전체 용량 상한 (Boot 기본값 0B = 무제한)
+      # 로그 폭증(오류 반복 등) 시에도 개인 PC 디스크를 보호하기 위해, 넘으면 가장 오래된 파일부터 삭제한다.
+      # 1년 보관 의무가 있는 접속기록·감사 로그는 DB 에 저장하므로 파일 로그 삭제와 무관하다. (ISMS L-1, L-2)
+      total-size-cap: 1GB
   level:
     root: INFO
     com.hairlounge.mirae: INFO
