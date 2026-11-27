@@ -8,7 +8,9 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.hamcrest.Matchers.containsStringIgnoringCase;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -51,5 +53,17 @@ class MiraeApplicationTests {
         // env 엔드포인트는 환경변수(비밀 값 포함 가능)를 보여주므로 절대 노출되면 안 된다.
         mockMvc.perform(get("/actuator/env"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @WithMockUser
+    @DisplayName("일반 JSON 응답의 Content-Type 에 charset=UTF-8 이 붙는다 (spring.servlet.encoding 설정 적용 확인)")
+    void jsonResponseDeclaresUtf8Charset() throws Exception {
+        // 회귀 방지 (T00-03): Spring Boot 4 에서 인코딩 설정 키가 server.servlet.encoding → spring.servlet.encoding 으로
+        // 이동했고, 옛 키는 오류 없이 무시되어 JSON 응답에 charset 이 빠지고 브라우저에서 한글이 깨졌다.
+        // 설정 키가 다시 틀어지면 이 테스트가 실패한다.
+        mockMvc.perform(get("/actuator/health"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", containsStringIgnoringCase("charset=UTF-8")));
     }
 }

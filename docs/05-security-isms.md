@@ -29,7 +29,7 @@
 | W-3 | CSRF | Spring Security CSRF + `SameSite=Strict` 쿠키 | T01-04 | ⬜ |
 | W-4 | 토큰 탈취 | HttpOnly 쿠키, 짧은 AT(15분), RT 회전 + 재사용 탐지 | T01-05 | ⬜ |
 | W-5 | 클릭재킹 등 | 보안 헤더: `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'self'`, `Referrer-Policy: same-origin` | T00-06 | ⬜ |
-| W-6 | 오류 정보 노출 | ProblemDetail에 스택트레이스/SQL 미노출, `server.error.include-*=never`, Whitelabel 비활성 | T00-03 | ⬜ |
+| W-6 | 오류 정보 노출 | ProblemDetail에 스택트레이스/SQL/예외 메시지 미노출(500은 일반 문구, 원인은 서버 로그만), 표준 예외 detail 공통 문구 교체, `errors[]`에 입력값 미포함, `server.error.include-*=never`, Whitelabel 비활성, 오류 페이지 주석은 파서 주석 | T00-03 | ✅ |
 | W-7 | 입력 검증 | Bean Validation(`@Valid`) — 길이/형식/범위, 서버측 금액 재계산 | 전 task | ⬜ |
 | W-8 | 권한 우회(IDOR) | 모든 단건 API에서 권한/소유 검증 (USER 취소는 본인 등록 건만) | 각 task | ⬜ |
 | W-9 | 관리 엔드포인트 노출 | actuator는 `health` 만, 127.0.0.1 바인딩 | T00-02 | ✅ |

@@ -166,12 +166,29 @@ sequenceDiagram
 | 400 | 입력 검증 실패, 업무상 잘못된 요청 | `INVALID_INPUT` (`errors`에 필드별 사유) |
 | 401 | 미인증, 토큰 만료, 로그인 실패 | `UNAUTHORIZED`, `LOGIN_FAILED`, `ACCOUNT_LOCKED` |
 | 403 | 권한 없음, CSRF 실패, 비밀번호 변경 필요 | `ACCESS_DENIED`, `PASSWORD_CHANGE_REQUIRED` |
-| 404 | 대상 없음 | `PRODUCT_NOT_FOUND` |
+| 404 | 대상 없음, 없는 URL | `PRODUCT_NOT_FOUND`, `RESOURCE_NOT_FOUND`(공통) |
+| 405 | 지원하지 않는 HTTP 메서드 | `METHOD_NOT_ALLOWED` |
 | 409 | 중복, 상태 충돌, 재고 부족 | `PRODUCT_CODE_DUPLICATED`, `INSUFFICIENT_STOCK`, `INVALID_ORDER_STATUS` |
+| 415 | 지원하지 않는 Content-Type | `UNSUPPORTED_MEDIA_TYPE` |
 | 500 | 예상하지 못한 오류 | `INTERNAL_ERROR` (상세 메시지/스택트레이스 **비노출**, 서버 로그에만 기록) |
 
-- `GlobalExceptionHandler`(`@RestControllerAdvice`)가 API 요청의 모든 예외를 ProblemDetail로 변환한다.
-- 화면 요청 오류는 공통 오류 페이지(`templates/error/4xx.html`, `5xx.html`)로 처리한다.
+### 5.1 필드 규칙 (T00-03 구현)
+- `type` = `/problems/` + 코드 이름의 소문자 kebab-case (`ErrorCode#getType`)
+- `instance` = 요청 경로 (**쿼리스트링 제외** — 검색어 등 개인정보 노출 방지)
+- `timestamp` = ISO-8601 오프셋 포함, 초 단위
+- `errors` = 항상 포함(없으면 `[]`). 항목은 `{ "field", "reason" }` 만 — **입력값(rejectedValue)은 넣지 않는다** (비밀번호 원문 노출 방지)
+- Spring MVC 표준 예외(JSON 형식 오류, 타입 불일치, 파라미터 누락 등)는 상태 코드는 유지하고 `detail` 은 공통 한글 문구로 교체 (파서 내부 메시지·입력값 비노출)
+- 도메인 오류 코드는 각 도메인 task 에서 `ErrorCode` 에 추가한다. 프론트엔드는 문구가 아닌 `code` 로 분기한다.
+
+### 5.2 처리 경로
+| 오류 발생 위치 | 처리 주체 | 응답 |
+|---|---|---|
+| `@RestController`(API) 안 | `GlobalExceptionHandler` (`@RestControllerAdvice(annotations = RestController.class)`) | ProblemDetail |
+| 컨트롤러 밖 (없는 URL, 405, 필터 예외) / 화면 컨트롤러 | 서블릿 error dispatch → `GlobalErrorController` (`/error`) | 원래 경로가 `/api/` 로 시작하면 ProblemDetail, 그 외는 `templates/error/4xx.html`, `5xx.html` |
+| Spring Security 인증·인가 예외 | `GlobalExceptionHandler` 가 다시 던짐 → Security 필터 | 401 / 403 (본문 형식은 T01-04) |
+
+- API/화면 구분을 Accept 헤더가 아닌 **경로**로 하는 이유: API 는 브라우저로 열어도 항상 같은 JSON 형식이어야 프론트엔드·검토자가 예측하기 쉽다.
+- `server.error.include-*` 는 모두 `never`, Whitelabel 비활성 (ISMS W-6)
 
 ---
 

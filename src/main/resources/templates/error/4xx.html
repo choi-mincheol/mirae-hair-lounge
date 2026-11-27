@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<!--/*
+  ※ Thymeleaf 파서 주석 형식 — 렌더링 시 제거되어 브라우저로 전송되지 않는다. (내부 구현 정보 비노출, ISMS W-6)
+  공통 오류 페이지 (4xx: 없는 페이지, 권한 없음 등) — T00-03
+  - GlobalErrorController 가 화면 요청(/api/ 이외)에서 4xx 오류가 났을 때 보여준다.
+  - 모델: status(상태 코드), title(오류 제목), message(안내 문구) — 모두 ErrorCode 의 고정 문구이며 예외 메시지는 전달하지 않는다. (ISMS W-6)
+  - 출력은 th:text 만 사용한다. (XSS 방지, th:utext 금지)
+  - T00-06 에서 CSP(default-src 'self')가 적용되므로 인라인 style/script 를 쓰지 않는다.
+    디자인은 T00-06 공통 레이아웃·CSS 에서 입힌다.
+*/-->
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="|${status} ${title} - 미래미용마트 ERP|">요청 오류 - 미래미용마트 ERP</title>
+</head>
+<body>
+<main>
+    <h1 th:text="${status}">404</h1>
+    <h2 th:text="${title}">대상 없음</h2>
+    <p th:text="${message}">요청한 대상을 찾을 수 없습니다.</p>
+    <p>주소를 다시 확인하시거나, 아래 버튼으로 처음 화면으로 이동해 주세요.</p>
+    <p><a th:href="@{/}" href="/">처음 화면으로</a></p>
+</main>
+</body>
+</html>

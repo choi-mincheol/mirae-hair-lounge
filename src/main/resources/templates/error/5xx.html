@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<!--/*
+  ※ Thymeleaf 파서 주석 형식 — 렌더링 시 제거되어 브라우저로 전송되지 않는다. (내부 구현 정보 비노출, ISMS W-6)
+  공통 오류 페이지 (5xx: 서버 오류) — T00-03
+  - GlobalErrorController 가 화면 요청(/api/ 이외)에서 5xx 오류가 났을 때 보여준다.
+  - 원인(예외 메시지, 스택트레이스)은 서버 로그에만 남기고 화면에는 일반 안내만 보여준다. (ISMS W-6)
+  - 출력은 th:text 만 사용한다. (XSS 방지, th:utext 금지)
+  - T00-06 에서 CSP(default-src 'self')가 적용되므로 인라인 style/script 를 쓰지 않는다.
+*/-->
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="|${status} ${title} - 미래미용마트 ERP|">서버 오류 - 미래미용마트 ERP</title>
+</head>
+<body>
+<main>
+    <h1 th:text="${status}">500</h1>
+    <h2 th:text="${title}">서버 오류</h2>
+    <p th:text="${message}">일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.</p>
+    <p>같은 문제가 계속되면 프로그램을 다시 시작한 뒤 관리자에게 알려 주세요.</p>
+    <p><a th:href="@{/}" href="/">처음 화면으로</a></p>
+</main>
+</body>
+</html>

@@ -12,6 +12,13 @@ spring:
     # 프로파일을 지정하지 않고 실행하면 개발용(local) 설정을 사용한다.
     # 운영은 실행 스크립트에서 반드시 --spring.profiles.active=prod 를 지정한다.
     default: local
+  servlet:
+    encoding:
+      # 요청/응답 한글 깨짐 방지 — 응답 Content-Type 에 charset=UTF-8 을 붙인다.
+      # ※ Spring Boot 4 부터 키가 server.servlet.encoding.* → spring.servlet.encoding.* 로 이동했다.
+      #   옛 키는 오류 없이 무시되므로 주의 (T00-03 에서 발견·수정, 회귀 테스트: MiraeApplicationTests)
+      charset: UTF-8
+      force: true
   thymeleaf:
     # 화면 템플릿 위치/확장자 (Boot 기본값을 명시해 두어 구조를 문서화)
     prefix: classpath:/templates/
@@ -20,11 +27,16 @@ spring:
 
 server:
   port: 8080
-  servlet:
-    encoding:
-      # 요청/응답 한글 깨짐 방지
-      charset: UTF-8
-      force: true
+  # 오류 응답에 내부 정보를 노출하지 않는다. (ISMS W-6, T00-03)
+  # - 오류 응답은 GlobalExceptionHandler / GlobalErrorController 가 직접 만들지만,
+  #   Boot 기본 오류 처리로 되돌아가는 경우에도 안전하도록 기본값을 명시해 둔다. (점검 증적 목적)
+  error:
+    include-stacktrace: never      # 스택트레이스 미노출
+    include-message: never         # 예외 메시지 미노출 (SQL, 내부 경로가 들어갈 수 있음)
+    include-binding-errors: never  # 검증 오류 원본(입력값 포함) 미노출 — 필드 사유는 ProblemDetail errors[] 로만 제공
+    include-exception: false       # 예외 클래스명 미노출
+    whitelabel:
+      enabled: false               # Spring 기본 오류 페이지(Whitelabel) 비활성 → templates/error/4xx, 5xx 사용
 
 # Actuator: 운영 상태 확인용 health 만 노출한다. (ISMS W-9 관리 엔드포인트 노출 최소화)
 management:
