@@ -1,0 +1,96 @@
+# M01. 인증 / 계정
+
+| 항목 | 내용 |
+|---|---|
+| 화면 | `/login` 로그인, `/my/password` 비밀번호 변경 |
+| 권한 | 로그인 화면: 누구나 / 비밀번호 변경: 로그인 사용자 |
+| 관련 Task | T01-01 ~ T01-08 |
+| 관련 문서 | `02-architecture.md` 4장(인증 흐름), `05-security-isms.md` 1장 |
+
+## 1. 화면 구성
+
+### 로그인 (`/login`)
+```
+┌───────────────────────────────┐
+│      미래미용마트 ERP          │
+│  아이디   [______________]     │
+│  비밀번호 [______________]     │
+│           [   로그인   ]       │
+│  ⚠ 아이디 또는 비밀번호가        │
+│    올바르지 않습니다. (3/5)     │
+└───────────────────────────────┘
+```
+- 엔터 키로 로그인, 실패 시 비밀번호 칸만 비우고 포커스
+- 잠금 시: "로그인 5회 실패로 30분간 잠겼습니다. 관리자에게 문의하세요."
+- 로그인 성공 → `must_change_password` 면 `/my/password`, 아니면 `/dashboard`
+
+### 비밀번호 변경 (`/my/password`)
+- 현재 비밀번호 / 새 비밀번호 / 새 비밀번호 확인
+- 입력 중 규칙 충족 여부 실시간 표시 (8자 3종 / 10자 2종)
+
+## 2. 기능 목록
+
+| ID | 기능 | 업무 규칙 |
+|---|---|---|
+| F-AUTH-01 | 로그인 | BCrypt 비교, 실패 메시지 일원화, 성공 시 AT/RT 쿠키 발급, 실패 횟수 초기화, `last_login_at` 갱신 |
+| F-AUTH-02 | 로그인 실패 잠금 | 연속 5회 실패 → `LOCKED`, `locked_until = now + 30분`, 경과 후 로그인 시 자동 해제. IP당 분당 20회 초과 요청은 429 대신 401 + 지연(정보 노출 최소화) |
+| F-AUTH-03 | 토큰 재발급 | RT 해시 비교 → 회전, 이미 폐기된 RT 재사용 시 사용자 전체 세션 종료 + `TOKEN_REUSE` 기록 |
+| F-AUTH-04 | 로그아웃 | Redis 세션 삭제, AT `jti` 블랙리스트, 쿠키 만료 |
+| F-AUTH-05 | 비밀번호 변경 | 현재 비밀번호 확인, 정책 검증, 현재와 동일 금지, 변경 후 **다른 세션 모두 종료** |
+| F-AUTH-06 | 최초 로그인 변경 강제 | `must_change_password=true` 이면 비밀번호 변경/로그아웃/내정보 외 API 403 `PASSWORD_CHANGE_REQUIRED` |
+| F-AUTH-07 | 초기 관리자 생성 | 관리자 0명일 때만 환경변수로 생성, 로그에 비밀번호 미출력 |
+| F-AUTH-08 | 접속기록 | 성공/실패/잠금/로그아웃/재사용 탐지 → `login_history` |
+
+## 3. API 상세
+
+### POST `/api/v1/auth/sessions` — 로그인
+```json
+// 요청
+{ "loginId": "admin", "password": "********" }
+```
+```http
+HTTP/1.1 201 Created
+Location: /api/v1/auth/sessions/current
+Set-Cookie: MIRAE_AT=...; HttpOnly; SameSite=Strict; Path=/
+Set-Cookie: MIRAE_RT=...; HttpOnly; SameSite=Strict; Path=/
+
+{ "userId": 1, "userName": "최대표", "role": "ADMIN", "mustChangePassword": false }
+```
+| 오류 | 상황 |
+|---|---|
+| 400 `INVALID_INPUT` | 아이디/비밀번호 누락, 길이 초과 |
+| 401 `LOGIN_FAILED` | 아이디 없음 또는 비밀번호 불일치 (구분하지 않음) |
+| 401 `ACCOUNT_LOCKED` | 잠금 상태 (남은 시간은 노출하지 않거나 분 단위만) |
+| 401 `ACCOUNT_DISABLED` | 비활성 계정 — 보안상 `LOGIN_FAILED` 와 동일 메시지 사용 |
+
+### PUT `/api/v1/auth/sessions/current` — 토큰 재발급
+- 요청 본문 없음, `MIRAE_RT` 쿠키 사용 → 204 + 새 쿠키 / 실패 401
+- 일반적으로 인증 필터가 자동 처리하며, JS는 401 수신 시 1회 호출 후 재시도
+
+### DELETE `/api/v1/auth/sessions/current` — 로그아웃 → 204
+
+### PUT `/api/v1/users/me/password` — 비밀번호 변경
+```json
+{ "currentPassword": "...", "newPassword": "...", "newPasswordConfirm": "..." }
+```
+→ 204 / 400 `PASSWORD_POLICY_VIOLATION`, 400 `PASSWORD_CONFIRM_MISMATCH`, 401 `CURRENT_PASSWORD_MISMATCH`
+
+### GET `/api/v1/users/me` — 내 정보 → 200 `{userId, loginId, userName, role, passwordExpired}`
+
+## 4. 테스트 시나리오
+
+| # | 시나리오 | 기대 결과 |
+|---|---|---|
+| 1 | 올바른 계정 로그인 | 201, 쿠키 2개(HttpOnly), Redis 세션 생성, 실패횟수 0 |
+| 2 | 비밀번호 틀림 | 401 `LOGIN_FAILED`, 실패횟수 +1, 접속기록 `LOGIN_FAIL` |
+| 3 | 없는 아이디 | 401 `LOGIN_FAILED` (2번과 **동일 메시지**) |
+| 4 | 5회 연속 실패 | 5번째에 `LOCKED`, 이후 올바른 비밀번호도 401 `ACCOUNT_LOCKED` |
+| 5 | 잠금 30분 경과 후 | 로그인 성공, 잠금 해제 |
+| 6 | 만료된 AT + 유효 RT 로 화면 요청 | 새 쿠키 발급되고 정상 응답 |
+| 7 | 회전되어 폐기된 RT 재사용 | 401, 해당 사용자 모든 세션 삭제, `TOKEN_REUSE` 기록 |
+| 8 | 로그아웃 후 기존 AT 로 API 호출 | 401 (블랙리스트) |
+| 9 | 31분 무활동 후 요청 | 401 / 로그인 화면 이동 |
+| 10 | 비밀번호 정책 위반 (`abc12345`) | 400 `PASSWORD_POLICY_VIOLATION` |
+| 11 | `must_change_password` 상태에서 상품 API 호출 | 403 `PASSWORD_CHANGE_REQUIRED` |
+| 12 | CSRF 헤더 없이 POST | 403 |
+| 13 | 로그 출력에 비밀번호/토큰 미포함 | 로그 캡처 검증 |

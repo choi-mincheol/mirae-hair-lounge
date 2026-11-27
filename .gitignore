@@ -1,0 +1,45 @@
+# ===== 빌드 산출물 =====
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+out/
+bin/
+
+# ===== IDE =====
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.classpath
+.project
+.settings/
+
+# ===== OS =====
+.DS_Store
+Thumbs.db
+
+# ===== 로그 =====
+logs/
+*.log
+
+# ===== 비밀 값 (ISMS: 저장소 반입 금지) =====
+.env
+.env.*
+*.env
+application-secret.yml
+application-secret.properties
+*secret*.yml
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+
+# ===== 백업/덤프 =====
+*.dump
+*.dump.enc
+*.sql.gz
+
+# ===== Claude Code 개인 설정 =====
+.claude/settings.local.json

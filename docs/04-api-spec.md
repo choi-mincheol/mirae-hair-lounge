@@ -1,0 +1,118 @@
+# 04. API 명세 (개요)
+
+> 상세 요청/응답 필드는 각 메뉴 문서(`docs/menus/`)에 기술한다. 이 문서는 전체 목록과 공통 규칙이다.
+
+## 1. 공통 규칙
+
+| 항목 | 규칙 |
+|---|---|
+| Base URL | `/api/v1` |
+| URI | 복수형 명사, kebab-case, 동사 금지 |
+| 메서드 | 조회 GET / 생성 POST / 전체 수정 PUT / 부분 수정 PATCH / 삭제 DELETE |
+| 성공 응답 | 조회 200, 생성 **201 + Location**, 본문 없는 성공 **204** |
+| 오류 응답 | `application/problem+json` (ProblemDetail), 400/401/403/404/409/500 |
+| 인증 | HttpOnly 쿠키(`MIRAE_AT`) — 상세 `02-architecture.md` 4장 |
+| CSRF | 변경 요청에 `X-XSRF-TOKEN` 헤더 필수 |
+| 날짜 | `yyyy-MM-dd`, 일시 ISO-8601 (`2026-11-27T10:15:30+09:00`) |
+| 문자 인코딩 | UTF-8 |
+
+### 목록 조회 공통 파라미터 / 응답
+```
+GET /api/v1/products?keyword=파마&categoryId=1&status=ON_SALE&page=0&size=20&sort=productName,asc
+```
+```json
+{
+  "content": [ { "productId": 1, "productCode": "PRM-0001", "productName": "OO 파마약 1제" } ],
+  "page": 0,
+  "size": 20,
+  "totalElements": 135,
+  "totalPages": 7
+}
+```
+- `size` 최대 100. `sort` 는 API별 허용 컬럼 화이트리스트만 가능 (그 외 400)
+
+---
+
+## 2. 전체 API 목록
+
+### 인증 / 계정 (M01)
+| 메서드 | URI | 설명 | 성공 | 권한 |
+|---|---|---|---|---|
+| POST | `/auth/sessions` | 로그인 (세션 생성) | 201 + 쿠키 | 모두 |
+| PUT | `/auth/sessions/current` | 토큰 재발급(회전) | 204 + 쿠키 | RT 보유 |
+| DELETE | `/auth/sessions/current` | 로그아웃 | 204 | 로그인 |
+| GET | `/users/me` | 내 정보 | 200 | 로그인 |
+| PUT | `/users/me/password` | 내 비밀번호 변경 | 204 | 로그인 |
+
+### 사용자 관리 (M02)
+| 메서드 | URI | 설명 | 성공 | 권한 |
+|---|---|---|---|---|
+| GET | `/users` | 사용자 목록 | 200 | ADMIN |
+| GET | `/users/{userId}` | 사용자 상세 | 200 | ADMIN |
+| POST | `/users` | 사용자 등록 | 201 | ADMIN |
+| PATCH | `/users/{userId}` | 이름/역할/상태 수정, 잠금 해제 | 200 | ADMIN |
+| PUT | `/users/{userId}/password` | 비밀번호 초기화(임시 비밀번호 발급) | 200 | ADMIN |
+
+### 상품 (M03)
+| 메서드 | URI | 설명 | 성공 | 권한 |
+|---|---|---|---|---|
+| GET | `/product-categories` | 카테고리 목록 | 200 | 로그인 |
+| POST | `/product-categories` | 카테고리 등록 | 201 | ADMIN |
+| PUT | `/product-categories/{categoryId}` | 카테고리 수정 | 200 | ADMIN |
+| DELETE | `/product-categories/{categoryId}` | 카테고리 삭제(상품 없을 때) | 204 | ADMIN |
+| GET | `/products` | 상품 목록/검색 | 200 | 로그인 |
+| GET | `/products/{productId}` | 상품 상세 | 200 | 로그인 |
+| POST | `/products` | 상품 등록 | 201 | ADMIN |
+| PUT | `/products/{productId}` | 상품 전체 수정 | 200 | ADMIN |
+| PATCH | `/products/{productId}` | 판매상태 변경(판매중지/재개) | 200 | ADMIN |
+| DELETE | `/products/{productId}` | 상품 삭제(논리) | 204 | ADMIN |
+
+### 거래처 (M04)
+| 메서드 | URI | 설명 | 성공 | 권한 |
+|---|---|---|---|---|
+| GET | `/customers` | 거래처 목록/검색 | 200 | 로그인 |
+| GET | `/customers/{customerId}` | 거래처 상세 | 200 | 로그인 |
+| POST | `/customers` | 거래처 등록 | 201 | 로그인 |
+| PUT | `/customers/{customerId}` | 거래처 수정 | 200 | 로그인 |
+| PATCH | `/customers/{customerId}` | 상태 변경(비활성/활성) | 200 | ADMIN |
+| DELETE | `/customers/{customerId}` | 거래처 삭제(논리, 거래 없을 때) | 204 | ADMIN |
+| GET | `/customers/{customerId}/sales-orders` | 거래처별 판매 이력 | 200 | 로그인 |
+
+### 판매 (M05)
+| 메서드 | URI | 설명 | 성공 | 권한 |
+|---|---|---|---|---|
+| GET | `/sales-orders` | 판매 목록 (기간/거래처/상태) | 200 | 로그인 |
+| GET | `/sales-orders/{orderId}` | 판매 상세(품목 포함) | 200 | 로그인 |
+| POST | `/sales-orders` | 판매 등록 (DRAFT) | 201 | 로그인 |
+| PUT | `/sales-orders/{orderId}` | 판매 수정 (DRAFT만) | 200 | 로그인 |
+| PATCH | `/sales-orders/{orderId}` | 상태 변경 `{"status":"CONFIRMED"}` / `{"status":"CANCELED","cancelReason":"..."}` | 200 | 로그인 |
+| DELETE | `/sales-orders/{orderId}` | 판매 삭제 (DRAFT만) | 204 | 로그인 |
+
+### 재고 (M06)
+| 메서드 | URI | 설명 | 성공 | 권한 |
+|---|---|---|---|---|
+| GET | `/inventories` | 재고 현황 (부족 필터 `belowSafety=true`) | 200 | 로그인 |
+| GET | `/inventories/{productId}` | 상품별 재고 | 200 | 로그인 |
+| GET | `/inventory-transactions` | 입출고 이력 (상품/기간/유형) | 200 | 로그인 |
+| POST | `/inventory-transactions` | 입고(`INBOUND`) / 조정(`ADJUST_IN`,`ADJUST_OUT`) 등록 | 201 | 입고: 로그인 / 조정: ADMIN |
+
+### 대시보드 (M07)
+| 메서드 | URI | 설명 | 성공 | 권한 |
+|---|---|---|---|---|
+| GET | `/dashboard-summaries/current` | 오늘/이번달 매출, 건수, 재고 부족 수 | 200 | 로그인 |
+| GET | `/sales-statistics?from=&to=&groupBy=day\|product\|customer` | 매출 통계 | 200 | 로그인 |
+
+### 미수금 / 수금 (M08, 추천)
+| 메서드 | URI | 설명 | 성공 | 권한 |
+|---|---|---|---|---|
+| GET | `/receivables` | 거래처별 미수금 현황 | 200 | 로그인 |
+| GET | `/receipts` | 수금 내역 | 200 | 로그인 |
+| POST | `/receipts` | 수금 등록 | 201 | 로그인 |
+| DELETE | `/receipts/{receiptId}` | 수금 삭제(오입력 정정) | 204 | ADMIN |
+
+### 시스템 (M09)
+| 메서드 | URI | 설명 | 성공 | 권한 |
+|---|---|---|---|---|
+| GET | `/audit-logs` | 감사 로그 조회 | 200 | ADMIN |
+| GET | `/login-histories` | 접속 기록 조회 | 200 | ADMIN |
+| GET | `/actuator/health` | 상태 확인 (로컬에서만) | 200 | 127.0.0.1 |

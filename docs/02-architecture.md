@@ -1,0 +1,199 @@
+# 02. 아키텍처 설계
+
+## 1. 시스템 구성
+
+```mermaid
+flowchart LR
+    subgraph PC["운영 PC (개인 PC 1대)"]
+        B["브라우저<br/>(Thymeleaf 화면 + JS)"]
+        subgraph APP["Spring Boot 앱 (127.0.0.1:8080)"]
+            V["화면 컨트롤러<br/>/products, /sales-orders ..."]
+            A["REST API<br/>/api/v1/**"]
+            S["Service<br/>(트랜잭션/업무규칙)"]
+            M["MyBatis Mapper"]
+            SEC["Spring Security<br/>JWT 인증 필터"]
+        end
+        PG[("PostgreSQL<br/>127.0.0.1:5432")]
+        RD[("Redis<br/>127.0.0.1:6379")]
+        BK["백업 스크립트<br/>(일 1회 pg_dump)"]
+    end
+    B -- "HTML 요청 / fetch(JSON)" --> SEC
+    SEC --> V & A
+    A --> S --> M --> PG
+    SEC -- "세션/블랙리스트 조회" --> RD
+    BK --> PG
+```
+
+- **단일 애플리케이션**: 화면(Thymeleaf)과 API를 하나의 Spring Boot 앱이 제공한다. (프론트 서버 없음)
+- 화면은 **서버에서 골격을 렌더링**하고, 목록 조회·저장은 **JS가 REST API를 호출**한다.
+  → 같은 API를 나중에 모바일/다른 화면에서도 재사용 가능
+- 모든 구성요소는 기본적으로 **127.0.0.1 에만 바인딩**하여 외부 노출을 차단한다.
+
+---
+
+## 2. 기술 스택과 버전 (2026-11-27 승인: Spring Boot 4.1.3, Flyway, embedded-postgres)
+
+> Spring Boot는 공식적인 OSS "LTS" 제도가 없고, **마이너 버전별 약 13개월 OSS 지원**을 제공합니다.
+> 2026-11-27 기준 GA 버전은 4.0.10 / 4.1.3 / 4.2.0 입니다.
+
+| 구분 | 권장 버전 | 선정 이유 |
+|---|---|---|
+| Java | **25** (Corretto 25.0.5, LTS) | 요구사항, PC에 설치 확인됨 |
+| Spring Boot | **4.1.3** (✅ 승인) | 패치가 3회 누적된 안정 버전 + **MyBatis Starter 4.1.0과 공식 짝**이 맞음, Java 25 지원 |
+| (대안) | 4.2.0 | 최신 GA로 지원 기간이 가장 길지만 출시 직후이고 MyBatis Starter 호환 미검증 |
+| MyBatis Starter | 4.1.0 | Boot 4.1 대응 |
+| JWT | jjwt 0.13.0 (`jjwt-api/impl/jackson`) | 요구사항(JWT), 널리 쓰이는 표준 구현 |
+| Gradle | Wrapper 9.x (설치 불필요) | PC에 Gradle 미설치 → Wrapper로 고정 |
+| PostgreSQL | 18 | 운영 PC에 Homebrew 설치 예정 |
+| Redis | 8.x | 운영 PC에 Homebrew 설치 예정 |
+
+### 의존성 계획
+
+| 의존성 | 구분 | 승인 |
+|---|---|---|
+| spring-boot-starter-web(mvc), thymeleaf, security, validation, data-redis, actuator(health만) | 요구 스택 | 요구사항 범위 |
+| mybatis-spring-boot-starter, postgresql(JDBC 드라이버) | 요구 스택 | 요구사항 범위 |
+| jjwt-api / jjwt-impl / jjwt-jackson | 요구 스택(JWT) | 요구사항 범위 |
+| thymeleaf-extras-springsecurity6 (Boot 4 대응판) | 화면 권한 표시 | 요구사항 범위 |
+| spring-boot-starter-test, spring-security-test, mybatis-spring-boot-starter-test | 테스트 | 요구사항 범위(jUnit) |
+| **Flyway** (flyway-core, flyway-database-postgresql) | 스키마 버전 관리 | ✅ 승인 (2026-11-27) |
+| **zonky embedded-postgres** (테스트 전용) | Docker 없이 실제 PostgreSQL로 Mapper 테스트 | ✅ 승인 (2026-11-27) |
+
+> **Flyway를 쓰는 이유**: 개인 PC 운영 시 앱만 새 버전으로 교체하면 DB 스키마가 자동으로 맞춰져, 1인 운영자가 SQL을 손으로 돌리다 실수할 위험을 없앤다.
+> **embedded-postgres를 쓰는 이유**: 운영 PC에 Docker가 없어 Testcontainers를 쓸 수 없다. H2는 PostgreSQL 문법(`FOR UPDATE`, `jsonb`, `ON CONFLICT`)을 완전히 흉내내지 못해 테스트 신뢰도가 떨어진다.
+
+---
+
+## 3. 패키지 구조
+
+`CLAUDE.md` 4장 참조. 도메인별 수직 분할(`domain/{도메인}/api|web|service|mapper|domain|dto`) + 공통(`global/`).
+
+### 화면 / API 경로 규칙
+| 구분 | 경로 | 컨트롤러 | 응답 |
+|---|---|---|---|
+| 화면 | `/login`, `/dashboard`, `/products`, `/customers`, `/sales-orders`, `/inventories`, `/receivables`, `/admin/users`, `/admin/audit-logs` | `domain/*/web` | Thymeleaf HTML |
+| API | `/api/v1/**` | `domain/*/api` | JSON / ProblemDetail |
+| 정적 | `/css/**`, `/js/**`, `/images/**` | - | 정적 파일 |
+
+---
+
+## 4. 인증 · 세션 설계 (JWT + Redis + 쿠키)
+
+### 4.1 설계 원칙
+- Thymeleaf 화면 이동(일반 GET 요청)에도 인증이 실려야 하므로, 토큰은 `Authorization` 헤더가 아닌 **HttpOnly 쿠키**로 전달한다.
+  → JS에서 토큰을 읽을 수 없어 **XSS로 토큰 탈취 불가**, localStorage 미사용
+- 쿠키 인증은 CSRF에 노출되므로 **Spring Security CSRF 보호를 켜고** (`XSRF-TOKEN` 쿠키 → `X-XSRF-TOKEN` 헤더), 쿠키는 `SameSite=Strict`.
+- JWT 자체는 짧게(15분), **Redis 세션으로 유휴 타임아웃(30분)과 강제 로그아웃**을 통제한다.
+
+### 4.2 토큰 정책
+| 항목 | Access Token | Refresh Token |
+|---|---|---|
+| 형식 | JWT (HS256, 시크릿은 환경변수 `MIRAE_JWT_SECRET`, 256bit 이상) | 불투명 난수(256bit), Redis에는 **SHA-256 해시만 저장** |
+| 만료 | 15분 | 유휴 30분(사용 시 연장) / 절대 12시간 |
+| 쿠키 | `MIRAE_AT` HttpOnly, Secure(prod), SameSite=Strict, Path=/ | `MIRAE_RT` HttpOnly, Secure(prod), SameSite=Strict, Path=/ |
+| 클레임 | `sub`=userId, `role`, `sid`=세션ID, `jti`, `iat`, `exp` | - |
+
+### 4.3 Redis 키 설계
+| 키 | 값 | TTL | 용도 |
+|---|---|---|---|
+| `auth:session:{sid}` | userId, refreshTokenHash, 발급시각, IP, UA | 30분(슬라이딩), 절대 12h는 값으로 검사 | 로그인 세션 / 유휴 타임아웃 |
+| `auth:user-sessions:{userId}` | sid 집합(Sorted Set, 생성시각) | 12h | 동시 세션 수 제한 |
+| `auth:blacklist:{jti}` | 1 | Access Token 잔여 만료시간 | 로그아웃된 AT 즉시 무효화 |
+
+### 4.4 인증 흐름
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant B as 브라우저
+    participant F as JWT 인증 필터
+    participant API as AuthApi/Service
+    participant R as Redis
+    participant DB as PostgreSQL
+
+    B->>API: POST /api/v1/auth/sessions {loginId, password}
+    API->>DB: 사용자 조회, 잠금 여부 확인, BCrypt 비교
+    alt 실패
+        API->>DB: 실패 횟수 +1 (5회 → 30분 잠금), 접속기록 저장
+        API-->>B: 401 ProblemDetail (아이디/비번 중 무엇이 틀렸는지 구분하지 않음)
+    else 성공
+        API->>R: auth:session:{sid} 저장 (RT 해시)
+        API->>DB: 실패 횟수 초기화, 최종 로그인 시각, 접속기록 저장
+        API-->>B: 201 + Set-Cookie(MIRAE_AT, MIRAE_RT)
+    end
+
+    B->>F: GET /products (쿠키 자동 전송)
+    F->>F: AT 서명/만료 검증
+    F->>R: blacklist / session 존재 확인
+    alt AT 만료 & RT 유효
+        F->>R: RT 해시 비교 → 회전(새 RT 저장, 구 RT 폐기)
+        F-->>B: 새 쿠키 발급 후 요청 계속 처리
+    else 둘 다 무효
+        F-->>B: 화면 요청 → 302 /login, API 요청 → 401 ProblemDetail
+    end
+
+    B->>API: DELETE /api/v1/auth/sessions/current
+    API->>R: session 삭제, AT jti 블랙리스트 등록
+    API-->>B: 204 + 쿠키 삭제
+```
+
+### 4.5 Refresh Token 재사용 탐지
+- 이미 회전되어 폐기된 RT가 다시 들어오면 **탈취로 간주하고 해당 사용자의 모든 세션을 종료**한 뒤 감사 로그를 남긴다.
+
+### 4.6 최초 관리자 계정
+- 코드/SQL에 기본 비밀번호를 넣지 않는다.
+- 최초 기동 시 관리자 계정이 없을 때만 환경변수 `MIRAE_INIT_ADMIN_LOGIN_ID`, `MIRAE_INIT_ADMIN_PASSWORD` 로 생성하고 `must_change_password=true` 로 설정 → **첫 로그인 시 비밀번호 변경 강제**. 생성 후 환경변수 제거를 안내한다.
+
+---
+
+## 5. 오류 응답 설계 (ProblemDetail)
+
+```json
+{
+  "type": "/problems/product-code-duplicated",
+  "title": "상품코드 중복",
+  "status": 409,
+  "detail": "이미 사용 중인 상품코드입니다: PRM-001",
+  "instance": "/api/v1/products",
+  "code": "PRODUCT_CODE_DUPLICATED",
+  "timestamp": "2026-11-27T10:15:30+09:00",
+  "errors": []
+}
+```
+
+| 상태 | 사용 상황 | 예시 code |
+|---|---|---|
+| 400 | 입력 검증 실패, 업무상 잘못된 요청 | `INVALID_INPUT` (`errors`에 필드별 사유) |
+| 401 | 미인증, 토큰 만료, 로그인 실패 | `UNAUTHORIZED`, `LOGIN_FAILED`, `ACCOUNT_LOCKED` |
+| 403 | 권한 없음, CSRF 실패, 비밀번호 변경 필요 | `ACCESS_DENIED`, `PASSWORD_CHANGE_REQUIRED` |
+| 404 | 대상 없음 | `PRODUCT_NOT_FOUND` |
+| 409 | 중복, 상태 충돌, 재고 부족 | `PRODUCT_CODE_DUPLICATED`, `INSUFFICIENT_STOCK`, `INVALID_ORDER_STATUS` |
+| 500 | 예상하지 못한 오류 | `INTERNAL_ERROR` (상세 메시지/스택트레이스 **비노출**, 서버 로그에만 기록) |
+
+- `GlobalExceptionHandler`(`@RestControllerAdvice`)가 API 요청의 모든 예외를 ProblemDetail로 변환한다.
+- 화면 요청 오류는 공통 오류 페이지(`templates/error/4xx.html`, `5xx.html`)로 처리한다.
+
+---
+
+## 6. 화면 구성 원칙
+
+- 공통 레이아웃: 상단 바(회사명, 사용자, 로그아웃) + 좌측 메뉴 + 본문. `th:replace` 프래그먼트 방식 (레이아웃 라이브러리 미사용)
+- 메뉴는 `sec:authorize` 로 권한별 노출 (단, **실제 통제는 서버 API 권한 검사**)
+- 공통 JS `static/js/common/api.js`
+  - fetch 래퍼: JSON 직렬화, CSRF 헤더 자동 첨부, ProblemDetail 파싱 후 공통 알림 표시
+  - 401 응답 시 로그인 화면으로 이동
+- 공통 CSS: 자체 경량 CSS (외부 CDN 미사용). 화면 라이브러리 도입은 승인 후
+
+---
+
+## 7. 프로파일 / 설정
+
+| 프로파일 | 용도 | 특징 |
+|---|---|---|
+| `local` | 개발 (localhost) | 로컬 DB/Redis, SQL 로그 DEBUG, 쿠키 Secure=false |
+| `test` | 자동 테스트 | 임베디드 PostgreSQL, Redis Mock |
+| `prod` | 개인 PC 운영 | 비밀 값 모두 환경변수, 로그 파일 롤링, 쿠키 Secure(HTTPS 시), 오류 상세 비노출 |
+
+- 비밀 값 주입: `application-prod.yml` 은 `${MIRAE_DB_PASSWORD}` 처럼 **참조만** 작성.
+  실제 값은 저장소 밖 `~/.mirae/mirae.env` (권한 600) → 실행 스크립트에서 환경변수로 로드.
+- `spring.config.import=optional:file:${user.home}/.mirae/application-secret.yml` 방식도 허용 (저장소 밖 파일).

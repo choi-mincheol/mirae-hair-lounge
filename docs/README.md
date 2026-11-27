@@ -1,0 +1,44 @@
+# 미래미용마트 ERP — 문서 목차
+
+## 설계 문서
+| # | 문서 | 내용 |
+|---|---|---|
+| 01 | [요구사항 정의서](01-requirements.md) | 목표, 사용자·권한, 기능 목록, **추천 기능**, 확인 필요 사항 |
+| 02 | [아키텍처 설계](02-architecture.md) | 시스템 구성, 기술 버전, 인증(JWT+Redis+쿠키) 흐름, ProblemDetail |
+| 03 | [DB 설계](03-database.md) | ERD, 테이블 규칙, 인덱스, 마이그레이션 계획 |
+| 04 | [API 명세](04-api-spec.md) | REST 공통 규칙, 전체 API 목록 |
+| 05 | [보안·ISMS 체크리스트](05-security-isms.md) | 통제 항목별 구현 방법·Task·상태 |
+| 06 | [개인 PC 운영 가이드](06-local-pc-operation.md) | 설치, 비밀 값, 배포, 백업, 운영 보안 |
+| 07 | [개발 로드맵](07-roadmap.md) | Phase/Task 목록, Git 전략, 진행 상태 |
+
+## 메뉴별 기능 설계서
+| 메뉴 | 문서 | 기능 ID |
+|---|---|---|
+| M01 | [인증 / 계정](menus/M01-auth.md) | F-AUTH |
+| M02 | [사용자 관리](menus/M02-user.md) | F-USER |
+| M03 | [상품 관리](menus/M03-product.md) | F-PRD |
+| M04 | [거래처(미용실) 관리](menus/M04-customer.md) | F-CUS |
+| M05 | [판매 관리](menus/M05-sales.md) | F-SAL |
+| M06 | [재고 관리](menus/M06-inventory.md) | F-INV |
+| M07 | [대시보드](menus/M07-dashboard.md) | F-DSH |
+| M08 | [(추천) 미수금 / 수금](menus/M08-receivable.md) | F-RCV |
+| M09 | [시스템 관리](menus/M09-system.md) | F-SYS |
+
+## Task 작업 기록
+- [작업 기록 템플릿](tasks/_TEMPLATE.md)
+- [T00-01 프로젝트 규칙·설계 문서](tasks/T00-01.md)
+
+## 화면 메뉴 구조
+```
+미래미용마트 ERP
+├─ 대시보드                (M07)
+├─ 판매 관리               (M05)  판매 목록 / 판매 등록
+├─ 재고 관리               (M06)  재고 현황 / 입출고 이력
+├─ 상품 관리               (M03)  상품 / 카테고리
+├─ 거래처 관리             (M04)
+├─ (추천) 미수금 관리       (M08)
+├─ 관리자 ─ 사용자 관리     (M02)   ※ ADMIN 전용
+│         ├ 감사 로그       (M09)
+│         └ 접속 기록       (M09)
+└─ 내 정보 ─ 비밀번호 변경  (M01)
+```

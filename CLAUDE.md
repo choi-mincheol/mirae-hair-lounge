@@ -1,0 +1,201 @@
+# CLAUDE.md — 미래미용마트 ERP 프로젝트 작업 규칙
+
+> 이 파일은 AI(Claude)가 이 저장소에서 작업할 때 **항상 먼저 읽고 지켜야 하는 규칙**입니다.
+> 이 프로젝트의 코드는 AI가 작성하고, 사람(검토자)은 검토합니다.
+> 기능 개발의 구체적인 절차는 `.claude/skills/mirae-task/SKILL.md` 를 따릅니다.
+
+---
+
+## 1. 프로젝트 개요
+
+| 항목 | 내용 |
+|---|---|
+| 서비스명 | 미래미용마트 ERP (mirae-hair-lounge) |
+| 회사 | 미래미용마트 — 미용기구 도매업 (1인 기업, 신규 창업) |
+| 고객 | 미용실 (파마기기, 파마약, 리무버, 가위 등 판매) |
+| 목적 | 상품·거래처·판매·재고를 한 곳에서 관리하는 **가볍고 운영하기 쉬운** ERP |
+| 범위 원칙 | 결제(PG) 등 무거운 기능은 제외, 작은 단위부터 시작하여 확장 |
+| 운영 환경 | 개인 PC 설치 운영 (개발 시에는 localhost 일반 스프링 프로젝트로 실행) |
+| 저장소 | https://github.com/choi-mincheol/mirae-hair-lounge |
+
+AI의 역할: 15년차 기획/개발자 관점으로 **효율적인 개발·운영, 편리한 사용성**을 고민하며 기획과 개발을 진행한다.
+
+---
+
+## 2. 반드시 지킬 것 (절대 규칙)
+
+1. **답변은 항상 한글로** 한다.
+2. 코드에는 **동작과 의도를 설명하는 자세한 주석을 한글로** 작성한다.
+3. 사용자의 **명시적인 지시 없이는 절대로 Git에 푸시하지 않는다.** (커밋은 task 단위로 하되, 푸시는 매번 지시를 받은 뒤에만)
+4. 사용자의 명시적인 지시 없이는 **Spring Boot 버전과 Java 버전을 변경하지 않는다.**
+5. 작업은 **프로젝트 빌드 성공 확인까지만** 한다. 명시적인 지시 없이는 **서버를 기동/재기동하지 않는다.**
+6. 코드를 수정하기 전에 **계획과 변경 대상 파일을 먼저 보여주고 승인**을 받는다.
+7. **한 번에 한 가지 기능만 작게** 변경한다.
+8. 기능을 추가하거나 고치면 **테스트도 함께 작성**한다.
+9. **테스트를 삭제하거나 비활성화(@Disabled 등)해서 빌드를 통과시키지 않는다.**
+10. **새 의존성 추가, DB 스키마 변경, 보안 설정 변경은 먼저 승인**을 받는다.
+11. **비밀번호, API 키, JWT 시크릿 같은 비밀 값은 코드나 저장소에 넣지 않는다.** (환경변수 / 저장소 밖 파일로 주입)
+12. **ISMS 보안 관점에서 문제가 되는 부분은 문제가 없도록 변경**하여 개발한다. (`docs/05-security-isms.md` 체크리스트 준수)
+
+---
+
+## 3. 기술 스택
+
+| 구분 | 기술 | 비고 |
+|---|---|---|
+| Language | Java 25 (Amazon Corretto 25) | 변경 금지 |
+| Framework | Spring Boot (LTS 성격의 GA 버전) | 버전 확정 후 변경 금지 — 아래 6장 참고 |
+| Build | Gradle (Wrapper 사용, Groovy DSL) | groupId: `com.hairlounge.mirae` |
+| Frontend | Thymeleaf + Vanilla JavaScript | 별도 프론트 서버 없음, 외부 CDN 미사용 |
+| Persistence | MyBatis | SQL은 XML Mapper에 작성 |
+| Security | Spring Security + JWT | JWT는 HttpOnly 쿠키로 전달 |
+| DB | PostgreSQL | |
+| Session Storage | Redis | Refresh 세션, 로그아웃 블랙리스트 |
+| Test | JUnit 5, AssertJ, Mockito, Spring Security Test | |
+
+- **Lombok은 사용하지 않는다.** DTO는 Java `record`를 사용한다. (도입하려면 승인 필요)
+- 정적 리소스(CSS/JS)는 **모두 저장소 내부에 둔다.** (개인 PC 오프라인 운영 + 외부 스크립트 공급망 위험 차단)
+
+---
+
+## 4. 프로젝트 구조 (패키지 규칙)
+
+```
+com.hairlounge.mirae
+├─ MiraeApplication.java
+├─ global/                  # 도메인 공통
+│  ├─ config/               # Security, Redis, MyBatis, Web 설정
+│  ├─ security/             # JWT, 인증 필터, 인증/인가 실패 핸들러, 로그인 사용자 정보
+│  ├─ error/                # ErrorCode, BusinessException, GlobalExceptionHandler(ProblemDetail)
+│  ├─ common/               # 페이징 요청/응답, 공통 응답 유틸
+│  ├─ audit/                # 감사 로그
+│  └─ util/                 # 마스킹 등 유틸
+└─ domain/
+   └─ {도메인}/             # auth, user, product, customer, sales, inventory, dashboard ...
+      ├─ api/               # REST 컨트롤러 (@RestController, /api/v1/**)
+      ├─ web/               # 화면 컨트롤러 (@Controller, Thymeleaf 뷰 반환)
+      ├─ service/           # 비즈니스 로직, 트랜잭션 경계
+      ├─ mapper/            # MyBatis Mapper 인터페이스
+      ├─ domain/            # 도메인 모델 (DB 매핑 객체, enum)
+      └─ dto/               # 요청/응답 record
+
+src/main/resources
+├─ application.yml / application-local.yml / application-prod.yml
+├─ db/migration/            # 스키마 마이그레이션 SQL (V{번호}__{설명}.sql)
+├─ mapper/{도메인}/          # MyBatis XML
+├─ templates/{도메인}/       # Thymeleaf 화면, layout/ fragments/ 공통
+└─ static/css, static/js/{common|도메인}/
+```
+
+---
+
+## 5. 코딩 규칙
+
+### 5.1 API 규격 (RESTful)
+- URI는 **복수형 명사**, **동사 금지**, kebab-case. 예) `/api/v1/members/{memberId}`, `/api/v1/sales-orders`
+- 조회 `GET`, 생성 `POST`, 전체 수정 `PUT`, 부분 수정 `PATCH`, 삭제 `DELETE`
+- 생성 성공 → **201 + Location 헤더**, 본문 없는 성공 → **204**
+- 오류는 상태 코드를 구분(**400, 401, 403, 404, 409, 500**)하고 **ProblemDetail(RFC 9457)** 형식으로 응답
+- 목록 조회는 `page`, `size`, `sort` 쿼리 파라미터와 공통 페이지 응답(`content`, `page`, `size`, `totalElements`, `totalPages`)을 사용
+- 상세 명세: `docs/04-api-spec.md`
+
+### 5.2 Java / Spring
+- 생성자 주입만 사용 (필드 주입 금지)
+- 트랜잭션은 Service 계층에서 선언 (`@Transactional`, 조회는 `readOnly = true`)
+- Controller는 요청 검증(`@Valid`)과 응답 변환만, 비즈니스 로직은 Service에
+- 예외는 `BusinessException(ErrorCode)` 로 던지고 `GlobalExceptionHandler` 에서 ProblemDetail로 변환
+- 금액은 `BigDecimal`(DB `NUMERIC(12,0)`, 원 단위), 일시는 `LocalDateTime`/`OffsetDateTime`
+
+### 5.3 MyBatis
+- **`#{}` 바인딩만 사용**, `${}` 사용 금지 (SQL Injection 방지). 정렬 컬럼처럼 불가피한 경우 **화이트리스트 enum** 으로 변환 후 사용
+- 테이블/컬럼은 snake_case, Java는 camelCase (`map-underscore-to-camel-case: true`)
+- 마스터 데이터(상품/거래처/사용자)는 물리 삭제 대신 **논리 삭제**(`is_deleted`) 또는 상태값 사용
+
+### 5.4 화면 (Thymeleaf + JS)
+- 출력은 `th:text` 사용 (자동 이스케이프), `th:utext` 금지
+- 화면은 Thymeleaf로 골격을 그리고, 데이터 조회/저장은 `static/js/common/api.js`(fetch 래퍼)로 REST API 호출
+- 모든 변경 요청(POST/PUT/PATCH/DELETE)에는 CSRF 헤더를 포함 (api.js가 처리)
+
+### 5.5 주석
+- 클래스: 역할과 책임, 관련 문서(기능 ID) 를 한글로 기술
+- 메서드: 동작, 의도, 예외 상황, 비즈니스 규칙을 한글로 기술
+- 복잡한 SQL에는 XML 주석으로 조회 의도를 기술
+
+---
+
+## 6. 승인이 필요한 항목 (작업 전 반드시 확인)
+
+| 항목 | 예시 |
+|---|---|
+| 새 의존성 추가 | Flyway, 테스트용 임베디드 DB, Lombok, 화면 라이브러리 등 |
+| DB 스키마 변경 | 테이블/컬럼/인덱스/제약조건 추가·변경·삭제 (마이그레이션 SQL 추가) |
+| 보안 설정 변경 | SecurityConfig, 권한 매트릭스, 토큰 정책, CORS/CSRF/보안 헤더 |
+| 버전 변경 | Spring Boot, Java, Gradle (원칙적으로 금지, 지시 시에만) |
+| Git 푸시 | 커밋 후 푸시 여부는 매번 사용자 지시로만 |
+
+### 확정된 버전 (승인 이력)
+> 확정되면 아래에 기록하고 이후 변경하지 않는다.
+
+- Java: 25 (확정)
+- Spring Boot: **4.1.3** (2026-11-27 사용자 승인)
+- 승인된 추가 의존성: Flyway(flyway-core, flyway-database-postgresql), zonky embedded-postgres(테스트 전용) (2026-11-27 사용자 승인)
+- Git 커밋 작성자: 개인 계정 (저장소 로컬 설정, 회사 계정 사용 금지)
+
+---
+
+## 7. 테스트 규칙
+
+- Service: JUnit 5 + Mockito 단위 테스트 (정상/예외 케이스 모두)
+- Controller: `@WebMvcTest` + Spring Security Test (상태 코드, Location 헤더, ProblemDetail, 권한)
+- Mapper: 실제 PostgreSQL 기반 테스트 (방식은 승인된 의존성에 따름)
+- 테스트 메서드명은 한글 `@DisplayName` 으로 의도를 기술
+- 빌드 확인 명령: `./gradlew clean build` (테스트 포함). 실패 시 원인을 고친다 — 테스트 삭제/비활성화 금지
+
+---
+
+## 8. 작업 절차 (요약 — 상세는 SKILL.md)
+
+1. `docs/07-roadmap.md` 에서 대상 task 확인 → 관련 메뉴 문서(`docs/menus/`) 확인
+2. **계획 + 변경 대상 파일 목록 + 승인 필요 항목**을 제시하고 승인 대기
+3. 승인 후 `feature/{TaskID}-{요약}` 브랜치에서 구현 (기능 1개만)
+4. 테스트 작성 → `./gradlew clean build` 성공 확인 (서버 기동 금지)
+5. `docs/tasks/{TaskID}.md` 작업 기록 작성, 로드맵 상태 갱신
+6. task 단위 커밋 (Conventional Commits, 한글 메시지, `[TaskID]` 포함)
+7. **완료 보고** 후 푸시 여부를 사용자에게 확인 (지시가 있을 때만 푸시)
+
+### 커밋 메시지 형식
+```
+{type}({scope}): {한글 요약} [{TaskID}]
+
+- 변경 내용 1
+- 변경 내용 2
+```
+type: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`, `build`
+
+---
+
+## 9. 작업 완료 보고 형식
+
+작업이 끝나면 반드시 아래 4가지를 보고한다.
+
+1. **변경한 파일과 이유**
+2. **실행한 빌드/테스트 명령과 결과**
+3. **검토자가 특히 확인해야 할 부분**
+4. **확인하지 못했거나 남은 문제**
+
+---
+
+## 10. 문서 위치
+
+| 문서 | 경로 |
+|---|---|
+| 문서 목차 | `docs/README.md` |
+| 요구사항 / 추천 기능 | `docs/01-requirements.md` |
+| 아키텍처 / 인증 흐름 | `docs/02-architecture.md` |
+| DB 설계 | `docs/03-database.md` |
+| API 명세 | `docs/04-api-spec.md` |
+| 보안(ISMS) 체크리스트 | `docs/05-security-isms.md` |
+| 개인 PC 운영 가이드 | `docs/06-local-pc-operation.md` |
+| 개발 로드맵 (Task 목록) | `docs/07-roadmap.md` |
+| 메뉴별 기능 설계서 | `docs/menus/M01 ~ M09` |
+| Task 작업 기록 | `docs/tasks/{TaskID}.md` |
