@@ -47,6 +47,9 @@ class GlobalExceptionHandlerTest {
 
     private static final String BASE = "/api/test/errors";
 
+    /** 기대 Content-Type — charset 까지 비교해 한글 깨짐 회귀를 막는다 (spring.servlet.encoding.force 적용 확인) */
+    private static final String PROBLEM_JSON_UTF8 = "application/problem+json;charset=UTF-8";
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -55,7 +58,7 @@ class GlobalExceptionHandlerTest {
     void businessExceptionReturnsProblemDetail() throws Exception {
         mockMvc.perform(get(BASE + "/business").queryParam("keyword", "홍길동"))
                 .andExpect(status().isNotFound())
-                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(content().contentType(PROBLEM_JSON_UTF8))
                 .andExpect(jsonPath("$.type").value("/problems/resource-not-found"))
                 .andExpect(jsonPath("$.title").value("대상 없음"))
                 .andExpect(jsonPath("$.status").value(404))
@@ -89,7 +92,7 @@ class GlobalExceptionHandlerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isBadRequest())
-                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(content().contentType(PROBLEM_JSON_UTF8))
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
                 .andExpect(jsonPath("$.errors", hasSize(3)))
                 .andExpect(jsonPath("$.errors[*].field", hasItems("name", "price", "password")))
@@ -148,7 +151,7 @@ class GlobalExceptionHandlerTest {
     void unexpectedExceptionHidesInternals() throws Exception {
         mockMvc.perform(get(BASE + "/unexpected"))
                 .andExpect(status().isInternalServerError())
-                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(content().contentType(PROBLEM_JSON_UTF8))
                 .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
                 .andExpect(jsonPath("$.detail").value("일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요."))
                 .andExpect(content().string(not(containsString("secret-value"))))

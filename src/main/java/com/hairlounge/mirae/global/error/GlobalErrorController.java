@@ -6,12 +6,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.webmvc.error.ErrorController;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.servlet.ModelAndView;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /**
@@ -43,6 +45,10 @@ public class GlobalErrorController implements ErrorController {
     /** API 요청을 구분하는 경로 접두사 (docs/04-api-spec.md Base URL /api/v1) */
     private static final String API_PATH_PREFIX = "/api/";
 
+    /** error dispatch 응답용 Content-Type (charset 명시 — {@link #problemResponse} 참고) */
+    private static final MediaType PROBLEM_JSON_UTF8 =
+            new MediaType(MediaType.APPLICATION_PROBLEM_JSON, StandardCharsets.UTF_8);
+
     /**
      * 오류 응답을 만든다. 원래 요청의 HTTP 메서드와 상관없이 처리해야 하므로 메서드를 제한하지 않는다.
      *
@@ -60,10 +66,17 @@ public class GlobalErrorController implements ErrorController {
         return errorPage(status);
     }
 
-    /** API 요청용: ProblemDetail(application/problem+json) 응답 */
+    /**
+     * API 요청용: ProblemDetail 응답.
+     *
+     * <p>Content-Type 에 charset=UTF-8 을 <b>직접</b> 지정한다.
+     * error dispatch 때는 Tomcat 이 응답을 초기화(문자 인코딩 포함)하고, 인코딩 필터(CharacterEncodingFilter)는
+     * ERROR dispatch 에서 다시 실행되지 않으므로 {@code spring.servlet.encoding.force} 설정이 적용되지 않는다.
+     * charset 이 없으면 브라우저가 인코딩을 추측해 한글 detail/title 이 깨진다.</p>
+     */
     private ResponseEntity<ProblemDetail> problemResponse(int status, String path) {
         ProblemDetail body = ProblemDetailFactory.forStatus(status, path, List.of());
-        return ResponseEntity.status(status).body(body);
+        return ResponseEntity.status(status).contentType(PROBLEM_JSON_UTF8).body(body);
     }
 
     /**

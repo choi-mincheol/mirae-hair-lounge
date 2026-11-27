@@ -30,6 +30,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WithMockUser
 class GlobalErrorControllerTest {
 
+    /** 기대 Content-Type — error dispatch 응답은 GlobalErrorController 가 charset 을 직접 지정한다 */
+    private static final String PROBLEM_JSON_UTF8 = "application/problem+json;charset=UTF-8";
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -40,7 +43,7 @@ class GlobalErrorControllerTest {
                         .requestAttr(RequestDispatcher.ERROR_STATUS_CODE, 404)
                         .requestAttr(RequestDispatcher.ERROR_REQUEST_URI, "/api/v1/unknown-resources"))
                 .andExpect(status().isNotFound())
-                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(content().contentType(PROBLEM_JSON_UTF8))
                 .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"))
                 .andExpect(jsonPath("$.type").value("/problems/resource-not-found"))
                 .andExpect(jsonPath("$.instance").value("/api/v1/unknown-resources"))

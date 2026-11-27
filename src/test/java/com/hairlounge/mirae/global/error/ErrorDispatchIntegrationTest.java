@@ -55,6 +55,20 @@ class ErrorDispatchIntegrationTest {
     }
 
     @Test
+    @DisplayName("error dispatch 를 거친 ProblemDetail 도 Content-Type 에 charset=UTF-8 을 명시해 한글이 깨지지 않는다")
+    void errorDispatchResponseDeclaresUtf8Charset() throws Exception {
+        // 회귀 방지: charset 이 없으면 브라우저가 인코딩을 추측해 한글 detail/title 이 깨진다.
+        // error dispatch 에서는 인코딩 필터가 다시 실행되지 않으므로 GlobalErrorController 가 직접 지정해야 한다.
+        HttpResponse<String> response = send("/api/v1/no-such-resources", "text/html");
+
+        assertThat(response.headers().firstValue("Content-Type")).hasValueSatisfying(
+                type -> assertThat(type.toLowerCase()).contains("charset=utf-8"));
+        assertThat(response.body())
+                .contains("\"title\":\"대상 없음\"")
+                .contains("\"detail\":\"요청한 대상을 찾을 수 없습니다.\"");
+    }
+
+    @Test
     @DisplayName("브라우저로 없는 API 경로를 열어도 JSON(ProblemDetail)으로 응답한다")
     void unknownApiPathFromBrowserIsStillJson() throws Exception {
         HttpResponse<String> response = send("/api/v1/no-such-resources", "text/html");
