@@ -32,7 +32,7 @@
 | W-6 | 오류 정보 노출 | ProblemDetail에 스택트레이스/SQL 미노출, `server.error.include-*=never`, Whitelabel 비활성 | T00-03 | ⬜ |
 | W-7 | 입력 검증 | Bean Validation(`@Valid`) — 길이/형식/범위, 서버측 금액 재계산 | 전 task | ⬜ |
 | W-8 | 권한 우회(IDOR) | 모든 단건 API에서 권한/소유 검증 (USER 취소는 본인 등록 건만) | 각 task | ⬜ |
-| W-9 | 관리 엔드포인트 노출 | actuator는 `health` 만, 127.0.0.1 바인딩 | T00-02 | ⬜ |
+| W-9 | 관리 엔드포인트 노출 | actuator는 `health` 만, 127.0.0.1 바인딩 | T00-02 | ✅ |
 | W-10 | 외부 스크립트 공급망 | 외부 CDN 미사용, 정적 파일 자체 호스팅 | T00-06 | ⬜ |
 | W-11 | 대량 요청(무차별 대입) | 로그인 IP당 분당 요청 제한(Redis 카운터) | T01-03 | ⬜ |
 

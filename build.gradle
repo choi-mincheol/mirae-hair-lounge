@@ -1,0 +1,74 @@
+/*
+ * 미래미용마트 ERP 빌드 스크립트
+ *
+ * - Java 25 / Spring Boot 4.1.3 (2026-11-27 승인, 사용자 지시 없이 변경 금지 — CLAUDE.md 2장)
+ * - 의존성 추가 시 반드시 사전 승인을 받는다. (CLAUDE.md 6장)
+ * - DB(PostgreSQL, MyBatis, Flyway)와 Redis 의존성은 "한 번에 한 기능" 원칙에 따라
+ *   각각 T00-04, T00-05 에서 추가한다.
+ */
+plugins {
+    id 'java'
+    // Spring Boot 플러그인: 실행 가능한 jar(bootJar) 생성, 의존성 버전 관리 BOM 연동
+    id 'org.springframework.boot' version '4.1.3'
+    // Spring 의존성 관리 플러그인: 아래 dependencies 에서 버전을 생략해도 Boot BOM 버전을 사용
+    id 'io.spring.dependency-management' version '1.1.7'
+}
+
+group = 'com.hairlounge.mirae'
+version = '0.0.1-SNAPSHOT'
+
+java {
+    toolchain {
+        // 로컬에 설치된 JDK 와 무관하게 항상 Java 25 로 컴파일되도록 고정
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    // ===== 웹 / 화면 =====
+    // Spring MVC: REST API(/api/v1/**)와 화면 컨트롤러 제공 (내장 Tomcat 포함)
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    // Thymeleaf: 서버 사이드 화면 렌더링 (별도 프론트 서버 없음)
+    implementation 'org.springframework.boot:spring-boot-starter-thymeleaf'
+    // Thymeleaf 에서 로그인 사용자/권한별 메뉴 노출(sec:authorize) 처리
+    implementation 'org.thymeleaf.extras:thymeleaf-extras-springsecurity6'
+
+    // ===== 보안 =====
+    // Spring Security: 인증/인가, CSRF, 보안 헤더 (상세 설정은 T01-04 에서 승인 후 작성)
+    implementation 'org.springframework.boot:spring-boot-starter-security'
+
+    // ===== 입력 검증 =====
+    // Bean Validation(@Valid, @NotBlank 등): 요청 값 검증 → 400 ProblemDetail (ISMS W-7)
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+
+    // ===== 운영 =====
+    // Actuator: 상태 확인용 health 엔드포인트만 노출 (application.yml 에서 제한, ISMS W-9)
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+
+    // ===== 테스트 =====
+    // Boot 4 부터 기능별 테스트 스타터로 분리됨 (JUnit 5, AssertJ, Mockito 포함)
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-security-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-thymeleaf-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-validation-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-actuator-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+// 컴파일 시 한글 주석/문자열이 깨지지 않도록 UTF-8 고정
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+// 일반(plain) jar 는 운영에 쓰지 않으므로 생성하지 않는다. → build/libs 에 실행 가능한 bootJar 1개만 남김
+tasks.named('jar') {
+    enabled = false
+}

@@ -1,0 +1,29 @@
+# =====================================================================
+# 운영(prod) 프로파일 — 개인 PC 설치 운영 (docs/06-local-pc-operation.md)
+#
+# - 실행: java -jar mirae-erp.jar --spring.profiles.active=prod
+# - 비밀 값은 저장소 밖 ~/.mirae/mirae.env 를 실행 스크립트가 환경변수로 로드한다.
+#   이 파일에는 ${MIRAE_...} 형태의 참조만 둔다. (기본값으로 실제 비밀 값 금지)
+# - DB/Redis/JWT 설정은 각 task(T00-04, T00-05, T01-02)에서 추가한다.
+# =====================================================================
+server:
+  # 앱은 PC 내부(루프백)에서만 접속 가능 — 외부 접속이 필요해지면 HTTPS + VPN 별도 설계 (ISMS C-4, O-1)
+  address: 127.0.0.1
+
+spring:
+  thymeleaf:
+    # 운영에서는 템플릿 캐시를 사용해 응답 속도를 높인다.
+    cache: true
+
+logging:
+  file:
+    # 로그는 저장소/설치 폴더가 아닌 사용자 홈의 전용 폴더에 남긴다.
+    name: ${user.home}/.mirae/logs/mirae-erp.log
+  logback:
+    rollingpolicy:
+      # 하루 단위 롤링, 30일 보관, 파일당 최대 10MB (디스크 과다 사용 방지)
+      max-history: 30
+      max-file-size: 10MB
+  level:
+    root: INFO
+    com.hairlounge.mirae: INFO

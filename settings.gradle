@@ -1,0 +1,2 @@
+// 루트 프로젝트 이름 — 빌드 산출물(jar) 이름의 기준이 된다. (build/libs/mirae-erp-{버전}.jar)
+rootProject.name = 'mirae-erp'
