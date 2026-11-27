@@ -140,6 +140,8 @@ src/main/resources
 - Spring Boot: **4.1.3** (2026-11-27 사용자 승인)
 - 승인된 추가 의존성: Flyway(flyway-core, flyway-database-postgresql), zonky embedded-postgres(테스트 전용) (2026-11-27 사용자 승인)
 - Git 커밋 작성자: 개인 계정 (저장소 로컬 설정, 회사 계정 사용 금지)
+- Lombok: **미사용 확정** (2026-11-27 사용자 승인) — DTO·값 객체는 `record`, 그 외 클래스는 생성자/접근자를 직접 작성
+  - 이유: Java 25 `record` 로 대체 가능, javac 내부 API 의존으로 인한 신규 JDK 호환성 위험, 의존성 최소화(공급망), 생성 코드가 숨지 않아 검토 용이, `@Data`/`@ToString` 으로 인한 민감정보 로그 노출 방지(ISMS L-4)
 
 ---
 
