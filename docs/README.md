@@ -10,6 +10,7 @@
 | 05 | [보안·ISMS 체크리스트](05-security-isms.md) | 통제 항목별 구현 방법·Task·상태 |
 | 06 | [개인 PC 운영 가이드](06-local-pc-operation.md) | 설치, 비밀 값, 배포, 백업, 운영 보안 |
 | 07 | [개발 로드맵](07-roadmap.md) | Phase/Task 목록, Git 전략, 진행 상태 |
+| 08 | [DB 테이블 정의서](08-table-spec.md) | 테이블별 컬럼·타입·제약·인덱스, DB 계정 권한 |
 
 ## 메뉴별 기능 설계서
 | 메뉴 | 문서 | 기능 ID |

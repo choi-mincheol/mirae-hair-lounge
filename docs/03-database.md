@@ -2,6 +2,7 @@
 
 > 스키마 변경은 **승인 후** 마이그레이션 파일(`src/main/resources/db/migration/V{n}__{설명}.sql`)로만 반영한다.
 > 아래 설계는 초안이며, 각 테이블은 해당 task에서 승인을 받고 생성한다.
+> **컬럼 단위 물리 설계(타입·제약·인덱스)는 [08-table-spec.md](08-table-spec.md) 를 기준으로 한다.**
 
 ## 1. 공통 규칙
 
@@ -16,7 +17,7 @@
 | 감사 컬럼 | `created_at`, `created_by`, `updated_at`, `updated_by` (모든 업무 테이블) |
 | 삭제 | 마스터 데이터는 논리 삭제 `is_deleted BOOLEAN NOT NULL DEFAULT FALSE` |
 | 상태값 | `VARCHAR(20)` + `CHECK (... IN (...))` (Java enum 과 1:1) |
-| DB 계정 | 앱 전용 계정 `mirae_app` (superuser 아님, `mirae` 스키마 소유) |
+| DB 계정 | 스키마 소유·마이그레이션 `mirae_owner` / 앱 런타임 `mirae_app`(DML만, 로그 테이블은 SELECT·INSERT만) — 08 문서 0.5 |
 
 ---
 
@@ -72,7 +73,7 @@ erDiagram
     inventory {
         bigint product_id PK,FK
         int quantity "CHECK >= 0"
-        bigint version
+        timestamptz last_inbound_at
     }
     inventory_transaction {
         bigint txn_id PK
@@ -90,7 +91,8 @@ erDiagram
         varchar salon_name
         varchar owner_name
         varchar business_no
-        varchar phone "개인정보-마스킹"
+        varchar owner_phone "개인정보-마스킹"
+        varchar salon_tel "매장 전화"
         varchar address
         varchar region
         varchar status "ACTIVE|INACTIVE"
@@ -158,7 +160,7 @@ erDiagram
 - `password_hash`: BCrypt(strength 12). 평문/가역 암호화 금지
 - `status=LOCKED` + `locked_until`: 5회 실패 시 30분 잠금, 관리자 즉시 해제 가능
 - `must_change_password`: 최초 생성/초기화 시 TRUE → 변경 전에는 비밀번호 변경 API 외 접근 차단(403)
-- (선택) 직전 비밀번호 재사용 금지를 위해 `password_history` 테이블 2차 검토
+- 직전 비밀번호 재사용 금지를 위해 `password_history` 에 최근 2개 해시 보관
 
 ### 3.2 product (상품)
 - `product_code` 유일 (예: `PRM-0001` 파마약, `SCS-0001` 가위). 자동 채번 + 수동 입력 허용
@@ -172,7 +174,7 @@ erDiagram
 - 상품 등록 시 `inventory` 행(수량 0)을 함께 생성
 
 ### 3.4 customer (거래처 = 미용실)
-- `phone`(대표 휴대폰)은 개인정보 → 목록 화면/로그/감사로그에서 마스킹 (`010-****-5678`), 상세 화면에서 권한자만 원문
+- `owner_phone`(대표 휴대폰)은 개인정보 → 목록 화면/로그/감사로그에서 마스킹 (`010-****-5678`), 상세 화면에서 권한자만 원문
 - `business_no`(사업자번호)는 형식 검증(10자리) + 중복 경고
 - 거래 이력이 있으면 삭제 대신 `INACTIVE`
 
@@ -180,7 +182,7 @@ erDiagram
 - 상태 전이: `DRAFT → CONFIRMED → CANCELED`, `DRAFT → (삭제)`. 그 외 전이는 409 `INVALID_ORDER_STATUS`
 - `CONFIRMED` 시점에 재고 차감(`SALE_OUT`), `CANCELED` 시 재고 복원(`SALE_CANCEL_IN`)
 - 품목에 `product_name_snapshot`, `unit_price` 를 저장 → 상품명/가격이 바뀌어도 과거 명세서가 변하지 않음
-- `order_no` 채번: `SO-{yyyyMMdd}-{일련번호 4자리}` (일자별 시퀀스, 동시성은 DB 유일 제약 + 재시도)
+- `order_no` 채번: `SO-{yyyyMMdd}-{일련번호 4자리}` (`doc_sequence` 테이블 `INSERT ... ON CONFLICT DO UPDATE RETURNING` 으로 원자적 채번)
 - `total_amount` = Σ `amount` (서버에서 계산, 클라이언트 값 신뢰 안 함)
 
 ### 3.6 login_history / audit_log (로그)
@@ -211,10 +213,10 @@ erDiagram
 | 버전 | 파일 | Task |
 |---|---|---|
 | V1 | `V1__create_schema.sql` (스키마 생성만) | T00-04 |
-| V2 | `V2__create_app_user_and_login_history.sql` | T01-01 |
+| V2 | `V2__create_app_user_and_login_history.sql` (password_history 포함) | T01-01 |
 | V3 | `V3__create_product_and_category.sql` | T03-01 |
 | V4 | `V4__create_customer.sql` | T04-01 |
 | V5 | `V5__create_inventory.sql` | T05-01 |
-| V6 | `V6__create_sales_order.sql` | T06-01 |
+| V6 | `V6__create_sales_order.sql` (doc_sequence 포함) | T06-01 |
 | V7 | `V7__create_audit_log.sql` | T08-01 |
 | V8~ | 추천 기능 (특별단가, 수금) | Phase 9 |

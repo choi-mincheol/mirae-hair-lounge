@@ -22,7 +22,7 @@
 ```
 [운영 PC]
  ├─ mirae-erp.jar  (Spring Boot, 127.0.0.1:8080)  ← 로그인 시 자동 실행(launchd)
- ├─ PostgreSQL 18  (127.0.0.1:5432, DB: mirae, 계정: mirae_app)
+ ├─ PostgreSQL 18  (127.0.0.1:5432, DB: mirae, 계정: mirae_owner / mirae_app)
  ├─ Redis 8        (127.0.0.1:6379, requirepass)
  ├─ ~/.mirae/
  │   ├─ mirae.env           ← 비밀 값 (권한 600, 저장소 밖)
@@ -45,8 +45,11 @@ brew services start postgresql@18
 echo 'export PATH="/opt/homebrew/opt/postgresql@18/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc
 
 # DB / 앱 계정 생성 — 비밀번호는 프롬프트로 입력 (명령 기록에 남지 않도록)
+# 계정 분리 (ISMS): 스키마 소유·마이그레이션용 / 앱 런타임용
+createuser --pwprompt mirae_owner
 createuser --pwprompt mirae_app
-createdb --owner=mirae_app mirae
+createdb --owner=mirae_owner mirae
+# mirae_app 의 테이블 권한은 Flyway V1 마이그레이션이 부여 (docs/08-table-spec.md 0.5)
 ```
 
 ### 2.2 Redis
@@ -64,6 +67,8 @@ mkdir -p ~/.mirae && chmod 700 ~/.mirae
 cat > ~/.mirae/mirae.env <<'EOF'
 MIRAE_DB_URL=jdbc:postgresql://127.0.0.1:5432/mirae
 MIRAE_DB_USERNAME=mirae_app
+MIRAE_FLYWAY_USERNAME=mirae_owner
+MIRAE_FLYWAY_PASSWORD=여기에_owner_비밀번호
 MIRAE_DB_PASSWORD=여기에_DB_비밀번호
 MIRAE_REDIS_PASSWORD=여기에_Redis_비밀번호
 MIRAE_JWT_SECRET=여기에_openssl_rand_-base64_48_결과

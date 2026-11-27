@@ -71,7 +71,7 @@
 |---|---|---|---|
 | O-1 | 서비스 바인딩 | 앱·PostgreSQL·Redis 모두 127.0.0.1, 방화벽 활성화 | T08-03 |
 | O-2 | Redis 인증 | `requirepass`(ACL) 설정, 위험 명령(`FLUSHALL`, `CONFIG`) 비활성 | T08-03 |
-| O-3 | DB 계정 분리 | superuser(`postgres`)는 관리용, 앱은 `mirae_app` | T08-03 |
+| O-3 | DB 계정 분리 | superuser(`postgres`)는 관리용, 마이그레이션은 `mirae_owner`, 앱 런타임은 `mirae_app`(DML만) | T00-04 |
 | O-4 | 백업/복구 | 일 1회 자동 백업, 30일 보관, 월 1회 복구 테스트 | T08-03 |
 | O-5 | 패치 관리 | 의존성 취약점 점검(분기 1회), OS·JDK·DB 보안 업데이트 | 운영 |
 | O-6 | PC 보안 | 화면 잠금(5분), OS 계정 비밀번호, 백신 | 운영 |

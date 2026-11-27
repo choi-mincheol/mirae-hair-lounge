@@ -192,7 +192,8 @@ type: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`, `build`
 | 문서 목차 | `docs/README.md` |
 | 요구사항 / 추천 기능 | `docs/01-requirements.md` |
 | 아키텍처 / 인증 흐름 | `docs/02-architecture.md` |
-| DB 설계 | `docs/03-database.md` |
+| DB 설계 (개념 / ERD) | `docs/03-database.md` |
+| DB 테이블 정의서 | `docs/08-table-spec.md` |
 | API 명세 | `docs/04-api-spec.md` |
 | 보안(ISMS) 체크리스트 | `docs/05-security-isms.md` |
 | 개인 PC 운영 가이드 | `docs/06-local-pc-operation.md` |

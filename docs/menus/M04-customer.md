@@ -35,7 +35,8 @@
 | salonName 상호 | ✅ | 1~100자 |
 | ownerName 대표자명 | | 개인정보 — 목록 마스킹(김*희) |
 | businessNo 사업자번호 | | `000-00-00000` |
-| phone 연락처 | | 개인정보 — 목록 마스킹, 형식 검증 |
+| ownerPhone 대표자 휴대폰 | | 개인정보 — 목록 마스킹, 형식 검증 (숫자만 저장) |
+| salonTel 매장 전화 | | 사업장 정보 — 주 연락처로 권장 |
 | address / addressDetail 주소 | | 배송지 |
 | region 지역 | | 영업 동선용 (시/구) |
 | memo 메모 | | 개인정보 입력 자제 안내 문구 표시 |
@@ -47,7 +48,7 @@
 |---|---|---|
 | POST | `/api/v1/customers` | 201 + Location |
 | GET | `/api/v1/customers?keyword=&region=&status=&page=&size=` | 200 (마스킹) |
-| GET | `/api/v1/customers/{customerId}` | 200 (`phone` 마스킹, `?unmask=true` 시 원문 + 감사 로그) |
+| GET | `/api/v1/customers/{customerId}` | 200 (`ownerPhone` 마스킹, `?unmask=true` 시 원문 + 감사 로그) |
 | PUT | `/api/v1/customers/{customerId}` | 200 |
 | PATCH | `/api/v1/customers/{customerId}` | `{"status":"INACTIVE"}` → 200 (ADMIN) |
 | DELETE | `/api/v1/customers/{customerId}` | 204 / 409 (ADMIN) |
