@@ -24,7 +24,7 @@
 |---|---|:-:|---|---|:-:|
 | T00-01 | 프로젝트 규칙·설계 문서 (CLAUDE.md, SKILL.md, docs/, 테이블 정의서) | | 완료 | 4ff14c2 외 | ✅ |
 | T00-02 | Gradle Wrapper + Spring Boot 프로젝트 생성, 프로파일(local/test/prod) 골격, actuator health, 빌드 확인 | 🔐 의존성/버전 | 완료 | e4f33ec 외 | ✅ |
-| T00-03 | 공통 오류 처리 — ErrorCode, BusinessException, GlobalExceptionHandler(ProblemDetail), 오류 페이지 | | 대기 | | |
+| T00-03 | 공통 오류 처리 — ErrorCode, BusinessException, GlobalExceptionHandler(ProblemDetail), 오류 페이지 | | 완료 | (커밋 후 기입) | |
 | T00-04 | PostgreSQL 연결 + Flyway V1(스키마) + MyBatis 설정 + Mapper 테스트 기반 | 🔐 의존성/스키마 | 대기 | | |
 | T00-05 | Redis 연결 설정 + 연결 테스트 | | 대기 | | |
 | T00-06 | 공통 레이아웃(프래그먼트), 공통 CSS, `api.js`(fetch/CSRF/ProblemDetail), 보안 헤더 | 🔐 보안 | 대기 | | |
@@ -36,7 +36,7 @@
 | T01-01 | `app_user` + `login_history` 스키마, UserMapper, 비밀번호 정책 검증기, BCrypt | 🔐 스키마 | 대기 | | |
 | T01-02 | JwtProvider (발급/검증, 시크릿 미설정 시 기동 실패) | 🔐 보안 | 대기 | | |
 | T01-03 | 로그인 API `POST /auth/sessions` + 실패 잠금 + IP 요청 제한 | 🔐 보안 | 대기 | | |
-| T01-04 | JWT 인증 필터 + SecurityConfig (URL/메서드 권한, CSRF, 401/403 ProblemDetail) | 🔐 보안 | 대기 | | |
+| T01-04 | JWT 인증 필터 + SecurityConfig (URL/메서드 권한, CSRF, 401/403 ProblemDetail, `/error` 허용 — T00-03 참고) | 🔐 보안 | 대기 | | |
 | T01-05 | 토큰 재발급(회전·재사용 탐지), 로그아웃(블랙리스트), 유휴 타임아웃, 동시 세션 제한 | 🔐 보안 | 대기 | | |
 | T01-06 | 로그인 화면 + 비밀번호 변경 화면/API + 최초 로그인 변경 강제 | | 대기 | | |
 | T01-07 | 초기 관리자 계정 부트스트랩 (환경변수 1회 생성) | | 대기 | | |

@@ -1,0 +1,108 @@
+package com.hairlounge.mirae.global.error;
+
+import org.springframework.http.HttpStatus;
+
+import java.util.Locale;
+
+/**
+ * 애플리케이션 전체에서 사용하는 오류 코드 목록. (T00-03, 설계: docs/02-architecture.md 5장)
+ *
+ * <p>역할</p>
+ * <ul>
+ *   <li>오류 응답(ProblemDetail)의 {@code code}, {@code title}, {@code status}, 기본 {@code detail} 을 한 곳에서 정의한다.</li>
+ *   <li>{@code type} 은 코드 이름에서 자동으로 만든다. 예) {@code PRODUCT_CODE_DUPLICATED → /problems/product-code-duplicated}</li>
+ * </ul>
+ *
+ * <p>규칙</p>
+ * <ul>
+ *   <li>지금은 도메인과 무관한 <b>공통 코드</b>만 둔다. 도메인 코드(예: {@code PRODUCT_NOT_FOUND})는 각 도메인 task 에서 추가한다.</li>
+ *   <li>{@code title}/{@code detail} 은 사용자에게 그대로 보이는 문구이므로 내부 구현 정보(클래스명, SQL 등)를 쓰지 않는다. (ISMS W-6)</li>
+ *   <li>프론트엔드(api.js)는 문구가 아닌 {@code code} 로 분기하므로, 한 번 배포한 코드 이름은 바꾸지 않는다.</li>
+ * </ul>
+ */
+public enum ErrorCode {
+
+    // ===== 400 =====
+    /** 입력 검증 실패, JSON 형식 오류, 파라미터 타입 불일치·누락 등 요청 자체가 잘못된 경우 */
+    INVALID_INPUT(HttpStatus.BAD_REQUEST, "입력값 오류", "입력값을 확인해 주세요."),
+
+    // ===== 401 / 403 =====
+    /** 로그인하지 않았거나 인증 정보가 만료된 경우 (실제 응답은 T01-04 의 인증 진입점에서 사용) */
+    UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "인증 필요", "로그인이 필요합니다."),
+    /** 로그인은 했으나 해당 기능의 권한이 없는 경우 */
+    ACCESS_DENIED(HttpStatus.FORBIDDEN, "권한 없음", "해당 기능을 사용할 권한이 없습니다."),
+
+    // ===== 404 / 405 / 415 =====
+    /** 요청한 URL 또는 대상이 없는 경우 (도메인별 "대상 없음"은 각 도메인 코드 사용) */
+    RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, "대상 없음", "요청한 대상을 찾을 수 없습니다."),
+    /** URL 은 있으나 지원하지 않는 HTTP 메서드로 요청한 경우 (예: 조회 전용 URL 에 DELETE) */
+    METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "지원하지 않는 요청 방식", "지원하지 않는 요청 방식입니다."),
+    /** 지원하지 않는 Content-Type 으로 본문을 보낸 경우 (예: JSON API 에 form 데이터 전송) */
+    UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "지원하지 않는 데이터 형식", "지원하지 않는 데이터 형식입니다."),
+
+    // ===== 500 =====
+    /** 예상하지 못한 서버 오류. 원인은 서버 로그에만 남기고 사용자에게는 일반 문구만 보여준다. (ISMS W-6) */
+    INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류", "일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.");
+
+    /** ProblemDetail type 의 경로 접두사 */
+    private static final String TYPE_PREFIX = "/problems/";
+
+    private final HttpStatus status;
+    private final String title;
+    private final String defaultDetail;
+
+    ErrorCode(HttpStatus status, String title, String defaultDetail) {
+        this.status = status;
+        this.title = title;
+        this.defaultDetail = defaultDetail;
+    }
+
+    /** 이 오류의 HTTP 상태 코드 */
+    public HttpStatus getStatus() {
+        return status;
+    }
+
+    /** 오류 제목 (ProblemDetail title) — 짧은 한글 명사구 */
+    public String getTitle() {
+        return title;
+    }
+
+    /** 상세 문구를 따로 주지 않았을 때 사용하는 기본 안내 문구 (ProblemDetail detail) */
+    public String getDefaultDetail() {
+        return defaultDetail;
+    }
+
+    /**
+     * ProblemDetail 의 type 값을 만든다.
+     * 코드 이름을 소문자 kebab-case 로 바꿔 {@code /problems/} 뒤에 붙인다.
+     * 예) {@code INVALID_INPUT → /problems/invalid-input}
+     */
+    public String getType() {
+        return TYPE_PREFIX + name().toLowerCase(Locale.ROOT).replace('_', '-');
+    }
+
+    /**
+     * HTTP 상태 코드에 대응하는 공통 오류 코드를 찾는다.
+     *
+     * <p>Spring MVC 표준 예외(JSON 파싱 실패, 405 등)나 컨트롤러 밖에서 발생한 오류(/error)처럼
+     * 우리 코드가 ErrorCode 를 직접 지정하지 못한 경우에 사용한다.</p>
+     *
+     * <p>도메인 코드가 늘어나면 같은 상태를 쓰는 코드가 여러 개 생기므로(예: 404 는 PRODUCT_NOT_FOUND 등),
+     * enum 값을 순회하지 않고 공통 코드로 <b>고정 매핑</b>한다.
+     * 매핑이 없는 상태는 5xx 이면 {@link #INTERNAL_ERROR}, 그 외(406, 413 등 드문 4xx)는 {@link #INVALID_INPUT} 으로 본다.</p>
+     *
+     * @param status HTTP 상태 코드 값
+     * @return 대응하는 공통 오류 코드 (null 을 반환하지 않음)
+     */
+    public static ErrorCode fromStatus(int status) {
+        return switch (status) {
+            case 400 -> INVALID_INPUT;
+            case 401 -> UNAUTHORIZED;
+            case 403 -> ACCESS_DENIED;
+            case 404 -> RESOURCE_NOT_FOUND;
+            case 405 -> METHOD_NOT_ALLOWED;
+            case 415 -> UNSUPPORTED_MEDIA_TYPE;
+            default -> status >= 500 ? INTERNAL_ERROR : INVALID_INPUT;
+        };
+    }
+}
