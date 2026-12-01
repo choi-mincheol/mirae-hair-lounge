@@ -16,7 +16,7 @@
 | A-7 | 비밀번호 주기적 변경 | 90일 경과 시 로그인 후 변경 안내(권고), 직전 비밀번호 재사용 금지 | T01-06 | ⬜ |
 | A-8 | 세션 타임아웃 | 유휴 30분 자동 로그아웃(Redis TTL), 절대 12시간 | T01-05 | ⬜ |
 | A-9 | 동시 접속 제한 | 사용자당 최대 2세션, 초과 시 오래된 세션 종료 | T01-05 | ⬜ |
-| A-10 | 최소 권한 | ADMIN/USER 권한 매트릭스, API 단위 `@PreAuthorize` + URL 규칙 | T01-04 | ⬜ |
+| A-10 | 최소 권한 | ADMIN/USER 권한 매트릭스, API 단위 `@PreAuthorize` + URL 규칙 — T01-04: URL 규칙(관리자 화면·사용자 관리 API = ADMIN, 내 정보 = 로그인 사용자) + `@EnableMethodSecurity`, 기능별 `@PreAuthorize` 는 각 API task 에서 (`SecurityRulesIntegrationTest`) | T01-04 | ✅ |
 | A-11 | 기본/초기 계정 관리 | 하드코딩 기본 계정 없음, 환경변수로 1회 생성 — `InitialAdminBootstrap`(T01-07): 관리자 0명일 때만, 비밀번호 규칙 위반 시 기동 중단, 첫 로그인 때 변경 강제, 생성 후 값 삭제 안내 | T01-07 | ✅ |
 | A-12 | 퇴사/미사용 계정 | `DISABLED` 상태, 90일 미접속 계정 대시보드 경고 | T02-02 | ⬜ |
 
@@ -26,7 +26,7 @@
 |---|---|---|---|:-:|
 | W-1 | SQL Injection | MyBatis `#{}` 만 사용, `${}` 금지(정렬은 화이트리스트) — 코드 리뷰 체크 | 전 task | ⬜ |
 | W-2 | XSS | Thymeleaf `th:text` 자동 이스케이프, `th:utext` 금지, JS에서 `innerHTML` 대신 `textContent` — T00-06 부터 `TemplateSecurityRulesTest` 가 빌드 시 검사(`th:utext`, 인라인 스크립트·이벤트 속성, `innerHTML`·`eval`), CSP 로 인라인 스크립트 실행 차단 | 전 task | ⬜ |
-| W-3 | CSRF | Spring Security CSRF + `SameSite=Strict` 쿠키 | T01-04 | ⬜ |
+| W-3 | CSRF | Spring Security CSRF + `SameSite=Strict` 쿠키 — T01-04: 토큰은 `XSRF-TOKEN` 쿠키(HttpOnly·SameSite=Strict, 서버 세션 없음) + 화면 meta → `X-XSRF-TOKEN` 헤더. 실제 서버로 검증(`CsrfRealServerIntegrationTest`) | T01-04 | ✅ |
 | W-4 | 토큰 탈취 | HttpOnly 쿠키, 짧은 AT(15분), RT 회전 + 재사용 탐지 | T01-05 | ⬜ |
 | W-5 | 클릭재킹 등 | 보안 헤더: `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'self'`(+ script/style/connect 'self', `frame-ancestors 'none'` 등), `Referrer-Policy: same-origin`, `Permissions-Policy` — 화면·API·정적·오류 응답 전부 (`SecurityHeadersTest`, `ErrorDispatchIntegrationTest`) | T00-06 | ✅ | ⬜ |
 | W-6 | 오류 정보 노출 | ProblemDetail에 스택트레이스/SQL/예외 메시지 미노출(500은 일반 문구, 원인은 서버 로그만), 표준 예외 detail 공통 문구 교체, `errors[]`에 입력값 미포함, `server.error.include-*=never`, Whitelabel 비활성, 오류 페이지 주석은 파서 주석 | T00-03 | ✅ |

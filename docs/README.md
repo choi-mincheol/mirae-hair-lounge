@@ -38,6 +38,7 @@
 - [T01-01 사용자·접속기록 스키마, UserMapper, 비밀번호 정책, BCrypt](tasks/T01-01.md)
 - [T01-02 JwtProvider (발급·검증, 시크릿 필수)](tasks/T01-02.md)
 - [T01-03 로그인 API + 실패 잠금 + IP 요청 제한](tasks/T01-03.md)
+- [T01-04 JWT 인증 필터 + SecurityConfig + 로그인 화면](tasks/T01-04.md)
 - [T01-07 초기 관리자 계정 부트스트랩](tasks/T01-07.md)
 
 ## 테스트 실행 기록 (HTML)

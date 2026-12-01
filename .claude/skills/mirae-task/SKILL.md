@@ -137,7 +137,7 @@ public class ProductApiController {
   1. IntelliJ 에서 `MiraeApplication` 실행 (local 프로파일 기본, 개발용 embedded PostgreSQL 자동 기동)
   2. 콘솔에서 확인할 로그 (예: `Started MiraeApplication`, `Redis 연결 확인 완료`)
   3. 접속 URL (`http://127.0.0.1:8080/...`), 확인할 화면/동작과 기대 결과
-  4. 로그인 정보 위치 (현재: 아이디 `user`, 비밀번호는 `~/.mirae/mirae.env` 의 `MIRAE_DEV_LOGIN_PASSWORD`)
+  4. 로그인 정보 — DB 계정으로 로그인 (`/login`). 개발 PC 는 초기 관리자 `admin` (비밀번호는 사용자가 정함, T01-07). 비밀번호를 대화에 쓰지 않는다
   5. 종료: IntelliJ Stop 한 번 (연타하면 개발 DB 프로세스가 남음)
 - **prod 프로파일 기동, jar 운영 배포는 사용자의 명시적 지시가 있을 때만** 한다.
 

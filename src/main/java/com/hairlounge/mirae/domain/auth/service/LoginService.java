@@ -120,7 +120,7 @@ public class LoginService {
         String refreshToken = SecureTokens.newToken();
         sessionStore.create(new LoginSession(sessionId, user.userId(), SecureTokens.sha256(refreshToken),
                 now.toInstant(), clientIp, userAgent));
-        String accessToken = jwtProvider.createAccessToken(user.userId(), user.role(), sessionId);
+        String accessToken = jwtProvider.createAccessToken(user.userId(), user.role(), sessionId, user.userName());
 
         log.info("로그인 성공: userId={}", user.userId());
         return new LoginResult(

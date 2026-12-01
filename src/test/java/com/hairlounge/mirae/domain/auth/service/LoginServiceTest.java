@@ -68,7 +68,7 @@ class LoginServiceTest {
     void loginSuccess() {
         givenUser(user(UserStatus.ACTIVE, 2, null));
         given(passwordEncoder.matches("Right#pw1", HASH)).willReturn(true);
-        given(jwtProvider.createAccessToken(eq(1L), eq(UserRole.ADMIN), anyString())).willReturn("jwt-token");
+        given(jwtProvider.createAccessToken(eq(1L), eq(UserRole.ADMIN), anyString(), eq("최대표"))).willReturn("jwt-token");
 
         LoginResult result = service.login(new LoginRequest("admin01", "Right#pw1"), IP, "Chrome");
 
@@ -82,7 +82,7 @@ class LoginServiceTest {
         assertThat(session.getValue().refreshTokenHash()).isEqualTo(SecureTokens.sha256(result.refreshToken()));
         assertThat(session.getValue().refreshTokenHash()).isNotEqualTo(result.refreshToken());
         // Access Token 의 sid = 세션 ID
-        verify(jwtProvider).createAccessToken(1L, UserRole.ADMIN, session.getValue().sessionId());
+        verify(jwtProvider).createAccessToken(1L, UserRole.ADMIN, session.getValue().sessionId(), "최대표");
 
         assertThat(result.accessToken()).isEqualTo("jwt-token");
         assertThat(result.response().userId()).isEqualTo(1L);
@@ -130,7 +130,7 @@ class LoginServiceTest {
     void expiredLockIsReleased() {
         givenUser(user(UserStatus.LOCKED, 5, NOW_ODT.minusSeconds(1)));
         given(passwordEncoder.matches("Right#pw1", HASH)).willReturn(true);
-        given(jwtProvider.createAccessToken(anyLong(), any(), anyString())).willReturn("jwt");
+        given(jwtProvider.createAccessToken(anyLong(), any(), anyString(), anyString())).willReturn("jwt");
 
         service.login(new LoginRequest("admin01", "Right#pw1"), IP, "ua");
 

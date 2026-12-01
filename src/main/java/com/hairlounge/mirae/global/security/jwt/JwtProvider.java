@@ -33,6 +33,7 @@ import static com.hairlounge.mirae.global.security.jwt.TokenValidationException.
  *   <tr><td>{@code iss}</td><td>발급자 ({@code mirae-erp})</td></tr>
  *   <tr><td>{@code sub}</td><td>사용자 ID</td></tr>
  *   <tr><td>{@code role}</td><td>역할 (ADMIN / USER)</td></tr>
+ *   <tr><td>{@code name}</td><td>사용자 이름 — 화면 상단 표시용 (T01-04 추가, 매 요청 DB 조회를 피하기 위함)</td></tr>
  *   <tr><td>{@code sid}</td><td>로그인 세션 ID — Redis 세션과 연결 (유휴 타임아웃·강제 로그아웃, T01-05)</td></tr>
  *   <tr><td>{@code jti}</td><td>토큰 고유 ID — 로그아웃 블랙리스트 키 (T01-05)</td></tr>
  *   <tr><td>{@code iat} / {@code exp}</td><td>발급 / 만료 시각</td></tr>
@@ -43,7 +44,7 @@ import static com.hairlounge.mirae.global.security.jwt.TokenValidationException.
  *   <li>서명: 우리 시크릿으로 만든 <b>HS256</b> 서명만 인정. {@code alg: none}(서명 없음)·다른 알고리즘은 거부 → 토큰 위조 차단</li>
  *   <li>발급자: {@code iss} 가 설정값과 같아야 함</li>
  *   <li>만료: {@code exp} 가 지났으면 {@link TokenValidationException.Reason#EXPIRED} (다른 실패와 구분 — 재발급 판단용)</li>
- *   <li>필수 클레임: sub(숫자)·role(정해진 값)·sid·jti·iat 가 모두 있어야 함</li>
+ *   <li>필수 클레임: sub(숫자)·role(정해진 값)·sid·name·jti·iat 가 모두 있어야 함</li>
  * </ol>
  * 만료는 라이브러리 기본 검증 대신 여기서 직접 확인한다. 그래야 "만료"와 "위조"를 문구 해석 없이 확실히 구분할 수 있다.
  *
@@ -59,6 +60,8 @@ public class JwtProvider {
     static final String CLAIM_ROLE = "role";
     /** 세션 ID 클레임 이름 */
     static final String CLAIM_SESSION_ID = "sid";
+    /** 사용자 이름 클레임 이름 (T01-04) */
+    static final String CLAIM_NAME = "name";
 
     private final JwtProperties properties;
     private final Clock clock;
@@ -86,12 +89,13 @@ public class JwtProvider {
      * @param userId    사용자 ID
      * @param role      역할
      * @param sessionId 로그인 세션 ID (Redis 세션 키, T01-05)
+     * @param userName  사용자 이름 (화면 표시용)
      * @return 서명된 JWT 문자열
      * @throws IllegalArgumentException 인자가 비어 있을 때 (프로그래밍 오류)
      */
-    public String createAccessToken(long userId, UserRole role, String sessionId) {
-        if (role == null || sessionId == null || sessionId.isBlank()) {
-            throw new IllegalArgumentException("역할과 세션 ID 는 필수입니다.");
+    public String createAccessToken(long userId, UserRole role, String sessionId, String userName) {
+        if (role == null || sessionId == null || sessionId.isBlank() || userName == null || userName.isBlank()) {
+            throw new IllegalArgumentException("역할·세션 ID·사용자 이름은 필수입니다.");
         }
         // JWT 시각은 초 단위로 저장되므로 미리 초 단위로 자른다 (발급·검증 값 일치)
         Instant now = clock.instant().truncatedTo(ChronoUnit.SECONDS);
@@ -103,6 +107,7 @@ public class JwtProvider {
                 .expiresAt(now.plus(properties.accessTokenTtl()))
                 .claim(CLAIM_ROLE, role.name())
                 .claim(CLAIM_SESSION_ID, sessionId)
+                .claim(CLAIM_NAME, userName)
                 .build();
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).type("JWT").build();
         return encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
@@ -140,6 +145,7 @@ public class JwtProvider {
                 parseUserId(jwt.getSubject()),
                 parseRole(jwt.getClaimAsString(CLAIM_ROLE)),
                 requireText(jwt.getClaimAsString(CLAIM_SESSION_ID), CLAIM_SESSION_ID),
+                requireText(jwt.getClaimAsString(CLAIM_NAME), CLAIM_NAME),
                 requireText(jwt.getId(), "jti"),
                 issuedAt,
                 expiresAt);

@@ -81,6 +81,20 @@ class RedisSessionStoreTest {
         assertThat(redis.opsForHash().get(key(nullSid), "ua")).isEqualTo("");
     }
 
+    @Test
+    @DisplayName("세션 존재 확인: 만든 세션은 true, 없는(삭제·만료된) 세션은 false (T01-04)")
+    void existsReflectsSession() {
+        String sid = SecureTokens.newToken();
+        sessionStore.create(new LoginSession(sid, 1L, "h", Instant.now(), "127.0.0.1", "ua"));
+        key(sid);
+
+        assertThat(sessionStore.exists(sid)).isTrue();
+        assertThat(sessionStore.exists("no-such-" + SecureTokens.newToken())).isFalse();
+
+        redis.delete(RedisSessionStore.SESSION_KEY_PREFIX + sid);
+        assertThat(sessionStore.exists(sid)).isFalse();
+    }
+
     private String key(String sid) {
         String key = RedisSessionStore.SESSION_KEY_PREFIX + sid;
         createdKeys.add(key);

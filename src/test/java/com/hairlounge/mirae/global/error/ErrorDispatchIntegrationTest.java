@@ -1,13 +1,19 @@
 package com.hairlounge.mirae.global.error;
 
+import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
+import com.hairlounge.mirae.domain.auth.service.LoginSession;
+import com.hairlounge.mirae.domain.auth.service.SessionStore;
+import com.hairlounge.mirae.domain.user.domain.UserRole;
+import com.hairlounge.mirae.global.security.jwt.JwtProvider;
 import com.hairlounge.mirae.support.db.UseEmbeddedPostgres;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.data.redis.core.StringRedisTemplate;
 
 import java.io.IOException;
 import java.net.URI;
@@ -15,7 +21,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.util.Base64;
+import java.time.Instant;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -25,27 +32,37 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>없는 URL 은 컨트롤러를 거치지 않아 {@link GlobalExceptionHandler} 가 아닌 서블릿 오류 처리(/error)로 넘어간다.
  * 이 경로는 MockMvc 로 재현되지 않으므로 랜덤 포트로 서버를 띄워 JDK 내장 HttpClient 로 요청한다. (새 의존성 없음)</p>
  *
- * <p>인증: SecurityConfig(T01-04) 전까지는 Spring Security 기본 설정(전체 인증 필요, HTTP Basic 허용)이므로
- * 테스트 전용 계정을 속성으로 지정해 Basic 인증으로 요청한다. 이 값은 테스트에서만 쓰는 가짜 값이다.
- * T01-01 부터 PasswordEncoder(BCrypt) 빈이 있어 기본 계정 비밀번호도 해시로 비교하므로, {@link #testUser} 에서
- * 테스트 비밀번호의 BCrypt 해시({bcrypt}...)를 만들어 주입한다. (테스트 속도를 위해 강도 4 — 검증은 해시에 담긴 강도로 수행)
- * T01-04 에서 인증 방식이 JWT 쿠키로 바뀌면 이 테스트의 인증 부분을 함께 수정한다.</p>
+ * <p>인증 (T01-04~): 실제 로그인과 같은 방식으로 Access Token(JWT) 쿠키 + Redis 로그인 세션을 만들어 요청한다.
+ * Redis 는 로컬 Redis 15번 DB 를 쓰고, 만든 세션 키는 테스트 후 지운다. 로그인하지 않은 요청의 401·로그인 화면 이동도 함께 확인한다.</p>
  *
  * <p>DB: 앱 전체를 띄우므로 테스트용 embedded PostgreSQL 에 접속한다. (T00-04)</p>
  */
 @UseEmbeddedPostgres
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "spring.data.redis.database=15")
 class ErrorDispatchIntegrationTest {
 
-    static final String TEST_USER = "it-user";
-    static final String TEST_PASSWORD = "it-only-dummy-password";
+    @Autowired
+    private JwtProvider jwtProvider;
+    @Autowired
+    private SessionStore sessionStore;
+    @Autowired
+    private StringRedisTemplate redis;
 
-    /** 테스트 계정 주입 — 비밀번호는 실행할 때 해시로 만든다 (평문 비교 방식은 PasswordEncoder 가 받지 않음) */
-    @DynamicPropertySource
-    static void testUser(DynamicPropertyRegistry registry) {
-        registry.add("spring.security.user.name", () -> TEST_USER);
-        registry.add("spring.security.user.password",
-                () -> "{bcrypt}" + new BCryptPasswordEncoder(4).encode(TEST_PASSWORD));
+    /** 테스트용 로그인 세션 ID 와 Access Token 쿠키 */
+    private final String sessionId = "it-" + UUID.randomUUID();
+    private String accessToken;
+
+    /** 실제 로그인과 같은 형태의 세션·토큰을 만든다 (DB 사용자 조회는 인증 필터가 하지 않으므로 가상의 사용자 ID 사용) */
+    @BeforeEach
+    void login() {
+        sessionStore.create(new LoginSession(sessionId, 999L, "rt-hash", Instant.now(), "127.0.0.1", "it"));
+        accessToken = jwtProvider.createAccessToken(999L, UserRole.USER, sessionId, "통합테스트");
+    }
+
+    @AfterEach
+    void logout() {
+        redis.delete("auth:session:" + sessionId);
     }
 
     @LocalServerPort
@@ -118,15 +135,52 @@ class ErrorDispatchIntegrationTest {
         assertThat(response.body()).contains("href=\"/css/app.css\"");
     }
 
-    /** 테스트 계정으로 Basic 인증을 붙여 GET 요청을 보낸다. */
+    @Test
+    @DisplayName("로그인하지 않고 API 를 호출하면 401 ProblemDetail(UNAUTHORIZED)로 응답한다 (T01-04)")
+    void anonymousApiRequestReturns401ProblemDetail() throws Exception {
+        HttpResponse<String> response = sendAnonymous("/api/v1/no-such-resources", "application/json");
+
+        assertThat(response.statusCode()).isEqualTo(401);
+        assertThat(response.headers().firstValue("Content-Type")).hasValueSatisfying(
+                type -> assertThat(type).startsWith("application/problem+json"));
+        assertThat(response.body()).contains("\"code\":\"UNAUTHORIZED\"").contains("\"detail\":\"로그인이 필요합니다.\"");
+    }
+
+    @Test
+    @DisplayName("로그인하지 않고 화면을 열면 로그인 화면으로 이동한다 (T01-04)")
+    void anonymousScreenRequestRedirectsToLogin() throws Exception {
+        HttpResponse<String> response = sendAnonymous("/dashboard", "text/html");
+
+        assertThat(response.statusCode()).isEqualTo(302);
+        assertThat(response.headers().firstValue("Location")).hasValueSatisfying(
+                location -> assertThat(location).endsWith("/login"));
+    }
+
+    @Test
+    @DisplayName("로그인 세션이 없어진 토큰(로그아웃·유휴 만료)은 401 로 거부한다 (T01-04)")
+    void tokenWithoutSessionIsRejected() throws Exception {
+        redis.delete("auth:session:" + sessionId);
+
+        HttpResponse<String> response = send("/api/v1/no-such-resources", "application/json");
+
+        assertThat(response.statusCode()).isEqualTo(401);
+    }
+
+    /** 로그인한 사용자(Access Token 쿠키)로 GET 요청을 보낸다. */
     private HttpResponse<String> send(String path, String accept) throws IOException, InterruptedException {
-        String credentials = Base64.getEncoder()
-                .encodeToString((TEST_USER + ":" + TEST_PASSWORD).getBytes(StandardCharsets.UTF_8));
-        HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
-                .header("Authorization", "Basic " + credentials)
+        return client.send(request(path, accept)
+                        .header("Cookie", AuthCookieWriter.ACCESS_TOKEN_COOKIE + "=" + accessToken).build(),
+                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+    }
+
+    /** 로그인하지 않은 GET 요청 */
+    private HttpResponse<String> sendAnonymous(String path, String accept) throws IOException, InterruptedException {
+        return client.send(request(path, accept).build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+    }
+
+    private HttpRequest.Builder request(String path, String accept) {
+        return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
                 .header("Accept", accept)
-                .GET()
-                .build();
-        return client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                .GET();
     }
 }

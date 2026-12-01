@@ -11,6 +11,7 @@ import java.time.Instant;
  * @param userId    사용자 ID ({@code sub})
  * @param role      역할 ({@code role})
  * @param sessionId 로그인 세션 ID ({@code sid}) — Redis 세션 {@code auth:session:{sid}} 와 연결 (T01-05)
+ * @param userName  사용자 이름 ({@code name}) — 화면 상단 표시용 (T01-04)
  * @param tokenId   토큰 고유 ID ({@code jti}) — 로그아웃 블랙리스트 {@code auth:blacklist:{jti}} 키 (T01-05)
  * @param issuedAt  발급 시각 ({@code iat})
  * @param expiresAt 만료 시각 ({@code exp})
@@ -19,6 +20,7 @@ public record AccessTokenClaims(
         long userId,
         UserRole role,
         String sessionId,
+        String userName,
         String tokenId,
         Instant issuedAt,
         Instant expiresAt) {

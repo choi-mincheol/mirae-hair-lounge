@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>T01-04 테스트 실행 기록 - 미래미용마트 ERP</title>
+<style>
+  :root { --ok:#1a7f37; --ok-soft:#e6f4ea; --ng:#cf222e; --ng-soft:#fdecee; --muted:#656d76; --border:#e1e4e8; --bg:#f5f6f8; --new:#2f5bea; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:24px; font-family:-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif; background:var(--bg); color:#1f2328; line-height:1.55; }
+  main { max-width:1100px; margin:0 auto; }
+  h1 { margin:0 0 4px; font-size:24px; } h2 { margin:28px 0 12px; font-size:18px; }
+  .sub { color:var(--muted); margin:0 0 20px; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; }
+  .card { background:#fff; border:1px solid var(--border); border-radius:8px; padding:14px 16px; }
+  .card b { display:block; font-size:26px; } .card span { color:var(--muted); font-size:13px; }
+  .ok b { color:var(--ok); } .ng b { color:var(--ng); }
+  .verdict { margin:16px 0 0; padding:12px 16px; border-radius:8px; font-weight:700; }
+  .verdict.ok { background:var(--ok-soft); color:var(--ok); } .verdict.ng { background:var(--ng-soft); color:var(--ng); }
+  table { width:100%; border-collapse:collapse; background:#fff; border:1px solid var(--border); border-radius:8px; overflow:hidden; font-size:14px; }
+  th, td { padding:8px 10px; border-bottom:1px solid var(--border); text-align:left; vertical-align:top; }
+  th { background:#fafbfc; font-weight:600; } td.num { text-align:right; white-space:nowrap; }
+  .tag { display:inline-block; padding:0 6px; border-radius:10px; font-size:11px; font-weight:700; background:#eaf0fe; color:var(--new); margin-left:6px; }
+  .st-통과 { color:var(--ok); font-weight:600; } .st-실패 { color:var(--ng); font-weight:700; } .st-건너뜀 { color:var(--muted); }
+  details { background:#fff; border:1px solid var(--border); border-radius:8px; margin:8px 0; }
+  summary { cursor:pointer; padding:10px 14px; font-weight:600; } summary small { color:var(--muted); font-weight:400; }
+  details table { border:0; border-top:1px solid var(--border); border-radius:0; }
+  pre { margin:6px 0 0; padding:8px; background:var(--ng-soft); white-space:pre-wrap; word-break:break-all; font-size:12px; }
+  ul.notes { background:#fff; border:1px solid var(--border); border-radius:8px; padding:12px 12px 12px 32px; margin:0; }
+  ul.interim { background:#fff8e6; border:1px solid #f0d58c; border-radius:8px; padding:12px 12px 12px 32px; margin:0; }
+  p.hint { color:var(--muted); font-size:13px; margin:-6px 0 10px; }
+  dl.meta { display:grid; grid-template-columns:max-content 1fr; gap:4px 16px; background:#fff; border:1px solid var(--border); border-radius:8px; padding:12px 16px; margin:0; font-size:14px; }
+  dt { color:var(--muted); } dd { margin:0; } code { font-family:ui-monospace,Menlo,monospace; font-size:13px; }
+</style>
+</head>
+<body>
+<main>
+<h1>T01-04 테스트 실행 기록</h1>
+<p class="sub">미래미용마트 ERP · 이 파일은 실제 테스트 실행 결과(JUnit XML)를 그대로 옮긴 것입니다.</p>
+
+<section class="cards">
+  <div class="card"><b>12</b><span>전체 테스트</span></div>
+  <div class="card ok"><b>11</b><span>통과</span></div>
+  <div class="card ng"><b>1</b><span>실패·오류</span></div>
+  <div class="card"><b>0</b><span>건너뜀</span></div>
+  <div class="card"><b>5.2초</b><span>테스트 소요 시간 합계</span></div>
+</section>
+<p class="verdict ng">실패 1건이 있습니다 — 아래 빨간 항목을 확인하세요.</p>
+
+<h2>실행 정보</h2>
+<dl class="meta">
+  <dt>테스트 실행 시작</dt><dd>2026-12-01 21:54:37 (한국 시간)</dd>
+  <dt>기록 생성</dt><dd>2026-12-01 22:29:26</dd>
+  <dt>실행 명령</dt><dd><code>./gradlew clean build</code> → <code>./gradlew testRecord -PtaskId=T01-04</code></dd>
+  <dt>브랜치 / 커밋</dt><dd><code>feature/T01-04-jwt-filter</code> / <code>802dbd0</code> (커밋 전 변경 포함)</dd>
+  <dt>Java / Gradle</dt><dd>25.0.5+10-LTS / 9.9.2</dd>
+  <dt>테스트 환경</dt><dd>DB 테스트: embedded PostgreSQL 18 (테스트마다 임시 DB) · Redis 테스트: 이 PC 의 로컬 Redis 15번 DB</dd>
+</dl>
+
+<h2>작업 중 실패와 조치 (최종 실행 전)</h2>
+<p class="hint">위 결과는 최종 실행이다. 그 전에 의도하지 않게 실패했던 테스트와 원인·조치를 남긴다. (일부러 낸 실패는 아래 "추가 검증")</p>
+<ul class="interim">
+  <li>[변경에 따른 예상 영향] 인증 방식 변경 직후 첫 빌드에서 기존 테스트 18건 실패 — 원인별로 아래처럼 고침 (기능 결함 아님)</li>
+  <li>WebMvc 테스트 12건(DashboardControllerTest 6, AuthApiControllerTest 6): SecurityConfig 가 JWT 필터 구성요소(JwtProvider·SessionStore·AuthProperties)를 필요로 해 테스트 컨텍스트가 뜨지 않음 → 해당 구성요소를 Mock 으로 추가</li>
+  <li>ErrorDispatchIntegrationTest 5건: 제거된 HTTP Basic 인증으로 요청하고 있었음 → 실제와 같은 JWT 쿠키 + Redis 세션 인증으로 바꾸고, 미인증 401/302 테스트 3건 추가</li>
+  <li>DevLoginPropertiesTest 1건: 임시 개발 로그인을 제거했으므로 &quot;설정이 있어야 한다&quot; → &quot;어디에도 없어야 한다 + 기본 계정 자동 생성 끄기&quot;로 검증 대상 전환</li>
+  <li>[기대값 문제] DashboardControllerTest: CSRF 헤더 이름을 X-CSRF-TOKEN 으로 고정 비교 → 쿠키 저장소의 실제 이름은 X-XSRF-TOKEN. MockMvc 에서는 테스트 도우미가 저장소를 바꿔 이름이 다를 수 있어 형식만 확인하고, 실제 값은 실제 서버 테스트에서 확인</li>
+  <li>[테스트 작성 실수] SecurityRulesIntegrationTest: 폼 로그인 POST /login 을 4xx 로 예상 → 폼 로그인이 없으니 미인증 요청으로 처리되어 로그인 화면으로 302 가 맞음. 로그인 쿠키가 발급되지 않는 것까지 검증하도록 수정</li>
+  <li>[테스트 도구 한계] SecurityRulesIntegrationTest: MockMvc 로 XSRF-TOKEN 쿠키 발급을 검사했으나 비어 있음 → Spring Security 의 csrf() 도우미가 CSRF 저장소를 세션 저장으로 바꿔 끼우기 때문. 실제 Tomcat 으로 요청하는 CsrfRealServerIntegrationTest 를 새로 만들어 쿠키·meta·통과·거부를 검증 (실제 동작은 정상)</li>
+</ul>
+
+<h2>추가 검증 (자동 테스트 외)</h2>
+<ul class="notes">
+  <li>[일부러 고장 내기] SecurityConfig 의 관리자 전용 규칙(hasRole ADMIN)을 &quot;로그인 사용자&quot;로 완화 → &quot;일반 사용자 → 사용자 관리 API 403&quot; 테스트 실패 확인 → 원복</li>
+  <li>CsrfRealServerIntegrationTest 는 실제 서버(랜덤 포트)에 JDK HttpClient 로 요청해, 브라우저와 같은 방식(쿠키 + meta 토큰)으로 CSRF 가 동작함을 확인했다</li>
+  <li>SecurityRulesIntegrationTest·ErrorDispatchIntegrationTest 는 가짜 인증(@WithMockUser)이 아니라 실제 JWT 쿠키 + Redis 세션(15번 DB)으로 요청했다</li>
+  <li>미실시: 브라우저 화면 확인 — 사용자가 IntelliJ 에서 실행해 /login 화면으로 확인 (T01-08 까지 일괄 진행 후 보고)</li>
+</ul>
+
+<h2>테스트 클래스별 결과</h2>
+<table>
+  <thead><tr><th>테스트 클래스</th><th>패키지</th><th>테스트 수</th><th>실패</th><th>시간(초)</th></tr></thead>
+  <tbody>
+    <tr><td>SecurityRulesIntegrationTest<span class="tag">이번 작업</span></td><td><code>global.security</code></td><td class="num">12</td><td class="num st-실패">1</td><td class="num">5.178</td></tr>
+  </tbody>
+</table>
+
+<h2>테스트 항목 (클래스를 누르면 펼쳐집니다)</h2>
+<details open>
+  <summary>SecurityRulesIntegrationTest<span class="tag">이번 작업</span> <small>— 12개, 실패 1</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>유효한 토큰 + 세션 → 화면이 열리고 상단 바에 토큰의 사용자 이름이 보인다</td><td class="num">0.548</td></tr>
+    <tr><td class="st-통과">통과</td><td>로그인 화면·정적 파일·상태 확인은 로그인 없이 열린다 (상태 확인은 상세 없이 UP/DOWN 만)</td><td class="num">0.092</td></tr>
+    <tr><td class="st-통과">통과</td><td>로그인 없이 화면 → 로그인 화면으로 이동</td><td class="num">0.004</td></tr>
+    <tr><td class="st-통과">통과</td><td>일반 사용자도 내 정보 API(/api/v1/users/me)는 권한 통과 (관리자 전용 규칙보다 우선)</td><td class="num">0.012</td></tr>
+    <tr><td class="st-실패">실패</td><td>일반 사용자 → 사용자 관리 API 403 ProblemDetail(ACCESS_DENIED), 관리자 화면 403<pre>java.lang.AssertionError: Status expected:&lt;403&gt; but was:&lt;404&gt;</pre></td><td class="num">0.013</td></tr>
+    <tr><td class="st-통과">통과</td><td>변조된 토큰 → 401</td><td class="num">0.015</td></tr>
+    <tr><td class="st-통과">통과</td><td>로그인 API 로 받은 쿠키로 대시보드가 열린다 (로그인 → 인증 전체 흐름)</td><td class="num">0.655</td></tr>
+    <tr><td class="st-통과">통과</td><td>관리자 → 사용자 관리 API 권한 통과 (아직 API 가 없어 404)</td><td class="num">0.01</td></tr>
+    <tr><td class="st-통과">통과</td><td>로그인한 사용자라도 CSRF 토큰 없이 변경 요청하면 403 ProblemDetail</td><td class="num">0.009</td></tr>
+    <tr><td class="st-통과">통과</td><td>로그인 없이 API 호출 → 401 ProblemDetail(UNAUTHORIZED, code 가 최상위 필드)</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>Redis 세션이 없어진 토큰(로그아웃·유휴 만료) → 401</td><td class="num">0.01</td></tr>
+    <tr><td class="st-통과">통과</td><td>Spring 기본 로그인 폼·HTTP Basic·기본 계정은 없다 (Basic 인증 헤더 → 401, 폼 로그인 POST /login → 처리되지 않고 로그인 화면으로)</td><td class="num">0.031</td></tr>
+  </tbody></table>
+</details>
+</main>
+</body>
+</html>

@@ -59,6 +59,11 @@ public class RedisSessionStore implements SessionStore {
         });
     }
 
+    @Override
+    public boolean exists(String sessionId) {
+        return Boolean.TRUE.equals(redis.hasKey(SESSION_KEY_PREFIX + sessionId));
+    }
+
     private static String truncate(String userAgent) {
         if (userAgent == null) {
             return "";
