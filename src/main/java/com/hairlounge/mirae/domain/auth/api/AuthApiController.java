@@ -1,0 +1,60 @@
+package com.hairlounge.mirae.domain.auth.api;
+
+import com.hairlounge.mirae.domain.auth.dto.LoginRequest;
+import com.hairlounge.mirae.domain.auth.dto.LoginResponse;
+import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
+import com.hairlounge.mirae.domain.auth.service.LoginResult;
+import com.hairlounge.mirae.domain.auth.service.LoginService;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.net.URI;
+
+/**
+ * 인증(로그인 세션) API. (T01-03 — F-AUTH-01, 명세: docs/menus/M01-auth.md 3장)
+ *
+ * <p>로그인은 "세션 자원을 만든다"로 보고 {@code POST /api/v1/auth/sessions} 로 둔다. (URI 에 동사 금지 — CLAUDE.md 5.1)
+ * 토큰 재발급(PUT)·로그아웃(DELETE) {@code /api/v1/auth/sessions/current} 는 T01-05.</p>
+ */
+@RestController
+@RequestMapping("/api/v1/auth/sessions")
+public class AuthApiController {
+
+    /** 생성된 자원(현재 로그인 세션)의 위치 */
+    static final URI CURRENT_SESSION = URI.create("/api/v1/auth/sessions/current");
+
+    private final LoginService loginService;
+    private final AuthCookieWriter cookieWriter;
+
+    public AuthApiController(LoginService loginService, AuthCookieWriter cookieWriter) {
+        this.loginService = loginService;
+        this.cookieWriter = cookieWriter;
+    }
+
+    /**
+     * 로그인한다.
+     *
+     * <ul>
+     *   <li>성공: 201 Created + {@code Location} + {@code Set-Cookie}(MIRAE_AT, MIRAE_RT — HttpOnly) + 사용자 요약</li>
+     *   <li>실패: 401 {@code LOGIN_FAILED} / {@code ACCOUNT_LOCKED}, 입력 누락 400 — ProblemDetail</li>
+     * </ul>
+     *
+     * <p>접속 IP 는 {@code remoteAddr} 만 쓴다. 프록시 없는 루프백 운영이라, 위조 가능한 {@code X-Forwarded-For} 헤더는 믿지 않는다. (사용자 승인)</p>
+     */
+    @PostMapping
+    public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest) {
+        LoginResult result = loginService.login(request, httpRequest.getRemoteAddr(),
+                httpRequest.getHeader(HttpHeaders.USER_AGENT));
+
+        HttpHeaders headers = new HttpHeaders();
+        cookieWriter.loginCookies(result.accessToken(), result.refreshToken())
+                .forEach(cookie -> headers.add(HttpHeaders.SET_COOKIE, cookie));
+        return ResponseEntity.created(CURRENT_SESSION).headers(headers).body(result.response());
+    }
+}

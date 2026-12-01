@@ -120,6 +120,86 @@ class UserMapperTest {
         assertThat(param.toString()).doesNotContain(HASH).contains("[PROTECTED]");
     }
 
+    // ===== 로그인 실패·잠금·성공 기록 (T01-03) =====
+
+    private static final OffsetDateTime T0 = OffsetDateTime.of(2026, 12, 1, 10, 0, 0, 0, ZoneOffset.UTC);
+
+    @Test
+    @DisplayName("로그인 실패를 기록하면 실패 횟수가 1씩 늘고, 한도(5) 전까지는 ACTIVE 로 남는다")
+    void recordLoginFailureIncreasesCount() {
+        long userId = insert("fail0001");
+
+        for (int i = 1; i <= 4; i++) {
+            userMapper.recordLoginFailure(userId, 5, T0.plusMinutes(30), T0);
+            AppUser user = userMapper.findById(userId).orElseThrow();
+            assertThat(user.failedLoginCount()).isEqualTo(i);
+            assertThat(user.status()).isEqualTo(UserStatus.ACTIVE);
+            assertThat(user.lockedUntil()).isNull();
+        }
+    }
+
+    @Test
+    @DisplayName("실패 횟수가 한도(5)에 도달하는 순간 같은 문장에서 LOCKED 가 되고 해제 예정 시각이 기록된다")
+    void recordLoginFailureLocksAtThreshold() {
+        long userId = insert("fail0002");
+        for (int i = 0; i < 5; i++) {
+            userMapper.recordLoginFailure(userId, 5, T0.plusMinutes(30), T0);
+        }
+
+        AppUser user = userMapper.findById(userId).orElseThrow();
+        assertThat(user.failedLoginCount()).isEqualTo(5);
+        assertThat(user.status()).isEqualTo(UserStatus.LOCKED);
+        assertThat(user.lockedUntil()).isAtSameInstantAs(T0.plusMinutes(30));
+        assertThat(user.updatedAt()).isAtSameInstantAs(T0);
+    }
+
+    @Test
+    @DisplayName("잠금 해제는 잠금 시간이 지난 경우에만 되고, 풀리면 실패 횟수가 0 으로 초기화된다")
+    void releaseExpiredLockOnlyWhenExpired() {
+        long userId = insert("lock0001");
+        for (int i = 0; i < 5; i++) {
+            userMapper.recordLoginFailure(userId, 5, T0.plusMinutes(30), T0);
+        }
+
+        assertThat(userMapper.releaseExpiredLock(userId, T0.plusMinutes(29))).as("잠금 시간이 남음").isZero();
+        assertThat(userMapper.findById(userId).orElseThrow().status()).isEqualTo(UserStatus.LOCKED);
+
+        assertThat(userMapper.releaseExpiredLock(userId, T0.plusMinutes(30))).as("잠금 시간 도달").isEqualTo(1);
+        AppUser user = userMapper.findById(userId).orElseThrow();
+        assertThat(user.status()).isEqualTo(UserStatus.ACTIVE);
+        assertThat(user.failedLoginCount()).isZero();
+        assertThat(user.lockedUntil()).isNull();
+    }
+
+    @Test
+    @DisplayName("잠기지 않은 계정에는 잠금 해제가 아무것도 바꾸지 않는다 (비활성 계정을 실수로 살리지 않음)")
+    void releaseExpiredLockIgnoresNonLockedUser() {
+        long userId = insert("lock0002");
+
+        assertThat(userMapper.releaseExpiredLock(userId, T0)).isZero();
+    }
+
+    @Test
+    @DisplayName("로그인 성공을 기록하면 실패 횟수 0, 최근 로그인 시각이 저장된다")
+    void recordLoginSuccessResetsCount() {
+        long userId = insert("succ0001");
+        userMapper.recordLoginFailure(userId, 5, T0.plusMinutes(30), T0);
+        userMapper.recordLoginFailure(userId, 5, T0.plusMinutes(30), T0);
+
+        userMapper.recordLoginSuccess(userId, T0.plusMinutes(1));
+
+        AppUser user = userMapper.findById(userId).orElseThrow();
+        assertThat(user.failedLoginCount()).isZero();
+        assertThat(user.lastLoginAt()).isAtSameInstantAs(T0.plusMinutes(1));
+        assertThat(user.status()).isEqualTo(UserStatus.ACTIVE);
+    }
+
+    private long insert(String loginId) {
+        UserInsertParam param = newUser(loginId, UserRole.USER);
+        userMapper.insert(param);
+        return param.getUserId();
+    }
+
     private static UserInsertParam newUser(String loginId, UserRole role) {
         return new UserInsertParam(loginId, HASH, "테스트", role, true, null, null);
     }

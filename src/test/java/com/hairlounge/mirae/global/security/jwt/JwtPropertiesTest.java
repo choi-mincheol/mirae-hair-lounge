@@ -1,5 +1,6 @@
 package com.hairlounge.mirae.global.security.jwt;
 
+import com.hairlounge.mirae.global.config.ClockConfig;
 import com.hairlounge.mirae.global.config.JwtConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -23,7 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class JwtPropertiesTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
-            .withUserConfiguration(JwtConfig.class)
+            .withUserConfiguration(ClockConfig.class, JwtConfig.class)
             .withPropertyValues("mirae.jwt.access-token-ttl=15m", "mirae.jwt.issuer=mirae-erp");
 
     @Test

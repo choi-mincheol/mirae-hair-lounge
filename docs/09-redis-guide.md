@@ -78,7 +78,8 @@ redis-cli --askpass
 | `auth:login-rate:{ip}` | String (숫자) | 1분간 로그인 요청 횟수 | 1분 | 무차별 대입 방어 (IP당 분당 20회) | T01-03 |
 
 - `sid` = 세션 ID (로그인할 때마다 새로 만드는 난수), `jti` = JWT 하나하나의 고유 ID
-- ⚠️ `auth:login-rate:{ip}` 는 `02-architecture.md` 4.3 키 표에는 아직 없음 → T01-03 에서 02 문서에 추가한다.
+- `auth:login-rate:{ip}` 는 T01-03 에서 `02-architecture.md` 4.3 키 표에 추가했다.
+- 구현 현황: `auth:session:{sid}` 생성(`RedisSessionStore`)·`auth:login-rate:{ip}`(`LoginRateLimiter`) — T01-03 ✅ / 조회·연장·삭제·`auth:user-sessions`·`auth:blacklist` — T01-04·05
 - 모든 키에 **반드시 TTL 을 건다.** (TTL 없는 키가 쌓이면 메모리가 계속 늘어남)
 
 ### 저장하지 않는 것 (보안 원칙)
@@ -93,7 +94,7 @@ redis-cli --askpass
 ### 4.1 로그인 — F-AUTH-01 (T01-03)
 ```
 사용자가 아이디/비밀번호 입력 → POST /api/v1/auth/sessions
- 1) [Redis] auth:login-rate:{ip} 값을 1 증가 (INCR), 처음이면 TTL 60초
+ 1) [Redis] auth:login-rate:{ip} 없으면 0 + TTL 60초로 만들고(SET NX EX), 1 증가(INCR) — TTL 이 빠지는 일이 없게 (T01-03 구현)
             → 20 초과면 비밀번호 검사도 하지 않고 401 + 지연 응답
  2) [DB]    사용자 조회, 잠금 여부, BCrypt 비밀번호 비교
             → 실패면 실패 횟수 +1 (5회 → 30분 잠금)  ※ 잠금은 DB 에 저장 (Redis 아님)

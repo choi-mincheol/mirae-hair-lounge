@@ -91,7 +91,7 @@ flowchart LR
 |---|---|---|
 | 형식 | JWT (HS256, 시크릿은 환경변수 `MIRAE_JWT_SECRET`, 256bit 이상 — 없거나 약하면 기동 실패, `iss=mirae-erp`. 구현: `global/security/jwt/JwtProvider`, T01-02) | 불투명 난수(256bit), Redis에는 **SHA-256 해시만 저장** |
 | 만료 | 15분 | 유휴 30분(사용 시 연장) / 절대 12시간 |
-| 쿠키 | `MIRAE_AT` HttpOnly, Secure(prod), SameSite=Strict, Path=/ | `MIRAE_RT` HttpOnly, Secure(prod), SameSite=Strict, Path=/ |
+| 쿠키 | `MIRAE_AT` HttpOnly, SameSite=Strict, Path=/, **세션 쿠키**(Max-Age 없음 — 브라우저 종료 시 삭제), Secure 는 `mirae.auth.cookie-secure`(HTTPS 도입 시 true) | `MIRAE_RT` 동일 (T01-03 구현, 사용자 승인 2026-12-01) |
 | 클레임 | `sub`=userId, `role`, `sid`=세션ID, `jti`, `iat`, `exp` | - |
 
 ### 4.3 Redis 키 설계
@@ -100,6 +100,7 @@ flowchart LR
 | `auth:session:{sid}` | userId, refreshTokenHash, 발급시각, IP, UA | 30분(슬라이딩), 절대 12h는 값으로 검사 | 로그인 세션 / 유휴 타임아웃 |
 | `auth:user-sessions:{userId}` | sid 집합(Sorted Set, 생성시각) | 12h | 동시 세션 수 제한 |
 | `auth:blacklist:{jti}` | 1 | Access Token 잔여 만료시간 | 로그아웃된 AT 즉시 무효화 |
+| `auth:login-rate:{ip}` | 1분간 로그인 요청 수 | 1분 (`SET NX EX` 후 `INCR` — TTL 누락 방지) | IP당 분당 20회 초과 거부 (T01-03, ISMS W-11) |
 
 ### 4.4 인증 흐름
 

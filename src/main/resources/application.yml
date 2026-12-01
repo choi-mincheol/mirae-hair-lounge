@@ -77,6 +77,18 @@ mirae:
     access-token-ttl: 15m
     # 발급자(iss) — 다른 시스템이 만든 토큰과 구분
     issuer: mirae-erp
+  # 로그인·세션 정책 (T01-03, docs/menus/M01-auth.md F-AUTH-01·02, ISMS A-4·A-8·W-11)
+  auth:
+    # 연속 로그인 실패 5회 → 30분 잠금
+    max-failed-attempts: 5
+    lock-duration: 30m
+    # IP당 1분 20회 초과 시 거부 + 1초 지연 (무차별 대입 방어)
+    rate-limit-per-minute: 20
+    rate-limit-delay: 1s
+    # 로그인 세션 유휴 타임아웃 (Redis 세션 TTL — 요청마다 연장은 T01-05)
+    session-idle-timeout: 30m
+    # 인증 쿠키 Secure 속성 — 루프백 HTTP 운영이라 false. HTTPS 도입 시 true (true 면 HTTP 로는 쿠키가 전송되지 않음)
+    cookie-secure: false
 
 # ===== MyBatis (T00-04) =====
 mybatis:

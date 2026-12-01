@@ -2,6 +2,7 @@ package com.hairlounge.mirae.global.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -13,7 +14,7 @@ import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWrite
 import java.util.Map;
 
 /**
- * Spring Security 설정. (T00-06: 보안 헤더, T01-01: 비밀번호 암호화 — 2026-12-01 승인)
+ * Spring Security 설정. (T00-06: 보안 헤더, T01-01: 비밀번호 암호화, T01-03: 로그인 API 허용 — 2026-12-01 승인)
  *
  * <p><b>현재 범위:</b> 모든 응답(화면·API·오류 페이지·정적 파일)에 보안 헤더를 붙인다. (ISMS W-5, docs/05-security-isms.md)</p>
  *
@@ -62,6 +63,9 @@ public class SecurityConfig {
             "form-action 'self'",
             "frame-ancestors 'none'");
 
+    /** 로그인 API 경로 (인증 없이 허용) */
+    static final String LOGIN_API = "/api/v1/auth/sessions";
+
     /** 사용하지 않는 브라우저 기능 차단 */
     static final String PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(), payment=()";
 
@@ -94,7 +98,10 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
                 // ===== 인증·인가: Spring Boot 기본 동작 유지 (T01-04 에서 JWT 쿠키 방식으로 교체) =====
-                .authorizeHttpRequests(authorize -> authorize.anyRequest().authenticated())
+                .authorizeHttpRequests(authorize -> authorize
+                        // 로그인 API 는 로그인 전에 호출하므로 인증 없이 허용 (T01-03). CSRF 토큰은 여전히 필요하다
+                        .requestMatchers(HttpMethod.POST, LOGIN_API).permitAll()
+                        .anyRequest().authenticated())
                 .formLogin(Customizer.withDefaults())
                 .httpBasic(Customizer.withDefaults())
                 // CSRF 는 기본값(활성, 세션 저장)을 그대로 쓴다 — 화면은 layout 의 <meta name="_csrf"> 로 api.js 에 토큰을 넘긴다
