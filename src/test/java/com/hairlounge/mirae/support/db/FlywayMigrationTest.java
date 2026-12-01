@@ -1,5 +1,6 @@
 package com.hairlounge.mirae.support.db;
 
+import com.hairlounge.mirae.global.config.devdb.MiraeDatabaseBootstrap;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;

@@ -1,4 +1,4 @@
-package com.hairlounge.mirae.support.db;
+package com.hairlounge.mirae.global.config.devdb;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
@@ -11,7 +11,10 @@ import java.sql.Statement;
  * embedded PostgreSQL 에 운영과 같은 DB 계정·데이터베이스를 만드는 준비 작업. (T00-04)
  *
  * <p>운영 PC 에서는 설치 시 사람이 직접 수행하는 작업(docs/06-local-pc-operation.md 2.1)을,
- * 테스트와 로컬 개발 실행에서는 이 클래스가 자동으로 수행한다. → 테스트도 운영과 같은 "계정 분리" 상태에서 돌아간다.</p>
+ * 로컬 개발 실행({@link LocalDevDatabaseStarter})과 테스트(EmbeddedPostgresTestDatabase)에서는 이 클래스가 자동으로 수행한다.
+ * → 개발·테스트도 운영과 같은 "계정 분리" 상태에서 돌아간다.</p>
+ *
+ * <p>운영 jar 에도 포함되지만 JDBC 표준 API 만 쓰고, 개발 DB 를 띄울 때만 호출되므로 운영에서는 실행되지 않는다.</p>
  *
  * <ul>
  *   <li>{@code mirae_owner}: 스키마 소유자, Flyway 마이그레이션 전용 (DDL)</li>

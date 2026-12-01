@@ -1,5 +1,6 @@
 package com.hairlounge.mirae.support.db;
 
+import com.hairlounge.mirae.global.config.devdb.MiraeDatabaseBootstrap;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 
 import javax.sql.DataSource;

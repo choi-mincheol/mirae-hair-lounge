@@ -9,7 +9,7 @@
 |---|---|---|
 | JDK | ✅ Amazon Corretto 25.0.5 설치됨 | - |
 | Gradle | ❌ 미설치 | **설치 불필요** — 프로젝트에 Gradle Wrapper(`./gradlew`) 포함 예정 |
-| PostgreSQL | ❌ 미설치 | **개발 단계에서는 설치 불필요** (2026-12-01 결정) — `./gradlew bootTestRun` 이 개발용 embedded PostgreSQL 18 을 함께 띄움. 운영 PC 설치는 T08-03 (아래 2.1 참고) |
+| PostgreSQL | ❌ 미설치 | **개발 단계에서는 설치 불필요** (2026-12-01 결정) — IntelliJ `MiraeApplication` 실행 / `./gradlew bootRun` 시 앱이 개발용 embedded PostgreSQL 18 을 함께 띄움. 운영 PC 설치는 T08-03 (아래 2.1 참고) |
 | Redis | ✅ 8.12.0 설치 (2026-12-01) | `brew services` 자동 실행, 루프백 바인딩, `requirepass` 설정 완료 (아래 2.2, `09-redis-guide.md`) |
 | Docker | ❌ 미설치 | 사용하지 않는 구성으로 설계 (테스트는 embedded-postgres 권장) |
 | Homebrew | ✅ 5.1.5 | 설치 도구로 사용 |
@@ -39,10 +39,11 @@
 
 ### 2.1 PostgreSQL — 개발 단계에서는 설치하지 않음 (운영 PC 설치 시 참고, T08-03)
 
-> **개발**: 설치 없이 `./gradlew bootTestRun` 으로 실행한다. (T00-04)
-> - `src/test/.../LocalDevApplication` 이 개발용 embedded PostgreSQL 18 을 `127.0.0.1:15432` 에 띄우고 앱을 실행
+> **개발**: 설치 없이 IntelliJ 에서 `MiraeApplication` 을 평소처럼 실행하거나 `./gradlew bootRun` 으로 실행한다. (T00-04)
+> - local 프로파일이면 앱(`global/config/devdb/LocalDevDatabaseConfig`)이 개발용 embedded PostgreSQL 18 을 `127.0.0.1:15432` 에 먼저 띄운다
+> - IntelliJ 가 의존성을 못 찾으면 Gradle 창에서 **Reload All Gradle Projects** 후 다시 실행
 > - 데이터: `~/.mirae/dev-pgdata` (재시작해도 유지). 초기화하려면 서버 종료 후 `rm -rf ~/.mirae/dev-pgdata`
-> - 종료: 앱 프로세스에 SIGTERM 또는 Ctrl+C → DB 도 함께 종료. 강제 종료(`kill -9`)로 DB 가 남으면 다음 기동 시 PID 와 함께 안내 메시지가 나온다
+> - 종료: IntelliJ Stop(한 번), Ctrl+C, SIGTERM → DB 도 함께 종료. 강제 종료(`kill -9`)로 DB 가 남으면 다음 기동 시 PID 와 함께 안내 메시지가 나온다
 > - 개발용 DB 는 trust 인증(비밀번호 미검사)이므로 **실제 고객 데이터를 넣지 않는다**
 > - DB 내용 확인: `psql` 이 없으므로 IntelliJ Database 도구 등으로 `127.0.0.1:15432 / mirae / mirae_app`(비밀번호 없음) 접속
 >

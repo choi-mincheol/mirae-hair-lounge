@@ -125,7 +125,7 @@ public class ProductApiController {
 
 ```bash
 ./gradlew clean build          # 1) 테스트 포함 빌드
-./gradlew bootTestRun          # 2) local 프로파일로 서버 기동 (백그라운드 실행) — 개발용 embedded PostgreSQL 함께 기동
+./gradlew bootRun              # 2) local 프로파일로 서버 기동 (백그라운드 실행) — 개발용 embedded PostgreSQL 자동 기동
 ```
 - 빌드는 성공할 때까지 원인을 고친다. 해결이 어려우면 상황을 그대로 보고한다.
 - 빌드 성공 후 **서버를 local 프로파일로 기동**한다. 8080 포트에 이전 서버가 떠 있으면 종료 후 재기동한다.
@@ -163,7 +163,7 @@ git commit -m "feat(product): 상품 등록/조회 API 구현 [T03-02]" -m "- �
 
 ### 2. 실행한 빌드/테스트 명령과 결과
 - `./gradlew clean build` → BUILD SUCCESSFUL (테스트 N개 통과)
-- `./gradlew bootTestRun` → 기동 성공 (http://127.0.0.1:8080)
+- `./gradlew bootRun` → 기동 성공 (http://127.0.0.1:8080)
 
 ### 3. 검토자가 특히 확인해야 할 부분
 - ...

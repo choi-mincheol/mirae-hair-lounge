@@ -25,7 +25,7 @@
 | T00-01 | 프로젝트 규칙·설계 문서 (CLAUDE.md, SKILL.md, docs/, 테이블 정의서) | | 완료 | 4ff14c2 외 | ✅ |
 | T00-02 | Gradle Wrapper + Spring Boot 프로젝트 생성, 프로파일(local/test/prod) 골격, actuator health, 빌드 확인 | 🔐 의존성/버전 | 완료 | e4f33ec 외 | ✅ |
 | T00-03 | 공통 오류 처리 — ErrorCode, BusinessException, GlobalExceptionHandler(ProblemDetail), 오류 페이지 | | 완료 | 8e5097f 외 | ✅ |
-| T00-04 | PostgreSQL 연결 + Flyway V1(스키마) + MyBatis 설정 + Mapper 테스트 기반 (개발 DB: embedded PostgreSQL, `bootTestRun`) | 🔐 의존성/스키마 | 완료 | 4589515 | |
+| T00-04 | PostgreSQL 연결 + Flyway V1(스키마) + MyBatis 설정 + Mapper 테스트 기반 (개발 DB: embedded PostgreSQL 자동 기동) | 🔐 의존성/스키마 | 완료 | 4589515 | |
 | T00-05 | Redis 연결 설정 + 연결 테스트 | | 대기 | | |
 | T00-06 | 공통 레이아웃(프래그먼트), 공통 CSS, `api.js`(fetch/CSRF/ProblemDetail), 보안 헤더 | 🔐 보안 | 대기 | | |
 
