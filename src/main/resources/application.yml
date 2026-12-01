@@ -66,6 +66,18 @@ spring:
       # Redis 의 CLIENT LIST 에 표시되는 이름 (어떤 프로그램의 접속인지 구분용)
       client-name: mirae-erp
 
+# ===== 미래미용마트 ERP 자체 설정 =====
+mirae:
+  # JWT (T01-02, docs/02-architecture.md 4.2, ISMS C-3)
+  jwt:
+    # HS256 서명 키 — 저장소 밖 ~/.mirae/mirae.env 의 MIRAE_JWT_SECRET (local 은 앱이 파일을 직접 읽고, prod 는 실행 스크립트가 환경변수로 주입)
+    # 기본값 없음: 없거나 Base64 256bit 미만이면 앱이 기동되지 않는다. 생성: openssl rand -base64 48
+    secret: ${MIRAE_JWT_SECRET}
+    # Access Token 유효시간 — 짧게 두고, 유휴 타임아웃·강제 로그아웃은 Redis 세션으로 통제한다 (T01-05)
+    access-token-ttl: 15m
+    # 발급자(iss) — 다른 시스템이 만든 토큰과 구분
+    issuer: mirae-erp
+
 # ===== MyBatis (T00-04) =====
 mybatis:
   # SQL 은 XML Mapper 에 작성한다. (CLAUDE.md 5.3) — src/main/resources/mapper/{도메인}/*.xml

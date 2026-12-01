@@ -36,6 +36,7 @@
 - [T00-05 Redis 연결 설정 + 연결 테스트](tasks/T00-05.md)
 - [T00-06 공통 레이아웃·CSS·api.js·보안 헤더](tasks/T00-06.md)
 - [T01-01 사용자·접속기록 스키마, UserMapper, 비밀번호 정책, BCrypt](tasks/T01-01.md)
+- [T01-02 JwtProvider (발급·검증, 시크릿 필수)](tasks/T01-02.md)
 
 ## 화면 메뉴 구조
 ```

@@ -151,6 +151,7 @@ src/main/resources
 - 승인된 추가 의존성: Flyway(flyway-core, flyway-database-postgresql), zonky embedded-postgres(테스트 전용) (2026-11-27 사용자 승인)
 - T00-04 의존성 (2026-12-01 사용자 승인): mybatis-spring-boot-starter 4.1.0, postgresql(JDBC, Boot 관리), spring-boot-starter-flyway(Boot 4 에서 flyway-core 자동 설정에 필요, flyway-core 포함), mybatis-spring-boot-starter-test 4.1.0, embedded-postgres 2.2.2 + embedded-postgres-binaries-bom 18.7.0(PostgreSQL 18 로 고정) + darwin-arm64v8 바이너리(Apple Silicon 네이티브)
 - T00-05 의존성 (2026-12-01 사용자 승인): spring-boot-starter-data-redis(Lettuce, Boot 관리), spring-boot-starter-data-redis-test
+- T01-02 의존성 (2026-12-01 사용자 승인): spring-security-oauth2-jose (JWT, Boot 관리 버전) — 최초 계획의 jjwt 대신 (Jackson 2 의존·버전 직접 관리 회피). JWT 시크릿 `MIRAE_JWT_SECRET` 필수(없거나 256bit 미만이면 기동 실패)
 - 비밀 값 주입(local): 앱이 저장소 밖 `~/.mirae/mirae.env` 를 `spring.config.import` 로 직접 읽음 (2026-12-01 사용자 승인) — IntelliJ 환경변수 설정 불필요
 - embedded-postgres 사용 범위: 테스트 + **로컬 개발 실행** (2026-12-01 사용자 승인) — 의존성 범위 `testAndDevelopmentOnly`(+ `compileOnly`): IntelliJ 실행·`bootRun`·테스트에는 포함, 운영 jar(bootJar)는 자동 제외. 운영 소스의 개발 DB 설정은 `@Profile("local")` + `@ConditionalOnClass` + `mirae.dev-db.enabled` 로 운영에서 비활성
 - Git 커밋 작성자: 개인 계정 (저장소 로컬 설정, 회사 계정 사용 금지)

@@ -95,7 +95,8 @@ chmod 600 ~/.mirae/mirae.env
 # JWT 시크릿 생성: openssl rand -base64 48
 ```
 - **개발(local)**: 앱이 이 파일을 직접 읽는다(`spring.config.import`, T00-05). IntelliJ 실행 구성·터미널에 환경변수를 넣을 필요가 없다.
-  - 현재 개발 PC 에는 `MIRAE_REDIS_PASSWORD`, `MIRAE_DEV_LOGIN_PASSWORD`(임시 개발 로그인, 아이디 `user`) 가 들어 있다. DB 는 embedded 개발 DB 라 비밀번호 불필요, JWT 시크릿은 T01-02 에서 추가
+  - 현재 개발 PC 에는 `MIRAE_REDIS_PASSWORD`, `MIRAE_DEV_LOGIN_PASSWORD`(임시 개발 로그인, 아이디 `user`), `MIRAE_JWT_SECRET`(T01-02, 384bit) 가 들어 있다. DB 는 embedded 개발 DB 라 비밀번호 불필요
+  - `MIRAE_JWT_SECRET` 이 없거나 Base64 256bit 미만이면 **앱이 기동되지 않는다** (원인·생성 방법이 오류 메시지에 나옴). 시크릿이 노출되면 새로 만들어 교체한다 → 기존 로그인 토큰은 모두 무효가 된다
   - `MIRAE_DEV_LOGIN_PASSWORD` 는 T01 로그인 기능 전까지만 쓰는 임시 값 — T01 완료 후 이 줄을 지운다
   - T01-01 부터 BCrypt `PasswordEncoder` 가 있어 값은 **비밀번호 원문이 아닌 BCrypt 해시**(`{bcrypt}$2a$12$...`)로 넣는다. 로그인 화면에는 원래 비밀번호를 입력한다. 값이 없으면 로그인할 수 없다 (기동 로그의 무작위 비밀번호는 해시 비교에 맞지 않음)
   - properties 형식으로 읽으므로 값에 역슬래시(`\`)를 쓰지 않는다 (`openssl rand -hex 32` 권장)
