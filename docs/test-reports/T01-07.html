@@ -27,6 +27,8 @@
   details table { border:0; border-top:1px solid var(--border); border-radius:0; }
   pre { margin:6px 0 0; padding:8px; background:var(--ng-soft); white-space:pre-wrap; word-break:break-all; font-size:12px; }
   ul.notes { background:#fff; border:1px solid var(--border); border-radius:8px; padding:12px 12px 12px 32px; margin:0; }
+  ul.interim { background:#fff8e6; border:1px solid #f0d58c; border-radius:8px; padding:12px 12px 12px 32px; margin:0; }
+  p.hint { color:var(--muted); font-size:13px; margin:-6px 0 10px; }
   dl.meta { display:grid; grid-template-columns:max-content 1fr; gap:4px 16px; background:#fff; border:1px solid var(--border); border-radius:8px; padding:12px 16px; margin:0; font-size:14px; }
   dt { color:var(--muted); } dd { margin:0; } code { font-family:ui-monospace,Menlo,monospace; font-size:13px; }
 </style>
@@ -48,20 +50,28 @@
 <h2>실행 정보</h2>
 <dl class="meta">
   <dt>테스트 실행 시작</dt><dd>2026-12-01 17:01:07 (한국 시간)</dd>
-  <dt>기록 생성</dt><dd>2026-12-01 17:01:57</dd>
+  <dt>기록 생성</dt><dd>2026-12-01 17:20:13</dd>
   <dt>실행 명령</dt><dd><code>./gradlew clean build</code> → <code>./gradlew testRecord -PtaskId=T01-07</code></dd>
-  <dt>브랜치 / 커밋</dt><dd><code>feature/T01-07-initial-admin</code> / <code>33f73ff</code> (커밋 전 변경 포함)</dd>
+  <dt>브랜치 / 커밋</dt><dd><code>feature/T01-07-initial-admin</code> / <code>79812a6</code> (커밋 전 변경 포함)</dd>
   <dt>Java / Gradle</dt><dd>25.0.5+10-LTS / 9.9.2</dd>
   <dt>테스트 환경</dt><dd>DB 테스트: embedded PostgreSQL 18 (테스트마다 임시 DB) · Redis 테스트: 이 PC 의 로컬 Redis 15번 DB</dd>
 </dl>
+
+<h2>작업 중 실패와 조치 (최종 실행 전)</h2>
+<p class="hint">위 결과는 최종 실행이다. 그 전에 의도하지 않게 실패했던 테스트와 원인·조치를 남긴다. (일부러 낸 실패는 아래 "추가 검증")</p>
+<ul class="interim">
+  <li>[테스트 데이터 실수] InitialAdminBootstrapTest 3건 실패 — &quot;관리자가 없고 설정이 올바르면 ADMIN 을 만든다&quot;, &quot;이름을 비워 두면 '관리자'로…&quot;, &quot;이름이 50자를 넘으면 기동을 중단한다&quot;</li>
+  <li>원인: 테스트용 비밀번호 Init#Admin2026 에 테스트 아이디 admin 이 들어 있어, 비밀번호 규칙(아이디 포함 금지)이 정상적으로 거부함 (코드는 정상)</li>
+  <li>조치: 아이디를 포함하지 않는 테스트 비밀번호로 변경 — 비밀번호 규칙과 테스트 검증 내용은 바꾸지 않음. 변경 후 전체 재실행에서 모두 통과</li>
+</ul>
 
 <h2>추가 검증 (자동 테스트 외)</h2>
 <ul class="notes">
   <li>[일부러 고장 내기] InitialAdminBootstrap 의 &quot;관리자가 이미 있으면 건너뜀&quot; 조건(adminCount &gt; 0)을 무력화하고 실행 → InitialAdminBootstrapTest 2건 + InitialAdminBootstrapDbTest 2건, 총 4건 실패 확인 → 원래대로 복구</li>
   <li>InitialAdminBootstrapDbTest 는 Mock 이 아니라 embedded PostgreSQL 18 에 실제로 계정을 만들고 BCrypt 해시가 원래 비밀번호와 일치하는지 확인했다 (테스트 후 롤백)</li>
-  <li>테스트 데이터 정정: 처음 쓴 테스트 비밀번호가 테스트 아이디(admin)를 포함해 비밀번호 규칙이 정상적으로 거부 → 아이디를 포함하지 않는 값으로 변경 (규칙·검증은 그대로)</li>
   <li>전체 빌드에는 로컬 Redis(15번 DB)를 쓰는 테스트가 포함된다. 테스트 종료 후 15번 DB 에 남은 키 0개 확인</li>
   <li>미실시: 서버 기동·브라우저 확인 — AI 는 서버를 띄우지 않는다(사용자 지시). 사용자가 mirae.env 에 초기 관리자 값을 넣고 IntelliJ 에서 실행해 확인</li>
+  <li>이 기록은 17:01 에 실행한 ./gradlew clean build 결과로, &quot;작업 중 실패와 조치&quot; 칸 추가(기록 도구 수정)에 맞춰 다시 생성했다. 이후 소스 코드 변경 없음</li>
 </ul>
 
 <h2>테스트 클래스별 결과</h2>

@@ -170,7 +170,8 @@ src/main/resources
 - ⚠️ 빌드 시 로컬 Redis 가 실행 중이어야 한다 (`brew services start redis`). 꺼져 있으면 테스트는 건너뛰지 않고 실패한다
 - 테스트 메서드명은 한글 `@DisplayName` 으로 의도를 기술
 - 빌드 확인 명령: `./gradlew clean build` (테스트 포함). 실패 시 원인을 고친다 — 테스트 삭제/비활성화 금지
-- 빌드 후 **테스트 실행 기록 HTML** 을 남긴다: `./gradlew testRecord -PtaskId={TaskID} -Pchanged=... -Pnotes=...` → `docs/test-reports/{TaskID}.html` (2026-12-01 사용자 지시 — 검토자가 실제 실행 결과를 눈으로 확인)
+- 빌드 후 **테스트 실행 기록 HTML** 을 남긴다: `./gradlew testRecord -PtaskId={TaskID} -Pchanged=... -Pfailures=... -Pnotes=...` → `docs/test-reports/{TaskID}.html` (2026-12-01 사용자 지시 — 검토자가 실제 실행 결과를 눈으로 확인)
+  - **작업 중 의도하지 않게 실패한 테스트의 원인·조치(`failures`)도 반드시 기록**한다. 최종 결과에는 남지 않는 중간 실패 이력이다. 없었으면 "없음" 으로 기록
 
 ---
 

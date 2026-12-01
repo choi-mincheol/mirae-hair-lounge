@@ -27,6 +27,8 @@
   details table { border:0; border-top:1px solid var(--border); border-radius:0; }
   pre { margin:6px 0 0; padding:8px; background:var(--ng-soft); white-space:pre-wrap; word-break:break-all; font-size:12px; }
   ul.notes { background:#fff; border:1px solid var(--border); border-radius:8px; padding:12px 12px 12px 32px; margin:0; }
+  ul.interim { background:#fff8e6; border:1px solid #f0d58c; border-radius:8px; padding:12px 12px 12px 32px; margin:0; }
+  p.hint { color:var(--muted); font-size:13px; margin:-6px 0 10px; }
   dl.meta { display:grid; grid-template-columns:max-content 1fr; gap:4px 16px; background:#fff; border:1px solid var(--border); border-radius:8px; padding:12px 16px; margin:0; font-size:14px; }
   dt { color:var(--muted); } dd { margin:0; } code { font-family:ui-monospace,Menlo,monospace; font-size:13px; }
 </style>
@@ -54,6 +56,13 @@
   <dt>Java / Gradle</dt><dd>25.0.5+10-LTS / 9.9.2</dd>
   <dt>테스트 환경</dt><dd>DB 테스트: embedded PostgreSQL 18 (테스트마다 임시 DB) · Redis 테스트: 이 PC 의 로컬 Redis 15번 DB</dd>
 </dl>
+
+<h2>작업 중 실패와 조치 (최종 실행 전)</h2>
+<p class="hint">위 결과는 최종 실행이다. 그 전에 의도하지 않게 실패했던 테스트와 원인·조치를 남긴다. (일부러 낸 실패는 아래 "추가 검증")</p>
+<ul class="interim">
+  <li>없음 — T01-03 에서 새로 만든 테스트(LoginServiceTest, AuthApiControllerTest, UserMapperTest 추가분, LoginRateLimiterTest, RedisSessionStoreTest, LoginFlowIntegrationTest)는 모두 첫 실행부터 통과했다</li>
+  <li>이 칸은 기록 도구에 "작업 중 실패" 항목을 추가하면서(2026-12-01, T01-07 작업 중) 나중에 덧붙였다. 원본 실행 결과 파일은 이후 빌드로 덮여 다시 생성할 수 없어 이 부분만 직접 추가했다</li>
+</ul>
 
 <h2>추가 검증 (자동 테스트 외)</h2>
 <ul class="notes">
