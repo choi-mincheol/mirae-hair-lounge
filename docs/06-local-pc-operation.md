@@ -94,7 +94,11 @@ EOF
 chmod 600 ~/.mirae/mirae.env
 # JWT 시크릿 생성: openssl rand -base64 48
 ```
-- 개발 시 IntelliJ 실행 구성에서 EnvFile 로 위 파일을 지정하거나, 터미널에서 `set -a; source ~/.mirae/mirae.env; set +a` 후 실행
+- **개발(local)**: 앱이 이 파일을 직접 읽는다(`spring.config.import`, T00-05). IntelliJ 실행 구성·터미널에 환경변수를 넣을 필요가 없다.
+  - 현재 개발 PC 에는 `MIRAE_REDIS_PASSWORD` 만 들어 있다. DB 는 embedded 개발 DB 라 비밀번호 불필요, JWT 시크릿은 T01-02 에서 추가
+  - properties 형식으로 읽으므로 값에 역슬래시(`\`)를 쓰지 않는다 (`openssl rand -hex 32` 권장)
+- **운영(prod)**: 실행 스크립트가 `set -a; source ~/.mirae/mirae.env; set +a` 로 환경변수에 넣은 뒤 실행 (T08-03)
+- **빌드 시 Redis 필요**: `./gradlew build` 의 Redis 통합 테스트가 로컬 Redis(15번 DB)를 사용한다. 꺼져 있으면 테스트 실패 → `brew services start redis`
 
 ---
 

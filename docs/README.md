@@ -32,6 +32,7 @@
 - [T00-02 Gradle / Spring Boot 프로젝트 생성](tasks/T00-02.md)
 - [T00-03 공통 오류 처리 (ProblemDetail)](tasks/T00-03.md)
 - [T00-04 PostgreSQL + Flyway + MyBatis 기반 (embedded 개발 DB)](tasks/T00-04.md)
+- [T00-05 Redis 연결 설정 + 연결 테스트](tasks/T00-05.md)
 
 ## 화면 메뉴 구조
 ```

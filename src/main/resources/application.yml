@@ -50,6 +50,22 @@ spring:
       # 마이그레이션 SQL 의 ${appUser} → 앱 실행 계정 이름. 권한 부여(GRANT) 대상으로 사용한다.
       appUser: ${spring.datasource.username}
 
+  # ===== Redis (T00-05, docs/09-redis-guide.md) =====
+  # 로그인 세션·블랙리스트 등 "잠깐 쓰고 버리는 데이터" 저장소. 업무 데이터는 절대 넣지 않는다.
+  # 비밀번호는 프로파일별 파일에서 ${MIRAE_REDIS_PASSWORD} 참조로만 지정한다. (저장소에 비밀번호 금지)
+  data:
+    redis:
+      # 같은 PC 안의 Redis 에만 접속 (Redis 도 127.0.0.1 에만 열려 있음, ISMS O-1)
+      host: 127.0.0.1
+      port: 6379
+      # 앱은 0번 DB 를 쓴다. (자동 테스트는 15번 DB 를 써서 개발 데이터를 건드리지 않음)
+      database: 0
+      # 접속·응답이 2초 안에 없으면 실패시킨다 → Redis 장애 시 요청이 끝없이 대기하지 않게
+      connect-timeout: 2s
+      timeout: 2s
+      # Redis 의 CLIENT LIST 에 표시되는 이름 (어떤 프로그램의 접속인지 구분용)
+      client-name: mirae-erp
+
 # ===== MyBatis (T00-04) =====
 mybatis:
   # SQL 은 XML Mapper 에 작성한다. (CLAUDE.md 5.3) — src/main/resources/mapper/{도메인}/*.xml

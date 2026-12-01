@@ -167,26 +167,48 @@ DELETE /api/v1/auth/sessions/current
 
 ## 5. 코드 구조 (어디에 무엇을 만드나)
 
-### 5.1 의존성 (T00-05 에서 승인 후 추가)
+### 5.1 의존성 (T00-05 추가 완료, 2026-12-01 승인)
 ```groovy
-// Spring Data Redis: 내부적으로 Lettuce 라는 Redis 접속 라이브러리를 사용
+// Spring Data Redis: 내부적으로 Lettuce 라는 Redis 접속 라이브러리를 사용 (Lettuce 7.5.2, Boot 관리 버전)
 implementation 'org.springframework.boot:spring-boot-starter-data-redis'
+// 테스트: @DataRedisTest (Redis 관련 빈만 띄우는 가벼운 테스트)
+testImplementation 'org.springframework.boot:spring-boot-starter-data-redis-test'
 ```
 
-### 5.2 설정 (`application-*.yml`)
+### 5.2 설정 (`application-*.yml`, T00-05 구현)
 ```yaml
+# application.yml (공통)
 spring:
   data:
     redis:
       host: 127.0.0.1
       port: 6379
-      password: ${MIRAE_REDIS_PASSWORD}   # 값은 ~/.mirae/mirae.env 에서 환경변수로 주입 (저장소에 비밀번호 금지)
-      timeout: 2s                          # 응답 없으면 2초 만에 실패 → 요청이 끝없이 대기하지 않게
+      database: 0            # 앱은 0번 DB (자동 테스트는 15번)
+      connect-timeout: 2s    # 접속·응답이 2초 안에 없으면 실패 → 요청이 끝없이 대기하지 않게
+      timeout: 2s
+      client-name: mirae-erp
+
+# application-local.yml (개발) — 비밀번호 파일을 앱이 직접 읽는다 → IntelliJ 설정 불필요
+spring:
+  config:
+    import: optional:file:${user.home}/.mirae/mirae.env[.properties]
+  data:
+    redis:
+      password: ${MIRAE_REDIS_PASSWORD}   # 기본값 없음 — 값이 없으면 기동 실패
+
+# application-prod.yml (운영) — 실행 스크립트가 mirae.env 를 환경변수로 넣어 준다 (T08-03)
+spring:
+  data:
+    redis:
+      password: ${MIRAE_REDIS_PASSWORD}
 ```
+- `mirae.env` 는 `키=값` 형식이라 `[.properties]` 힌트를 붙이면 Spring 이 properties 파일처럼 읽는다. 같은 이름의 OS 환경변수가 있으면 환경변수가 우선한다.
+- 주의: properties 형식이라 값에 역슬래시(`\`)가 있으면 이스케이프로 해석된다 → 비밀번호는 `openssl rand -hex 32` 처럼 영숫자로 만든다.
 
 ### 5.3 패키지 배치
 ```
-global/config/RedisConfig.java              ← (T00-05) Redis 연결 설정, StringRedisTemplate 빈
+global/config/RedisConfig.java              ← (T00-05 ✅) 기본 redisTemplate 을 문자열 직렬화로 교체 (Java 직렬화 차단)
+global/config/RedisConnectionChecker.java   ← (T00-05 ✅) 기동 직후 PING → 성공/실패(해결 방법 안내) 로그, 기동은 막지 않음
 domain/auth/service/SessionStore.java       ← (T01-05) "세션 저장소" 인터페이스 — 서비스는 이것만 안다
 domain/auth/service/RedisSessionStore.java  ← (T01-05) Redis 구현체 — 키 이름·TTL 은 여기에만 존재
 domain/auth/service/LoginRateLimiter.java   ← (T01-03) IP별 로그인 요청 횟수 제한
@@ -194,6 +216,8 @@ global/security/JwtAuthenticationFilter.java ← (T01-04) 매 요청 블랙리�
 ```
 - **Redis 를 직접 다루는 코드는 위 구현체 몇 곳에만** 둡니다. 서비스·컨트롤러는 `SessionStore` 인터페이스만 쓰므로, 테스트할 때는 Mock 으로 바꿔 끼우고, 나중에 저장소를 바꿔도 서비스 코드는 그대로입니다.
 - 값은 JSON 직렬화 대신 **문자열(StringRedisTemplate)** 로 저장합니다. `redis-cli` 로 봤을 때 사람이 바로 읽을 수 있고, Java 객체 직렬화의 보안 취약점(역직렬화 공격)을 피할 수 있습니다.
+- Spring Boot 가 기본으로 만드는 `redisTemplate` 은 Java 직렬화를 쓰므로, `RedisConfig` 가 같은 이름의 **문자열 전용 템플릿으로 교체**해 두었습니다. 실수로 `redisTemplate` 을 주입받아도 안전하지만, 코드는 `StringRedisTemplate` 으로 작성합니다.
+- 연결은 **처음 사용할 때** 맺어집니다(지연 연결). 그래서 Redis 가 꺼져 있어도 앱은 뜨며, 대신 기동 직후 `RedisConnectionChecker` 가 경고 로그로 알려 줍니다. `/actuator/health` 는 Redis 가 꺼지면 `DOWN`(503) 이 됩니다.
 
 ### 5.4 코드 예시 (설계 예시 — 실제 구현은 T01-05)
 ```java
@@ -248,8 +272,13 @@ public class RedisSessionStore implements SessionStore {
 | 대상 | 방식 | 이유 |
 |---|---|---|
 | 서비스 (로그인, 로그아웃 등) | `SessionStore` 를 **Mockito Mock** 으로 대체 | Redis 없이 업무 규칙만 빠르게 검증 (`02-architecture.md` 7장: test 프로파일 = Redis Mock) |
-| `RedisSessionStore` 자체 (키·TTL 이 정확한지) | T00-05 에서 방식 결정 후 승인 | 실제 Redis 동작(TTL 만료 등)은 Mock 으로 검증 불가 |
+| `RedisSessionStore` 자체 (키·TTL 이 정확한지) | **설치된 로컬 Redis 의 15번 DB** 로 통합 테스트 (`@DataRedisTest(properties = "spring.data.redis.database=15")`, 예시: `global/config/RedisIntegrationTest`) — 2026-12-01 승인 | 실제 Redis 동작(TTL 만료, Lua 원자 처리)은 Mock 으로 검증 불가. 새 의존성 없이 운영과 같은 Redis 8 사용 |
 | 수동 확인 | 서버 기동 후 로그인 → `redis-cli` 로 `auth:session:*` 키·`TTL` 확인 | 육안 확인용 |
+
+**로컬 Redis 통합 테스트 규칙**
+- ⚠️ **빌드(`./gradlew build`) 할 때 Redis 가 실행 중이어야 한다.** 꺼져 있으면 테스트가 건너뛰지 않고 "brew services start redis" 안내와 함께 **실패**한다. (앱 전체를 띄우는 테스트도 health 가 503 이 되어 실패)
+- 테스트는 **15번 DB** 만 쓴다 → 앱(0번)의 개발 세션을 건드리지 않는다.
+- 키에는 실행마다 다른 접두사(`test:{task}:{UUID}:`)를 붙이고, 테스트가 끝나면 **만든 키만** 지운다. `FLUSHDB`·`FLUSHALL` 은 쓰지 않는다.
 
 ---
 
@@ -263,6 +292,7 @@ public class RedisSessionStore implements SessionStore {
 | 비밀번호 | `requirepass` 설정 — 값은 `~/.mirae/mirae.env` 의 `MIRAE_REDIS_PASSWORD` (권한 600) | 동일 |
 | 설정 파일 | `/opt/homebrew/etc/redis.conf` (권한 600, 원본 백업 `redis.conf.bak`) | 동일 |
 | 위험 명령 차단 | 미적용 (개발 편의) | `FLUSHALL`, `CONFIG` 등 비활성 (ISMS O-2) |
+| 앱 접속 설정 | ✅ T00-05 — 앱이 `~/.mirae/mirae.env` 를 직접 읽음 (IntelliJ 설정 불필요), 0번 DB | 실행 스크립트가 환경변수로 주입 |
 
 ### 자주 쓰는 명령
 ```bash
@@ -270,6 +300,7 @@ brew services list                 # redis 가 started 인지 확인
 brew services restart redis        # 재시작 (설정 변경 후)
 redis-cli ping                     # → NOAUTH 가 나오면 "비밀번호 보호 중" 으로 정상
 redis-cli --askpass ping           # 비밀번호 입력 → PONG 이면 정상
+redis-cli --askpass CLIENT LIST    # 접속 중인 프로그램 목록 — 앱이 떠 있으면 name=mirae-erp 가 보인다
 ```
 
 ---
