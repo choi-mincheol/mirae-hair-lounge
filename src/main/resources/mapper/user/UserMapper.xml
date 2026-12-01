@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    사용자(app_user) SQL — T01-01 (명세: docs/tables/app_user.md)
+    - 바인딩은 #{} 만 사용한다. (${} 금지 — SQL Injection 방지, CLAUDE.md 5.3)
+    - 조회 결과는 AppUser record 의 생성자 인자명에 컬럼명(snake_case → camelCase)으로 매핑된다.
+-->
+<mapper namespace="com.hairlounge.mirae.domain.user.mapper.UserMapper">
+
+    <!-- AppUser 의 모든 필드 (생성자 인자명과 같은 이름으로 매핑) -->
+    <sql id="userColumns">
+        user_id, login_id, password_hash, user_name, role, status,
+        failed_login_count, locked_until, must_change_password, password_changed_at, last_login_at,
+        created_at, created_by, updated_at, updated_by
+    </sql>
+
+    <!--
+        사용자 등록. 상태(ACTIVE)·실패 횟수(0)·등록/수정 일시는 DB 기본값을 쓴다.
+        생성된 user_id 는 UserInsertParam.userId 에 채워진다.
+    -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="userId" keyColumn="user_id">
+        INSERT INTO app_user (
+            login_id, password_hash, user_name, role,
+            must_change_password, password_changed_at, created_by, updated_by
+        ) VALUES (
+            #{loginId}, #{passwordHash}, #{userName}, #{role},
+            #{mustChangePassword}, #{passwordChangedAt}, #{createdBy}, #{createdBy}
+        )
+    </insert>
+
+    <select id="findById" resultType="com.hairlounge.mirae.domain.user.domain.AppUser">
+        SELECT <include refid="userColumns"/>
+          FROM app_user
+         WHERE user_id = #{userId}
+    </select>
+
+    <select id="findByLoginId" resultType="com.hairlounge.mirae.domain.user.domain.AppUser">
+        SELECT <include refid="userColumns"/>
+          FROM app_user
+         WHERE login_id = #{loginId}
+    </select>
+
+</mapper>

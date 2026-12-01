@@ -35,7 +35,7 @@
 
 | Task | 내용 | 🔐 | 상태 | 커밋 | 푸시 |
 |---|---|:-:|---|---|:-:|
-| T01-01 | `app_user` + `login_history` 스키마, UserMapper, 비밀번호 정책 검증기, BCrypt | 🔐 스키마 | 대기 | | |
+| T01-01 | `app_user` + `login_history` 스키마, UserMapper, 비밀번호 정책 검증기, BCrypt | 🔐 스키마 | 완료 | (커밋 후 기록) | |
 | T01-02 | JwtProvider (발급/검증, 시크릿 미설정 시 기동 실패) | 🔐 보안 | 대기 | | |
 | T01-03 | 로그인 API `POST /auth/sessions` + 실패 잠금 + IP 요청 제한 | 🔐 보안 | 대기 | | |
 | T01-04 | JWT 인증 필터 + SecurityConfig (URL/메서드 권한, CSRF, 401/403 ProblemDetail, `/error` 허용 — T00-03 참고) | 🔐 보안 | 대기 | | |

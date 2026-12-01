@@ -112,6 +112,7 @@ src/main/resources
 - 금액은 `BigDecimal`(DB `NUMERIC(12,0)`, 원 단위), 일시는 `LocalDateTime`/`OffsetDateTime`
 
 ### 5.3 MyBatis
+- Mapper XML 위치는 `src/main/resources/mapper/{도메인}/*.xml` (`mybatis.mapper-locations: classpath*:mapper/**/*.xml` — `classpath*:` 필수)
 - **`#{}` 바인딩만 사용**, `${}` 사용 금지 (SQL Injection 방지). 정렬 컬럼처럼 불가피한 경우 **화이트리스트 enum** 으로 변환 후 사용
 - 테이블/컬럼은 snake_case, Java는 camelCase (`map-underscore-to-camel-case: true`)
 - 마스터 데이터(상품/거래처/사용자)는 물리 삭제 대신 **논리 삭제**(`is_deleted`) 또는 상태값 사용
@@ -137,7 +138,7 @@ src/main/resources
 | 항목 | 예시 |
 |---|---|
 | 새 의존성 추가 | Flyway, 테스트용 임베디드 DB, Lombok, 화면 라이브러리 등 |
-| DB 스키마 변경 | 테이블/컬럼/인덱스/제약조건 추가·변경·삭제 (마이그레이션 SQL 추가) |
+| DB 스키마 변경 | 테이블/컬럼/인덱스/제약조건 추가·변경·삭제 (마이그레이션 SQL 추가) — **신규 테이블은 `docs/tables/{테이블명}.md` 에 테이블 명세서 + DDL 문서를 반드시 함께 작성**, 변경 시 문서도 갱신 (2026-12-01 사용자 지시, `TableDocsCoverageTest` 가 누락·DDL 불일치 시 빌드 실패) |
 | 보안 설정 변경 | SecurityConfig, 권한 매트릭스, 토큰 정책, CORS/CSRF/보안 헤더 |
 | 버전 변경 | Spring Boot, Java, Gradle (원칙적으로 금지, 지시 시에만) |
 | Git 푸시 | 커밋 후 푸시 여부는 매번 사용자 지시로만 |
@@ -212,7 +213,8 @@ type: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`, `build`
 | 요구사항 / 추천 기능 | `docs/01-requirements.md` |
 | 아키텍처 / 인증 흐름 | `docs/02-architecture.md` |
 | DB 설계 (개념 / ERD) | `docs/03-database.md` |
-| DB 테이블 정의서 | `docs/08-table-spec.md` |
+| DB 테이블 정의서 (설계 기준) | `docs/08-table-spec.md` |
+| **생성된 테이블 명세서 · DDL** | `docs/tables/{테이블명}.md` (목록: `docs/tables/README.md`) |
 | Redis 활용 가이드 (입문자용) | `docs/09-redis-guide.md` |
 | API 명세 | `docs/04-api-spec.md` |
 | 보안(ISMS) 체크리스트 | `docs/05-security-isms.md` |
