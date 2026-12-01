@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    테스트 전용 Mapper (T00-04) — MyBatis XML 설정 검증용.
+    컬럼 별칭을 일부러 snake_case 로 두어, record 의 camelCase 인자로 매핑되는지 확인한다.
+    컬럼 순서도 record 인자 순서와 다르게 두어, "순서"가 아닌 "이름"으로 매핑되는지 확인한다.
+-->
+<mapper namespace="com.hairlounge.mirae.support.db.DatabaseInfoMapper">
+
+    <select id="selectDatabaseInfo" resultType="com.hairlounge.mirae.support.db.DatabaseInfoMapper$DatabaseInfo">
+        SELECT current_setting('server_version_num')::int AS server_version_num,
+               current_schema()                           AS current_schema_name,
+               current_user                               AS current_user_name
+    </select>
+
+</mapper>

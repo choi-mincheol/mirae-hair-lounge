@@ -125,10 +125,11 @@ public class ProductApiController {
 
 ```bash
 ./gradlew clean build          # 1) 테스트 포함 빌드
-./gradlew bootRun              # 2) local 프로파일로 서버 기동 (백그라운드 실행)
+./gradlew bootRun              # 2) local 프로파일로 서버 기동 (백그라운드 실행) — 개발용 embedded PostgreSQL 자동 기동
 ```
 - 빌드는 성공할 때까지 원인을 고친다. 해결이 어려우면 상황을 그대로 보고한다.
 - 빌드 성공 후 **서버를 local 프로파일로 기동**한다. 8080 포트에 이전 서버가 떠 있으면 종료 후 재기동한다.
+  - 종료는 `kill <8080 포트 PID>`(SIGTERM) — embedded PostgreSQL(15432)도 함께 종료된다. `kill -9` 는 DB 프로세스가 남으므로 쓰지 않는다.
 - 기동 로그(`Started MiraeApplication`)와 `curl` 응답으로 **기동 성공을 먼저 확인**한 뒤 보고한다.
 - 서버는 사용자가 화면/응답을 **직접 눈으로 확인할 수 있도록 켜 둔 채** 보고한다.
 - 이번 task 에서 확인할 URL·화면·동작과 기대 결과를 완료 보고에 적는다.

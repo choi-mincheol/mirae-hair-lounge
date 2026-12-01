@@ -30,6 +30,8 @@
 - [작업 기록 템플릿](tasks/_TEMPLATE.md)
 - [T00-01 프로젝트 규칙·설계 문서](tasks/T00-01.md)
 - [T00-02 Gradle / Spring Boot 프로젝트 생성](tasks/T00-02.md)
+- [T00-03 공통 오류 처리 (ProblemDetail)](tasks/T00-03.md)
+- [T00-04 PostgreSQL + Flyway + MyBatis 기반 (embedded 개발 DB)](tasks/T00-04.md)
 
 ## 화면 메뉴 구조
 ```

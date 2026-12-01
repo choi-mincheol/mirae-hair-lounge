@@ -1,13 +1,36 @@
 # =====================================================================
 # 개발(local) 프로파일 — localhost 에서 일반 스프링 프로젝트처럼 실행
 #
-# - DB/Redis 접속 정보는 T00-04, T00-05 에서 추가한다. (비밀번호는 환경변수로 주입)
+# - 실행: IntelliJ 에서 MiraeApplication 실행 또는 ./gradlew bootRun
+#   → 앱이 개발용 embedded PostgreSQL 18 을 스스로 띄우고, 앱 종료 시 함께 끈다. (global/config/devdb/LocalDevDatabaseConfig)
+#     PostgreSQL 설치 불필요. 데이터는 ~/.mirae/dev-pgdata 에 저장되어 재시작해도 유지된다.
+# - Redis 접속 정보는 T00-05 에서 추가한다. (비밀번호는 환경변수로 주입)
 # =====================================================================
 server:
   # 개발 중에도 외부 네트워크에서 접근하지 못하도록 루프백에만 바인딩
   address: 127.0.0.1
 
+# 개발용 embedded PostgreSQL (T00-04)
+mirae:
+  dev-db:
+    # true: 앱 기동 시 개발 DB 를 함께 띄운다. 실제 PostgreSQL 에 붙여 개발하려면 false 로 두고 아래 datasource 를 바꾼다.
+    # (테스트는 @UseEmbeddedPostgres 가 false 로 바꾸고 별도 테스트 DB 를 쓴다)
+    enabled: true
+    # 5432 가 아닌 15432 를 쓰는 이유: 나중에 실제 PostgreSQL 을 설치해도 포트가 겹치지 않게 하기 위함
+    port: 15432
+    # 저장소 밖 사용자 홈 — 지우면(rm -rf) 다음 기동 시 빈 DB 로 새로 만든다
+    data-dir: ${user.home}/.mirae/dev-pgdata
+
 spring:
+  datasource:
+    url: jdbc:postgresql://127.0.0.1:${mirae.dev-db.port}/mirae
+    username: mirae_app
+    # 개발용 embedded PostgreSQL 은 루프백 전용 + trust 인증(비밀번호 미검사)이라 비밀번호가 필요 없다.
+    # 실제 PostgreSQL 에 붙여 개발하려면 환경변수 MIRAE_DB_PASSWORD 를 지정한다. (저장소에 비밀번호 금지)
+    password: ${MIRAE_DB_PASSWORD:}
+  flyway:
+    user: mirae_owner
+    password: ${MIRAE_FLYWAY_PASSWORD:}
   thymeleaf:
     # 템플릿 수정 시 서버 재시작 없이 바로 반영되도록 캐시를 끈다. (개발 편의)
     cache: false

@@ -3,6 +3,7 @@ package com.hairlounge.mirae;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import com.hairlounge.mirae.support.db.UseEmbeddedPostgres;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -24,9 +25,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *
  * <p>참고: 인증 정책(SecurityConfig)은 T01-04 에서 작성한다. 그 전까지는 Spring Security 기본값(전체 인증 필요)이
  * 적용되므로, 엔드포인트 노출 여부만 확인하기 위해 {@link WithMockUser} 로 인증된 사용자를 가정한다.</p>
+ *
+ * <p>DB: 앱 전체를 띄우므로 DB 접속과 Flyway 마이그레이션이 함께 실행된다. → 테스트용 embedded PostgreSQL 사용 (T00-04)</p>
  */
 @SpringBootTest
 @AutoConfigureMockMvc
+@UseEmbeddedPostgres
 class MiraeApplicationTests {
 
     @Autowired

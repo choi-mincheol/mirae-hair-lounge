@@ -55,7 +55,8 @@
 
 - Spring 설정: `spring.datasource.*` = `mirae_app`, `spring.flyway.user/password` = `mirae_owner` (각각 환경변수로 주입)
 - V1 마이그레이션에서 `ALTER DEFAULT PRIVILEGES` 로 이후 생성되는 테이블에 `mirae_app` DML 권한을 자동 부여하고, 로그 테이블 생성 시 `REVOKE UPDATE, DELETE` 를 수행한다.
-- 계정명은 Flyway placeholder(`${appUser}`)로 받아 환경마다 바꿀 수 있게 한다. 테스트(embedded-postgres)에서는 테스트 시작 시 동일 역할을 생성한다.
+- 계정명은 Flyway placeholder(`${appUser}`)로 받아 환경마다 바꿀 수 있게 한다. 테스트·로컬 개발(embedded-postgres)에서는 `MiraeDatabaseBootstrap` 이 동일 역할과 DB 를 생성한다.
+- V1 (T00-04 구현): `mirae` 스키마는 Flyway 가 `mirae_owner` 소유로 생성(이력 테이블을 같은 스키마에 두기 위함) → V1 은 `GRANT USAGE ON SCHEMA`, `ALTER DEFAULT PRIVILEGES`(테이블 DML·시퀀스), `REVOKE ALL ON SCHEMA public FROM PUBLIC` 만 수행. `flyway_schema_history` 는 V1 이전에 생성되므로 `mirae_app` 은 조회 권한이 없다(의도된 동작).
 - 로그 보관기간 경과분 삭제는 `mirae_owner` 권한의 운영 스크립트로 수행한다. (앱 계정은 로그 삭제 불가)
 
 ### 0.6 테이블 목록
@@ -77,7 +78,7 @@
 | 14 | `receipt` | 수금 | 추천 | V9 | T09-01 |
 | - | `flyway_schema_history` | 마이그레이션 이력 | Flyway 관리 | 자동 | T00-04 |
 
-> 모든 테이블은 `mirae` 스키마에 생성한다. (V1: `CREATE SCHEMA mirae`, 권한 설정)
+> 모든 테이블은 `mirae` 스키마에 생성한다. (스키마는 Flyway 가 생성, V1: 권한 설정)
 
 ---
 

@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.MessageSourceResolvable;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
@@ -37,6 +38,7 @@ import java.util.List;
  *   <li>입력 검증 실패({@code @Valid} 본문, {@code @Min} 등 파라미터): 400 + {@code errors[]} 에 필드별 사유</li>
  *   <li>Spring MVC 표준 예외(JSON 형식 오류, 타입 불일치, 파라미터 누락 등): 상태는 유지하되
  *       문구는 내부 파서 메시지를 버리고 공통 한글 문구로 교체 (내부 구현 노출 방지, ISMS W-6)</li>
+ *   <li>DB 유일 제약 위반({@link DuplicateKeyException}): 409 {@code DUPLICATE_RESOURCE} (T00-04)</li>
  *   <li>그 밖의 모든 예외: 500 {@code INTERNAL_ERROR}. 원인은 서버 로그에만 남기고 응답에는 일반 문구만 노출</li>
  *   <li>Spring Security 인증·인가 예외: 직접 처리하지 않고 다시 던져 Security 필터(ExceptionTranslationFilter)가 401/403 으로 처리</li>
  * </ul>
@@ -65,6 +67,25 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         }
         ProblemDetail body = ProblemDetailFactory.of(errorCode, ex.getMessage(), path, List.of());
         return ResponseEntity.status(errorCode.getStatus()).body(body);
+    }
+
+    /**
+     * DB 유일 제약(UNIQUE, PK) 위반을 409 로 응답한다. (T00-04)
+     *
+     * <p>MyBatis(Spring JDBC)는 PostgreSQL 오류 코드 23505(unique_violation)를 {@link DuplicateKeyException} 으로 바꿔 던진다.
+     * Service 에서 중복을 미리 검사하더라도, 두 사람이 동시에 같은 값을 등록하면 검사를 둘 다 통과할 수 있다.
+     * 이때 DB 제약이 최종 방어선이 되며, 이 처리기가 없으면 사용자에게 500 "서버 오류"로 보이게 된다.</p>
+     *
+     * <p>예외 메시지에는 제약조건 이름·테이블명·SQL·입력값이 들어 있으므로 응답에는 공통 문구만 쓰고,
+     * 원인 파악을 위해 서버 로그에는 예외 클래스명만 남긴다. (SQL 에 개인정보가 포함될 수 있어 메시지 원문은 남기지 않음, ISMS W-6, L-4)</p>
+     */
+    @ExceptionHandler(DuplicateKeyException.class)
+    public ResponseEntity<ProblemDetail> handleDuplicateKey(DuplicateKeyException ex, HttpServletRequest request) {
+        String path = request.getRequestURI();
+        log.warn("DB 유일 제약 위반: uri={}, cause={}", path,
+                ex.getMostSpecificCause().getClass().getSimpleName());
+        ErrorCode errorCode = ErrorCode.DUPLICATE_RESOURCE;
+        return ResponseEntity.status(errorCode.getStatus()).body(ProblemDetailFactory.of(errorCode, path));
     }
 
     /**
