@@ -26,10 +26,12 @@ spring:
   config:
     # 저장소 밖 비밀 값 파일(권한 600)을 설정으로 불러온다. (T00-05, docs/02-architecture.md 7장 허용 방식)
     # - mirae.env 는 "키=값" 형식이라 [.properties] 힌트로 properties 파일처럼 읽는다.
+    # - [encoding=utf-8] 필수: Spring Boot 는 .properties 를 기본 ISO-8859-1 로 읽어, UTF-8 로 저장된 한글 값(예: 관리자 이름)이 깨진다.
+    #   (T01-07 보완 — 초기 관리자 이름이 깨져 DB 에 저장된 문제의 원인, 회귀 테스트: EnvFileEncodingTest)
     # - optional: 파일이 없어도 기동 오류는 나지 않지만, 아래 ${MIRAE_REDIS_PASSWORD} 를 못 찾아 기동이 실패한다.
     #   → 파일 만드는 방법: docs/06-local-pc-operation.md 2.3
     # - 주의: properties 형식이라 값에 역슬래시(\)가 있으면 이스케이프로 해석된다. 비밀번호는 openssl rand -hex 로 만든다.
-    import: optional:file:${user.home}/.mirae/mirae.env[.properties]
+    import: optional:file:${user.home}/.mirae/mirae.env[.properties][encoding=utf-8]
   data:
     redis:
       password: ${MIRAE_REDIS_PASSWORD}

@@ -57,7 +57,7 @@ class RedisPropertiesTest {
         PropertySource<?> local = load("application-local.yml");
 
         assertThat(property(local, "spring.config.import"))
-                .isEqualTo("optional:file:${user.home}/.mirae/mirae.env[.properties]");
+                .isEqualTo("optional:file:${user.home}/.mirae/mirae.env[.properties][encoding=utf-8]");
         assertThat(property(local, "spring.data.redis.password")).isEqualTo(PASSWORD_REFERENCE);
     }
 
