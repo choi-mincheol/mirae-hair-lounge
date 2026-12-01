@@ -170,6 +170,8 @@ src/main/resources
 - ⚠️ 빌드 시 로컬 Redis 가 실행 중이어야 한다 (`brew services start redis`). 꺼져 있으면 테스트는 건너뛰지 않고 실패한다
 - 테스트 메서드명은 한글 `@DisplayName` 으로 의도를 기술
 - 빌드 확인 명령: `./gradlew clean build` (테스트 포함). 실패 시 원인을 고친다 — 테스트 삭제/비활성화 금지
+- 빌드 후 **테스트 실행 기록 HTML** 을 남긴다: `./gradlew testRecord -PtaskId={TaskID} -Pchanged=... -Pfailures=... -Pnotes=...` → `docs/test-reports/{TaskID}.html` (2026-12-01 사용자 지시 — 검토자가 실제 실행 결과를 눈으로 확인)
+  - **작업 중 의도하지 않게 실패한 테스트의 원인·조치(`failures`)도 반드시 기록**한다. 최종 결과에는 남지 않는 중간 실패 이력이다. 없었으면 "없음" 으로 기록
 
 ---
 
@@ -199,7 +201,7 @@ type: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`, `build`
 작업이 끝나면 반드시 아래 5가지를 보고한다.
 
 1. **변경한 파일과 이유**
-2. **실행한 빌드/테스트 명령과 결과**
+2. **실행한 빌드/테스트 명령과 결과** — 테스트 실행 기록 HTML `docs/test-reports/{TaskID}.html` 포함 (2026-12-01 사용자 지시)
 3. **검토자가 특히 확인해야 할 부분**
 4. **확인하지 못했거나 남은 문제**
 5. **직접 확인 방법** — IntelliJ 에서 `MiraeApplication` 실행 → 콘솔 확인 로그, 접속 URL, 확인할 화면/동작과 기대 결과, 로그인 정보 위치, 종료 방법
@@ -223,3 +225,4 @@ type: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`, `build`
 | 개발 로드맵 (Task 목록) | `docs/07-roadmap.md` |
 | 메뉴별 기능 설계서 | `docs/menus/M01 ~ M09` |
 | Task 작업 기록 | `docs/tasks/{TaskID}.md` |
+| **테스트 실행 기록 (HTML)** | `docs/test-reports/{TaskID}.html` — `./gradlew testRecord -PtaskId=...` 로 생성 (목록: `docs/test-reports/README.md`) |

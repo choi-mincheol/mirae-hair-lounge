@@ -1,6 +1,7 @@
 package com.hairlounge.mirae.domain.user.mapper;
 
 import com.hairlounge.mirae.domain.user.domain.AppUser;
+import com.hairlounge.mirae.domain.user.domain.UserRole;
 import org.apache.ibatis.annotations.Mapper;
 
 import org.apache.ibatis.annotations.Param;
@@ -55,6 +56,12 @@ public interface UserMapper {
      * @return 갱신된 행 수 (풀렸으면 1, 아직 잠금 중이거나 잠긴 계정이 아니면 0)
      */
     int releaseExpiredLock(@Param("userId") long userId, @Param("now") OffsetDateTime now);
+
+    /**
+     * 역할별 사용자 수 (상태 무관 — 잠김·비활성 포함). (T01-07)
+     * 초기 관리자 생성 여부 판단에 쓴다: 관리자 기록이 하나라도 있으면 환경변수로 관리자를 새로 만들지 않는다.
+     */
+    long countByRole(@Param("role") UserRole role);
 
     /** 로그인 성공을 기록한다. 실패 횟수 0, 잠금 해제, 최근 로그인 시각 갱신. */
     int recordLoginSuccess(@Param("userId") long userId, @Param("now") OffsetDateTime now);
