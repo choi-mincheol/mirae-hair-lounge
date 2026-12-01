@@ -27,7 +27,7 @@
 | T00-03 | 공통 오류 처리 — ErrorCode, BusinessException, GlobalExceptionHandler(ProblemDetail), 오류 페이지 | | 완료 | 8e5097f 외 | ✅ |
 | T00-04 | PostgreSQL 연결 + Flyway V1(스키마) + MyBatis 설정 + Mapper 테스트 기반 (개발 DB: embedded PostgreSQL 자동 기동) | 🔐 의존성/스키마 | 완료 | 4589515, a2f999a | ✅ |
 | T00-05 | Redis 연결 설정 + 연결 테스트 (로컬 Redis 15번 DB 통합 테스트) | 🔐 의존성 | 완료 | faaec00 | ✅ |
-| T00-06 | 공통 레이아웃(프래그먼트), 공통 CSS, `api.js`(fetch/CSRF/ProblemDetail), 보안 헤더 | 🔐 보안 | 대기 | | |
+| T00-06 | 공통 레이아웃(프래그먼트), 공통 CSS, `api.js`(fetch/CSRF/ProblemDetail), 보안 헤더 | 🔐 보안 | 완료 | 16c5bff | |
 
 ## Phase 1. 인증 · 권한 (M01)
 

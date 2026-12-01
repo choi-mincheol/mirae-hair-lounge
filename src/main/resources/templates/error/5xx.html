@@ -5,21 +5,24 @@
   - GlobalErrorController 가 화면 요청(/api/ 이외)에서 5xx 오류가 났을 때 보여준다.
   - 원인(예외 메시지, 스택트레이스)은 서버 로그에만 남기고 화면에는 일반 안내만 보여준다. (ISMS W-6)
   - 출력은 th:text 만 사용한다. (XSS 방지, th:utext 금지)
-  - T00-06 에서 CSP(default-src 'self')가 적용되므로 인라인 style/script 를 쓰지 않는다.
+  - CSP(default-src 'self', T00-06)가 적용되므로 인라인 style/script 를 쓰지 않는다. 디자인은 static/css/app.css 의 .error-page
+  - 사이드바 레이아웃을 쓰지 않는 이유: 오류 상황(로그인 전, 일부 기능 장애)에서도 가볍고 확실하게 표시되도록 단독 화면으로 둔다.
 */-->
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title th:text="|${status} ${title} - 미래미용마트 ERP|">서버 오류 - 미래미용마트 ERP</title>
+    <link rel="icon" type="image/svg+xml" th:href="@{/favicon.svg}" href="/favicon.svg">
+    <link rel="stylesheet" th:href="@{/css/app.css}" href="/css/app.css">
 </head>
-<body>
-<main>
-    <h1 th:text="${status}">500</h1>
-    <h2 th:text="${title}">서버 오류</h2>
-    <p th:text="${message}">일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.</p>
-    <p>같은 문제가 계속되면 프로그램을 다시 시작한 뒤 관리자에게 알려 주세요.</p>
-    <p><a th:href="@{/}" href="/">처음 화면으로</a></p>
+<body class="error-page">
+<main class="error-card">
+    <p class="error-code" th:text="${status}">500</p>
+    <h1 class="error-title" th:text="${title}">서버 오류</h1>
+    <p class="error-message" th:text="${message}">일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.</p>
+    <p class="error-help">같은 문제가 계속되면 프로그램을 다시 시작한 뒤 관리자에게 알려 주세요.</p>
+    <p class="error-actions"><a class="btn btn-primary" th:href="@{/}" href="/">처음 화면으로</a></p>
 </main>
 </body>
 </html>

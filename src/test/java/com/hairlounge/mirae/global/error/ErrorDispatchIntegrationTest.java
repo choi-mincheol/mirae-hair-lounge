@@ -94,6 +94,22 @@ class ErrorDispatchIntegrationTest {
                 .doesNotContain("Whitelabel");
     }
 
+    @Test
+    @DisplayName("실제 서버의 오류 페이지(error dispatch)에도 보안 헤더가 붙는다 (T00-06)")
+    void errorPageHasSecurityHeaders() throws Exception {
+        HttpResponse<String> response = send("/no-such-page", "text/html");
+
+        assertThat(response.statusCode()).isEqualTo(404);
+        assertThat(response.headers().firstValue("Content-Security-Policy"))
+                .hasValue("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; "
+                        + "connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
+        assertThat(response.headers().firstValue("X-Frame-Options")).hasValue("DENY");
+        assertThat(response.headers().firstValue("X-Content-Type-Options")).hasValue("nosniff");
+        assertThat(response.headers().firstValue("Referrer-Policy")).hasValue("same-origin");
+        // 오류 페이지도 공통 CSS 를 저장소 내부 경로로 불러온다 (인라인 스타일 없음)
+        assertThat(response.body()).contains("href=\"/css/app.css\"");
+    }
+
     /** 테스트 계정으로 Basic 인증을 붙여 GET 요청을 보낸다. */
     private HttpResponse<String> send(String path, String accept) throws IOException, InterruptedException {
         String credentials = Base64.getEncoder()

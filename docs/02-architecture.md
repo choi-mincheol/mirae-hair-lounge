@@ -82,7 +82,8 @@ flowchart LR
 ### 4.1 설계 원칙
 - Thymeleaf 화면 이동(일반 GET 요청)에도 인증이 실려야 하므로, 토큰은 `Authorization` 헤더가 아닌 **HttpOnly 쿠키**로 전달한다.
   → JS에서 토큰을 읽을 수 없어 **XSS로 토큰 탈취 불가**, localStorage 미사용
-- 쿠키 인증은 CSRF에 노출되므로 **Spring Security CSRF 보호를 켜고** (`XSRF-TOKEN` 쿠키 → `X-XSRF-TOKEN` 헤더), 쿠키는 `SameSite=Strict`.
+- 쿠키 인증은 CSRF에 노출되므로 **Spring Security CSRF 보호를 켜고**, 쿠키는 `SameSite=Strict`.
+  - 토큰 전달 (T00-06 구현): 화면 레이아웃의 `<meta name="_csrf">`·`<meta name="_csrf_header">` → `api.js` 가 변경 요청 헤더에 첨부. 토큰 저장소(세션/쿠키)를 바꿔도 화면·JS 는 그대로 동작한다. (최초 설계의 `XSRF-TOKEN` 쿠키 방식은 Spring Security 6+ 의 토큰 마스킹(BREACH 대응)과 맞추기 번거로워 메타 태그 방식 채택 — 저장소 선택은 T01-04)
 - JWT 자체는 짧게(15분), **Redis 세션으로 유휴 타임아웃(30분)과 강제 로그아웃**을 통제한다.
 
 ### 4.2 토큰 정책
@@ -194,11 +195,14 @@ sequenceDiagram
 
 ## 6. 화면 구성 원칙
 
-- 공통 레이아웃: 상단 바(회사명, 사용자, 로그아웃) + 좌측 메뉴 + 본문. `th:replace` 프래그먼트 방식 (레이아웃 라이브러리 미사용)
+- 공통 레이아웃: 상단 바(회사명, 사용자, 로그아웃) + 좌측 메뉴 + 본문. `th:replace` 프래그먼트 방식 (레이아웃 라이브러리 미사용) — T00-06 구현: `templates/fragments/layout.html` (`head(title)`, `topbar`, `sidebar(active)`, `scripts`). 아직 없는 화면의 메뉴는 "준비 중" 표시, 화면 task 에서 링크로 전환
 - 메뉴는 `sec:authorize` 로 권한별 노출 (단, **실제 통제는 서버 API 권한 검사**)
 - 공통 JS `static/js/common/api.js`
   - fetch 래퍼: JSON 직렬화, CSRF 헤더 자동 첨부, ProblemDetail 파싱 후 공통 알림 표시
   - 401 응답 시 로그인 화면으로 이동
+  - T00-06 구현: `api.get/post/put/patch/delete(url, body?, { query, silent, timeout })` → 성공 시 본문, 실패 시 `api.ApiError`(`status`, `code`, `title`, `detail`, `errors[]`). `silent: true` 면 공통 알림 없이 화면에서 처리. 15초 시간 초과, 네트워크 오류 안내
+- 공통 알림 `static/js/common/notify.js`: `notify.success|info|error(message, title?)` — `textContent` 출력(XSS 방지), 최대 3개, 오류는 `role="alert"`
+- 보안 헤더 (T00-06, `SecurityConfig`): CSP `default-src 'self'` 계열(인라인 스크립트·스타일 금지, `frame-ancestors 'none'`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Permissions-Policy`
 - 공통 CSS: 자체 경량 CSS (외부 CDN 미사용). 화면 라이브러리 도입은 승인 후
 
 ---

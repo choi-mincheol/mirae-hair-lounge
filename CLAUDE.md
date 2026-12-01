@@ -118,7 +118,11 @@ src/main/resources
 ### 5.4 화면 (Thymeleaf + JS)
 - 출력은 `th:text` 사용 (자동 이스케이프), `th:utext` 금지
 - 화면은 Thymeleaf로 골격을 그리고, 데이터 조회/저장은 `static/js/common/api.js`(fetch 래퍼)로 REST API 호출
-- 모든 변경 요청(POST/PUT/PATCH/DELETE)에는 CSRF 헤더를 포함 (api.js가 처리)
+- 모든 변경 요청(POST/PUT/PATCH/DELETE)에는 CSRF 헤더를 포함 (api.js가 처리 — 토큰은 layout 의 `<meta name="_csrf">`)
+- 화면은 `templates/fragments/layout.html` 의 조각(head·topbar·sidebar·scripts)을 `th:replace` 로 조립한다 (예시: `templates/dashboard/index.html`)
+- CSP(`script-src/style-src 'self'`) 적용 중: 인라인 `<script>`·`<style>`·`style=""`·`onclick` 등 금지, 동작은 `static/js/{도메인}/*.js` 에서 `addEventListener` 로 연결
+- JS 에서 `innerHTML`·`eval` 금지, 문구는 `textContent` / 알림은 `notify.success|info|error`
+- 위 규칙은 **`TemplateSecurityRulesTest` 가 빌드 시 검사**한다 (위반 시 빌드 실패)
 
 ### 5.5 주석
 - 클래스: 역할과 책임, 관련 문서(기능 ID) 를 한글로 기술

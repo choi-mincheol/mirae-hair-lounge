@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<!--/*
+  공통 레이아웃 조각(fragment) — T00-06 (설계: docs/02-architecture.md 6장)
+  ※ Thymeleaf 파서 주석 형식이라 렌더링 결과(브라우저)에는 전송되지 않는다.
+
+  사용법 (레이아웃 라이브러리 없이 th:replace 로 조립)
+    <head th:replace="~{fragments/layout :: head('상품 관리')}"></head>
+    <body class="app">
+      <header th:replace="~{fragments/layout :: topbar}"></header>
+      <div class="app-body">
+        <nav th:replace="~{fragments/layout :: sidebar('products')}"></nav>
+        <main class="app-main"> ...화면 내용... </main>
+      </div>
+      <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+      <script th:src="@{/js/products/index.js}" defer></script>   ← 화면별 스크립트
+    </body>
+
+  규칙 (빌드 시 TemplateSecurityRulesTest 가 검사)
+  - CSP(script-src/style-src 'self') 때문에 인라인 <script>·<style>·style="…"·onclick 등을 쓰지 않는다.
+    동작은 static/js 의 파일에서 addEventListener 로 연결한다.
+  - 출력은 th:text 만 사용한다. (th:utext 금지 — XSS)
+  - CSS/JS 는 모두 저장소 내부 static/ 에 둔다. (외부 CDN 금지 — 공급망, 오프라인 운영)
+*/-->
+<html lang="ko" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<body>
+
+<!--/* ===== <head> : 화면 제목, 공통 CSS, CSRF 토큰 ===== */-->
+<head th:fragment="head(title)">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <!--/*
+      CSRF 토큰: api.js 가 이 값을 읽어 변경 요청(POST/PUT/PATCH/DELETE) 헤더에 자동으로 붙인다. (ISMS W-3)
+      토큰은 HttpOnly 쿠키가 아니라 화면에 넣어야 JS 가 읽을 수 있다 — 같은 출처(SOP)만 읽을 수 있어 외부 사이트는 알 수 없다.
+      _csrf 가 없는 요청(보안 필터 미적용)에서도 화면이 깨지지 않게 안전 탐색(?.)을 쓴다.
+    */-->
+    <meta name="_csrf" th:content="${_csrf?.token}" content="">
+    <meta name="_csrf_header" th:content="${_csrf?.headerName}" content="">
+    <title th:text="|${title} - 미래미용마트 ERP|">미래미용마트 ERP</title>
+    <link rel="icon" type="image/svg+xml" th:href="@{/favicon.svg}" href="/favicon.svg">
+    <link rel="stylesheet" th:href="@{/css/app.css}" href="/css/app.css">
+</head>
+
+<!--/* ===== 상단 바 : 회사명, 로그인 사용자, 로그아웃 ===== */-->
+<header th:fragment="topbar" class="topbar">
+    <a class="topbar-brand" th:href="@{/dashboard}" href="/dashboard">
+        <span class="topbar-logo" aria-hidden="true">M</span>
+        <span>미래미용마트 ERP</span>
+    </a>
+    <div class="topbar-user" sec:authorize="isAuthenticated()">
+        <span class="topbar-username">
+            <span sec:authentication="name">사용자</span> 님
+        </span>
+        <!--/* 로그아웃은 CSRF 보호를 위해 POST 폼으로 보낸다. th:action 이 CSRF 숨김 필드를 자동으로 넣어 준다. */-->
+        <form th:action="@{/logout}" action="/logout" method="post" class="topbar-logout">
+            <button type="submit" class="btn btn-ghost btn-sm">로그아웃</button>
+        </form>
+    </div>
+</header>
+
+<!--/*
+  ===== 좌측 메뉴 =====
+  파라미터 active: 현재 화면의 메뉴 키 (dashboard, sales, inventory, products, customers, admin-users ...)
+  아직 만들지 않은 화면은 링크 대신 "준비 중" 표시 → 눌러도 404 로 가지 않게. 화면을 만드는 task 에서 링크로 바꾼다.
+  관리자 메뉴는 ADMIN 에게만 보인다. 단, 실제 접근 통제는 서버 API 권한 검사로 한다. (화면 숨김은 편의일 뿐)
+*/-->
+<nav th:fragment="sidebar(active)" class="sidebar" aria-label="주 메뉴">
+    <ul class="nav">
+        <li>
+            <a class="nav-link" th:classappend="${active == 'dashboard'} ? 'is-active'"
+               th:attr="aria-current=${active == 'dashboard'} ? 'page' : null"
+               th:href="@{/dashboard}" href="/dashboard">대시보드</a>
+        </li>
+        <li><span class="nav-link is-disabled" aria-disabled="true">판매 관리 <span class="badge">준비 중</span></span></li>
+        <li><span class="nav-link is-disabled" aria-disabled="true">재고 관리 <span class="badge">준비 중</span></span></li>
+        <li><span class="nav-link is-disabled" aria-disabled="true">상품 관리 <span class="badge">준비 중</span></span></li>
+        <li><span class="nav-link is-disabled" aria-disabled="true">거래처 관리 <span class="badge">준비 중</span></span></li>
+    </ul>
+
+    <div sec:authorize="hasRole('ADMIN')">
+        <p class="nav-section">관리자</p>
+        <ul class="nav">
+            <li><span class="nav-link is-disabled" aria-disabled="true">사용자 관리 <span class="badge">준비 중</span></span></li>
+            <li><span class="nav-link is-disabled" aria-disabled="true">감사 로그 <span class="badge">준비 중</span></span></li>
+            <li><span class="nav-link is-disabled" aria-disabled="true">접속 기록 <span class="badge">준비 중</span></span></li>
+        </ul>
+    </div>
+
+    <p class="nav-section">내 정보</p>
+    <ul class="nav">
+        <li><span class="nav-link is-disabled" aria-disabled="true">비밀번호 변경 <span class="badge">준비 중</span></span></li>
+    </ul>
+</nav>
+
+<!--/* ===== 공통 스크립트 : 알림(notify) → API 호출(api) 순서로 로드 (api.js 가 notify 를 사용) ===== */-->
+<th:block th:fragment="scripts">
+    <script th:src="@{/js/common/notify.js}" src="/js/common/notify.js" defer></script>
+    <script th:src="@{/js/common/api.js}" src="/js/common/api.js" defer></script>
+</th:block>
+
+</body>
+</html>
