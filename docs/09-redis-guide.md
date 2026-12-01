@@ -192,7 +192,7 @@ spring:
 # application-local.yml (개발) — 비밀번호 파일을 앱이 직접 읽는다 → IntelliJ 설정 불필요
 spring:
   config:
-    import: optional:file:${user.home}/.mirae/mirae.env[.properties]
+    import: optional:file:${user.home}/.mirae/mirae.env[.properties][encoding=utf-8]   # 인코딩 지정 필수 (없으면 한글 값이 깨짐)
   data:
     redis:
       password: ${MIRAE_REDIS_PASSWORD}   # 기본값 없음 — 값이 없으면 기동 실패

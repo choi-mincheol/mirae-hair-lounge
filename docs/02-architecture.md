@@ -220,4 +220,4 @@ sequenceDiagram
 - 비밀 값 주입: `application-prod.yml` 은 `${MIRAE_DB_PASSWORD}` 처럼 **참조만** 작성.
   실제 값은 저장소 밖 `~/.mirae/mirae.env` (권한 600) → 실행 스크립트에서 환경변수로 로드.
 - `spring.config.import=optional:file:${user.home}/.mirae/application-secret.yml` 방식도 허용 (저장소 밖 파일).
-- **local 프로파일 (T00-05 구현)**: `spring.config.import=optional:file:${user.home}/.mirae/mirae.env[.properties]` 로 같은 비밀 값 파일을 앱이 직접 읽는다 → IntelliJ 실행 구성에 환경변수 설정 불필요. OS 환경변수가 있으면 환경변수 우선.
+- **local 프로파일 (T00-05 구현)**: `spring.config.import=optional:file:${user.home}/.mirae/mirae.env[.properties][encoding=utf-8]` 로 (`[encoding=utf-8]` 필수 — Boot 는 .properties 를 기본 ISO-8859-1 로 읽어 한글이 깨짐, T01-07 보완) 같은 비밀 값 파일을 앱이 직접 읽는다 → IntelliJ 실행 구성에 환경변수 설정 불필요. OS 환경변수가 있으면 환경변수 우선.
