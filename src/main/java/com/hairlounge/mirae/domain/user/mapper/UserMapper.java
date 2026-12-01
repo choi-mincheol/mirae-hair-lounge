@@ -3,13 +3,15 @@ package com.hairlounge.mirae.domain.user.mapper;
 import com.hairlounge.mirae.domain.user.domain.AppUser;
 import org.apache.ibatis.annotations.Mapper;
 
+import org.apache.ibatis.annotations.Param;
+
+import java.time.OffsetDateTime;
 import java.util.Optional;
 
 /**
  * 사용자(app_user) MyBatis Mapper. (T01-01, SQL: resources/mapper/user/UserMapper.xml, 명세: docs/tables/app_user.md)
  *
- * <p>지금은 등록·단건 조회만 둔다. 실패 횟수·잠금·최종 로그인 갱신(T01-03), 목록·수정(T02) 등은
- * 해당 기능을 만드는 task 에서 추가한다. (한 번에 한 기능)</p>
+ * <p>등록·단건 조회(T01-01), 로그인 실패·잠금·성공 기록(T01-03). 목록·수정(T02) 등은 해당 task 에서 추가한다.</p>
  */
 @Mapper
 public interface UserMapper {
@@ -31,4 +33,29 @@ public interface UserMapper {
      * 아이디는 DB 에 소문자로만 저장되므로, 호출하는 쪽에서 입력값을 그대로 넘긴다. (대문자 입력은 조회되지 않음)
      */
     Optional<AppUser> findByLoginId(String loginId);
+
+    /**
+     * 로그인 실패를 기록한다. (T01-03, ISMS A-4)
+     *
+     * <p>실패 횟수를 <b>DB 안에서 1 증가</b>시키고, 증가한 값이 한도에 도달하면 같은 문장에서 잠근다(status=LOCKED, locked_until).
+     * 읽고-더하고-쓰는 방식이 아니라 한 문장으로 처리하므로, 동시에 여러 번 틀려도 횟수가 빠지지 않는다.</p>
+     *
+     * @param maxAttempts 잠금 한도 (5)
+     * @param lockedUntil 잠글 경우의 해제 예정 시각 (now + 30분)
+     * @param now         수정 일시
+     * @return 갱신된 행 수
+     */
+    int recordLoginFailure(@Param("userId") long userId, @Param("maxAttempts") int maxAttempts,
+                           @Param("lockedUntil") OffsetDateTime lockedUntil, @Param("now") OffsetDateTime now);
+
+    /**
+     * 잠금 시간이 지난 계정의 잠금을 푼다. (status=ACTIVE, 실패 횟수 0) — 잠금 시간이 남아 있으면 바꾸지 않는다.
+     * 잠금이 풀린 뒤에는 실패 횟수를 처음부터 다시 센다.
+     *
+     * @return 갱신된 행 수 (풀렸으면 1, 아직 잠금 중이거나 잠긴 계정이 아니면 0)
+     */
+    int releaseExpiredLock(@Param("userId") long userId, @Param("now") OffsetDateTime now);
+
+    /** 로그인 성공을 기록한다. 실패 횟수 0, 잠금 해제, 최근 로그인 시각 갱신. */
+    int recordLoginSuccess(@Param("userId") long userId, @Param("now") OffsetDateTime now);
 }

@@ -40,4 +40,40 @@
          WHERE login_id = #{loginId}
     </select>
 
+    <!--
+        로그인 실패 기록 (T01-03): 실패 횟수 +1, 한도 도달 시 같은 문장에서 잠금.
+        SET 절의 failed_login_count 는 갱신 "전" 값이므로 + 1 한 값으로 한도를 비교한다.
+        한 문장(행 잠금)으로 처리해 동시 실패에도 횟수가 정확하다.
+    -->
+    <update id="recordLoginFailure">
+        UPDATE app_user
+           SET failed_login_count = failed_login_count + 1,
+               status       = CASE WHEN failed_login_count + 1 &gt;= #{maxAttempts} THEN 'LOCKED' ELSE status END,
+               locked_until = CASE WHEN failed_login_count + 1 &gt;= #{maxAttempts} THEN #{lockedUntil} ELSE locked_until END,
+               updated_at   = #{now}
+         WHERE user_id = #{userId}
+    </update>
+
+    <!-- 잠금 시간이 지난 계정만 잠금 해제 (조건에 맞지 않으면 0건) -->
+    <update id="releaseExpiredLock">
+        UPDATE app_user
+           SET status = 'ACTIVE',
+               failed_login_count = 0,
+               locked_until = NULL,
+               updated_at = #{now}
+         WHERE user_id = #{userId}
+           AND status = 'LOCKED'
+           AND locked_until &lt;= #{now}
+    </update>
+
+    <!-- 로그인 성공 기록: 실패 횟수 초기화, 최근 로그인 시각 -->
+    <update id="recordLoginSuccess">
+        UPDATE app_user
+           SET failed_login_count = 0,
+               locked_until = NULL,
+               last_login_at = #{now},
+               updated_at = #{now}
+         WHERE user_id = #{userId}
+    </update>
+
 </mapper>

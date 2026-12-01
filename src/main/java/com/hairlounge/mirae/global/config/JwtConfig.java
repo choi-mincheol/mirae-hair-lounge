@@ -18,9 +18,9 @@ import java.time.Clock;
 @EnableConfigurationProperties(JwtProperties.class)
 public class JwtConfig {
 
-    /** Access Token 발급·검증기 — 운영 시각은 시스템 시계(UTC) */
+    /** Access Token 발급·검증기 — 시각은 공통 {@link Clock} 빈(UTC, ClockConfig) */
     @Bean
-    public JwtProvider jwtProvider(JwtProperties properties) {
-        return new JwtProvider(properties, Clock.systemUTC());
+    public JwtProvider jwtProvider(JwtProperties properties, Clock clock) {
+        return new JwtProvider(properties, clock);
     }
 }
