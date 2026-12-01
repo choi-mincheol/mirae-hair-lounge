@@ -42,7 +42,7 @@ flowchart LR
 | Spring Boot | **4.1.3** (✅ 승인) | 패치가 3회 누적된 안정 버전 + **MyBatis Starter 4.1.0과 공식 짝**이 맞음, Java 25 지원 |
 | (대안) | 4.2.0 | 최신 GA로 지원 기간이 가장 길지만 출시 직후이고 MyBatis Starter 호환 미검증 |
 | MyBatis Starter | 4.1.0 | Boot 4.1 대응 |
-| JWT | jjwt 0.13.0 (`jjwt-api/impl/jackson`) | 요구사항(JWT), 널리 쓰이는 표준 구현 |
+| JWT | **Spring Security JOSE** (`spring-security-oauth2-jose`, Nimbus JOSE 10.9.1 — Boot 관리) | 요구사항(JWT). T01-02 에서 jjwt 대신 선택(2026-12-01 승인): jjwt JSON 모듈은 Jackson 2 전용(앱은 Jackson 3)·버전 직접 관리 필요 |
 | Gradle | Wrapper 9.x (설치 불필요) | PC에 Gradle 미설치 → Wrapper로 고정 |
 | PostgreSQL | 18 | 운영 PC에 Homebrew 설치 예정 |
 | Redis | 8.x | 운영 PC에 Homebrew 설치 예정 |
@@ -53,7 +53,7 @@ flowchart LR
 |---|---|---|
 | spring-boot-starter-web(mvc), thymeleaf, security, validation, data-redis, actuator(health만) | 요구 스택 | 요구사항 범위 (data-redis + data-redis-test ✅ 승인 2026-12-01, T00-05) |
 | mybatis-spring-boot-starter 4.1.0, postgresql(JDBC 드라이버) | 요구 스택 | ✅ 승인 (2026-12-01, T00-04) |
-| jjwt-api / jjwt-impl / jjwt-jackson | 요구 스택(JWT) | 요구사항 범위 |
+| spring-security-oauth2-jose (JWT 발급·검증) | 요구 스택(JWT) | ✅ 승인 (2026-12-01, T01-02) — 최초 계획의 jjwt 대체 |
 | thymeleaf-extras-springsecurity6 (Boot 4 대응판) | 화면 권한 표시 | 요구사항 범위 |
 | spring-boot-starter-test, spring-security-test, mybatis-spring-boot-starter-test | 테스트 | 요구사항 범위(jUnit) |
 | **Flyway** (flyway-core, flyway-database-postgresql) | 스키마 버전 관리 | ✅ 승인 (2026-11-27). Boot 4 는 자동 설정이 별도 모듈이라 `spring-boot-starter-flyway`(flyway-core 포함)로 추가 (2026-12-01 승인) |
@@ -89,7 +89,7 @@ flowchart LR
 ### 4.2 토큰 정책
 | 항목 | Access Token | Refresh Token |
 |---|---|---|
-| 형식 | JWT (HS256, 시크릿은 환경변수 `MIRAE_JWT_SECRET`, 256bit 이상) | 불투명 난수(256bit), Redis에는 **SHA-256 해시만 저장** |
+| 형식 | JWT (HS256, 시크릿은 환경변수 `MIRAE_JWT_SECRET`, 256bit 이상 — 없거나 약하면 기동 실패, `iss=mirae-erp`. 구현: `global/security/jwt/JwtProvider`, T01-02) | 불투명 난수(256bit), Redis에는 **SHA-256 해시만 저장** |
 | 만료 | 15분 | 유휴 30분(사용 시 연장) / 절대 12시간 |
 | 쿠키 | `MIRAE_AT` HttpOnly, Secure(prod), SameSite=Strict, Path=/ | `MIRAE_RT` HttpOnly, Secure(prod), SameSite=Strict, Path=/ |
 | 클레임 | `sub`=userId, `role`, `sid`=세션ID, `jti`, `iat`, `exp` | - |

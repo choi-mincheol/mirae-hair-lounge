@@ -61,7 +61,7 @@
 |---|---|---|---|:-:|
 | C-1 | 비밀 값 저장소 반입 금지 | `.gitignore` 에 `.env`, `*secret*`, `application-secret.yml` 등록, 커밋 전 diff 확인 | T00-01 | ✅ |
 | C-2 | 비밀 값 주입 | 환경변수 / 저장소 밖 파일(`~/.mirae/`, 권한 600). local 은 앱이 `~/.mirae/mirae.env` 를 import(T00-05), prod 는 기본값 없는 `${MIRAE_*}` 참조(T00-04/05, 테스트로 고정) — 실행 스크립트는 T08-03 | T00-02 | ⬜ |
-| C-3 | JWT 시크릿 | 256bit 이상 랜덤, 미설정 시 **기동 실패**(기본값 금지) | T01-02 | ⬜ |
+| C-3 | JWT 시크릿 | 256bit 이상 랜덤, 미설정 시 **기동 실패**(기본값 금지) — `JwtProperties` 가 없음·Base64 아님·256bit 미만을 기동 시 거부(`JwtPropertiesTest`), 개발 PC 는 384bit 를 `~/.mirae/mirae.env` 에 보관, `alg: none`·타 알고리즘·위조 토큰 거부(`JwtProviderTest`) | T01-02 | ✅ |
 | C-4 | 전송 구간 암호화 | 로컬(127.0.0.1) 전용은 루프백이라 네트워크 미경유. **LAN/외부 접속 허용 시 HTTPS 필수**(`server.ssl` + 인증서) | T08-03 | ⬜ |
 | C-5 | 저장 매체 암호화 | 운영 PC 디스크 암호화(macOS FileVault / Windows BitLocker), 백업 파일 암호화 | T08-03 | ⬜ |
 

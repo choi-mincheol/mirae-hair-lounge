@@ -39,6 +39,10 @@ dependencies {
     // ===== 보안 =====
     // Spring Security: 인증/인가, CSRF, 보안 헤더 (상세 설정은 T01-04 에서 승인 후 작성)
     implementation 'org.springframework.boot:spring-boot-starter-security'
+    // JWT 발급·검증 (T01-02, 2026-12-01 승인): Spring Security JOSE — 내부 엔진 Nimbus JOSE, 버전은 Boot BOM 관리
+    // jjwt 대신 선택한 이유: jjwt 의 JSON 모듈은 Jackson 2 전용(앱은 Jackson 3) + 버전 직접 관리 필요 (docs/tasks/T01-02.md)
+    // JWT 부분만 쓴다 — OAuth2 서버·리소스 서버 자동 설정은 이 의존성만으로는 켜지지 않는다
+    implementation 'org.springframework.security:spring-security-oauth2-jose'
 
     // ===== 입력 검증 =====
     // Bean Validation(@Valid, @NotBlank 등): 요청 값 검증 → 400 ProblemDetail (ISMS W-7)
