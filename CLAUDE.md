@@ -144,6 +144,8 @@ src/main/resources
 - Spring Boot: **4.1.3** (2026-11-27 사용자 승인)
 - 승인된 추가 의존성: Flyway(flyway-core, flyway-database-postgresql), zonky embedded-postgres(테스트 전용) (2026-11-27 사용자 승인)
 - T00-04 의존성 (2026-12-01 사용자 승인): mybatis-spring-boot-starter 4.1.0, postgresql(JDBC, Boot 관리), spring-boot-starter-flyway(Boot 4 에서 flyway-core 자동 설정에 필요, flyway-core 포함), mybatis-spring-boot-starter-test 4.1.0, embedded-postgres 2.2.2 + embedded-postgres-binaries-bom 18.7.0(PostgreSQL 18 로 고정) + darwin-arm64v8 바이너리(Apple Silicon 네이티브)
+- T00-05 의존성 (2026-12-01 사용자 승인): spring-boot-starter-data-redis(Lettuce, Boot 관리), spring-boot-starter-data-redis-test
+- 비밀 값 주입(local): 앱이 저장소 밖 `~/.mirae/mirae.env` 를 `spring.config.import` 로 직접 읽음 (2026-12-01 사용자 승인) — IntelliJ 환경변수 설정 불필요
 - embedded-postgres 사용 범위: 테스트 + **로컬 개발 실행** (2026-12-01 사용자 승인) — 의존성 범위 `testAndDevelopmentOnly`(+ `compileOnly`): IntelliJ 실행·`bootRun`·테스트에는 포함, 운영 jar(bootJar)는 자동 제외. 운영 소스의 개발 DB 설정은 `@Profile("local")` + `@ConditionalOnClass` + `mirae.dev-db.enabled` 로 운영에서 비활성
 - Git 커밋 작성자: 개인 계정 (저장소 로컬 설정, 회사 계정 사용 금지)
 - Lombok: **미사용 확정** (2026-11-27 사용자 승인) — DTO·값 객체는 `record`, 그 외 클래스는 생성자/접근자를 직접 작성
@@ -157,6 +159,8 @@ src/main/resources
 - Controller: `@WebMvcTest` + Spring Security Test (상태 코드, Location 헤더, ProblemDetail, 권한)
 - Mapper: 실제 PostgreSQL 기반 테스트 — `@MybatisTest` + `@AutoConfigureTestDatabase(replace = NONE)` + `@UseEmbeddedPostgres` (예시: `support/db/MybatisMapperTest`)
 - 앱 전체를 띄우는 `@SpringBootTest` 에도 `@UseEmbeddedPostgres` 를 붙인다. (`@WebMvcTest` 는 DB 불필요)
+- Redis: 서비스 단위 테스트는 저장소 인터페이스를 Mock, Redis 구현체는 **설치된 로컬 Redis 의 15번 DB** 로 통합 테스트 (`@DataRedisTest(properties = "spring.data.redis.database=15")`, 예시: `global/config/RedisIntegrationTest`). 테스트 키는 고유 접두사 + 종료 시 삭제, `FLUSHDB`/`FLUSHALL` 금지 (2026-12-01 사용자 승인)
+- ⚠️ 빌드 시 로컬 Redis 가 실행 중이어야 한다 (`brew services start redis`). 꺼져 있으면 테스트는 건너뛰지 않고 실패한다
 - 테스트 메서드명은 한글 `@DisplayName` 으로 의도를 기술
 - 빌드 확인 명령: `./gradlew clean build` (테스트 포함). 실패 시 원인을 고친다 — 테스트 삭제/비활성화 금지
 
