@@ -90,6 +90,10 @@ MIRAE_FLYWAY_PASSWORD=여기에_owner_비밀번호
 MIRAE_DB_PASSWORD=여기에_DB_비밀번호
 MIRAE_REDIS_PASSWORD=여기에_Redis_비밀번호
 MIRAE_JWT_SECRET=여기에_openssl_rand_-base64_48_결과
+# 초기 관리자 (관리자가 없을 때만 1회 사용 — 계정이 만들어지면 아래 두 줄을 지운다, T01-07)
+MIRAE_INIT_ADMIN_LOGIN_ID=admin
+MIRAE_INIT_ADMIN_PASSWORD=여기에_임시_비밀번호
+MIRAE_INIT_ADMIN_NAME=최대표
 EOF
 chmod 600 ~/.mirae/mirae.env
 # JWT 시크릿 생성: openssl rand -base64 48
@@ -100,6 +104,10 @@ chmod 600 ~/.mirae/mirae.env
   - `MIRAE_DEV_LOGIN_PASSWORD` 는 T01 로그인 기능 전까지만 쓰는 임시 값 — T01 완료 후 이 줄을 지운다
   - T01-01 부터 BCrypt `PasswordEncoder` 가 있어 값은 **비밀번호 원문이 아닌 BCrypt 해시**(`{bcrypt}$2a$12$...`)로 넣는다. 로그인 화면에는 원래 비밀번호를 입력한다. 값이 없으면 로그인할 수 없다 (기동 로그의 무작위 비밀번호는 해시 비교에 맞지 않음)
   - properties 형식으로 읽으므로 값에 역슬래시(`\`)를 쓰지 않는다 (`openssl rand -hex 32` 권장)
+- **초기 관리자 (T01-07)**: 관리자가 한 명도 없을 때 `MIRAE_INIT_ADMIN_LOGIN_ID`·`MIRAE_INIT_ADMIN_PASSWORD` 로 기동 시 1회 생성된다.
+  - 아이디: 영문 소문자·숫자 4~20자 / 비밀번호: 영문·숫자·특수문자 3종 8자 이상 또는 2종 10자 이상, 아이디 포함 금지, 같은 문자 3번 연속 금지
+  - 규칙에 어긋나면 **앱이 기동되지 않고** 콘솔에 이유가 나온다. 첫 로그인 때 비밀번호를 바꾸게 된다
+  - 콘솔에 `초기 관리자 계정을 만들었습니다` 가 나오면 **mirae.env 에서 `MIRAE_INIT_ADMIN_PASSWORD` 줄을 지운다** (비밀번호가 파일에 남지 않게)
 - **운영(prod)**: 실행 스크립트가 `set -a; source ~/.mirae/mirae.env; set +a` 로 환경변수에 넣은 뒤 실행 (T08-03)
 - **빌드 시 Redis 필요**: `./gradlew build` 의 Redis 통합 테스트가 로컬 Redis(15번 DB)를 사용한다. 꺼져 있으면 테스트 실패 → `brew services start redis`
 

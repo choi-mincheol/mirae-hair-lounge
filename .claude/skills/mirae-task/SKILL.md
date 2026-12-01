@@ -125,8 +125,11 @@ public class ProductApiController {
 
 ```bash
 ./gradlew clean build          # 테스트 포함 빌드 (Redis 가 실행 중이어야 함: brew services start redis)
+./gradlew testRecord -PtaskId={TaskID} -Pchanged={이번 task 테스트 클래스,쉼표구분} -Pnotes={추가검증 메모 파일}
+                               # 테스트 실행 기록 HTML → docs/test-reports/{TaskID}.html (사용자 지시 2026-12-01)
 ```
 - 빌드는 성공할 때까지 원인을 고친다. 해결이 어려우면 상황을 그대로 보고한다.
+- **테스트 실행 기록 HTML 을 반드시 남긴다.** 마지막 `clean build` 결과를 `testRecord` 로 기록하고, `notes` 에는 자동 테스트 외에 한 검증(일부러 고장 내기 결과, 미실시 항목)을 한 줄씩 적는다. `docs/test-reports/README.md` 목록에 추가하고 커밋에 포함한다.
 - **AI 는 서버(`bootRun` 등)를 직접 띄우지 않는다.** (2026-12-01 사용자 지시) 동작 검증은 자동 테스트로 한다.
 - 완료 보고에 사용자가 직접 확인할 방법을 적는다.
   1. IntelliJ 에서 `MiraeApplication` 실행 (local 프로파일 기본, 개발용 embedded PostgreSQL 자동 기동)
@@ -165,6 +168,7 @@ git commit -m "feat(product): 상품 등록/조회 API 구현 [T03-02]" -m "- �
 
 ### 2. 실행한 빌드/테스트 명령과 결과
 - `./gradlew clean build` → BUILD SUCCESSFUL (테스트 N개 통과)
+- 테스트 실행 기록: `docs/test-reports/{TaskID}.html` (브라우저로 열어 확인)
 
 ### 3. 검토자가 특히 확인해야 할 부분
 - ...

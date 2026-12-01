@@ -108,3 +108,6 @@ tasks.withType(JavaCompile).configureEach {
 tasks.named('jar') {
     enabled = false
 }
+
+// 테스트 실행 기록 HTML (docs/test-reports/{TaskID}.html) — 사용법은 파일 머리말 참고 (사용자 지시 2026-12-01)
+apply from: 'gradle/test-record.gradle'

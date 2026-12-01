@@ -145,6 +145,7 @@ sequenceDiagram
 ### 4.6 최초 관리자 계정
 - 코드/SQL에 기본 비밀번호를 넣지 않는다.
 - 최초 기동 시 관리자 계정이 없을 때만 환경변수 `MIRAE_INIT_ADMIN_LOGIN_ID`, `MIRAE_INIT_ADMIN_PASSWORD` 로 생성하고 `must_change_password=true` 로 설정 → **첫 로그인 시 비밀번호 변경 강제**. 생성 후 환경변수 제거를 안내한다.
+- T01-07 구현 (`domain/user/service/InitialAdminBootstrap`): 관리자 수는 상태 무관(비활성 포함)으로 센다 / 값이 아이디 형식·비밀번호 규칙에 어긋나면 **기동 중단** / 값이 없으면 경고만 / 관리자가 있는데 값이 남아 있으면 "지우세요" 경고 / 비밀번호는 로그·오류 메시지에 남기지 않음
 
 ---
 

@@ -89,6 +89,13 @@ mirae:
     session-idle-timeout: 30m
     # 인증 쿠키 Secure 속성 — 루프백 HTTP 운영이라 false. HTTPS 도입 시 true (true 면 HTTP 로는 쿠키가 전송되지 않음)
     cookie-secure: false
+  # 초기 관리자 계정 (T01-07, docs/02-architecture.md 4.6, ISMS A-11)
+  # 관리자가 한 명도 없을 때만 기동 시 1회 생성 (첫 로그인 때 비밀번호 변경 강제). 값은 저장소 밖 ~/.mirae/mirae.env 에만 둔다
+  # 비어 있으면 생성하지 않고 경고만 남긴다. 값이 규칙에 어긋나면 기동이 중단된다. 계정 생성 후에는 mirae.env 에서 지운다
+  init-admin:
+    login-id: ${MIRAE_INIT_ADMIN_LOGIN_ID:}
+    password: ${MIRAE_INIT_ADMIN_PASSWORD:}
+    name: ${MIRAE_INIT_ADMIN_NAME:관리자}
 
 # ===== MyBatis (T00-04) =====
 mybatis:
