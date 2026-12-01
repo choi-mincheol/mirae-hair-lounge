@@ -69,7 +69,9 @@ spring:
 # ===== MyBatis (T00-04) =====
 mybatis:
   # SQL 은 XML Mapper 에 작성한다. (CLAUDE.md 5.3) — src/main/resources/mapper/{도메인}/*.xml
-  mapper-locations: classpath:mapper/**/*.xml
+  # classpath*: 여야 모든 클래스패스 위치(main·test 리소스, jar)를 검색한다.
+  # classpath: 는 처음 찾은 위치 하나만 검색해, 테스트 리소스에 mapper/ 폴더가 있으면 main 의 XML 을 놓친다. (T01-01 에서 발견)
+  mapper-locations: classpath*:mapper/**/*.xml
   configuration:
     # DB 컬럼 snake_case → Java 필드 camelCase 자동 매핑 (예: product_name → productName)
     map-underscore-to-camel-case: true

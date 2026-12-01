@@ -37,7 +37,8 @@ spring:
     user:
       # 임시 개발 로그인 비밀번호 (사용자 요청 2026-12-01) — 아이디는 Spring 기본값 user
       # - 값은 저장소 밖 ~/.mirae/mirae.env 의 MIRAE_DEV_LOGIN_PASSWORD (저장소에 비밀번호 금지, CLAUDE.md 2장 11번)
-      # - 값이 없으면 지금처럼 기동할 때마다 무작위 비밀번호가 만들어진다 (기동 로그 "Using generated security password")
+      # - T01-01 부터 BCrypt PasswordEncoder 가 있어 값은 원문이 아닌 BCrypt 해시({bcrypt}$2a$12$...)로 넣는다.
+      #   로그인 화면에는 원래 비밀번호를 입력한다. 값이 없으면 로그인할 수 없다 (무작위 생성 비밀번호는 해시 비교에 맞지 않음)
       # - local 프로파일 + 127.0.0.1 전용 임시 설정. T01(로그인·사용자 기능)에서 DB 계정 방식으로 바뀌면 삭제한다
       password: ${MIRAE_DEV_LOGIN_PASSWORD:}
   datasource:

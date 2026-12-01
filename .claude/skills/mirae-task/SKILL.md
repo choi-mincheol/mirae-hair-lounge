@@ -141,6 +141,7 @@ public class ProductApiController {
 1. `docs/tasks/_TEMPLATE.md` 를 복사해 `docs/tasks/{TaskID}.md` 를 작성한다. (포트폴리오 자료)
 2. `docs/07-roadmap.md` 의 해당 task 상태를 `완료` 로, 커밋 해시는 커밋 후 채운다.
 3. 설계가 바뀌었다면 관련 메뉴 문서/DB/API 문서도 함께 갱신한다.
+4. **테이블을 새로 만들었으면 `docs/tables/{테이블명}.md` 에 테이블 명세서 + DDL 을 작성**하고 `docs/tables/README.md` 목록에 추가한다. 기존 테이블을 바꿨으면 해당 문서의 명세·DDL·변경 이력을 고친다. (양식: 개요 → 컬럼 명세 → 제약조건 → 인덱스 → 권한 → DDL → 변경 이력, 예시: `docs/tables/app_user.md`) — 누락·DDL 불일치는 `TableDocsCoverageTest` 가 빌드에서 잡는다
 
 ## 7단계. 커밋 (푸시는 지시가 있을 때만)
 

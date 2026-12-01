@@ -5,6 +5,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 
 import java.io.IOException;
 import java.net.URI;
@@ -24,21 +27,26 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>인증: SecurityConfig(T01-04) 전까지는 Spring Security 기본 설정(전체 인증 필요, HTTP Basic 허용)이므로
  * 테스트 전용 계정을 속성으로 지정해 Basic 인증으로 요청한다. 이 값은 테스트에서만 쓰는 가짜 값이다.
+ * T01-01 부터 PasswordEncoder(BCrypt) 빈이 있어 기본 계정 비밀번호도 해시로 비교하므로, {@link #testUser} 에서
+ * 테스트 비밀번호의 BCrypt 해시({bcrypt}...)를 만들어 주입한다. (테스트 속도를 위해 강도 4 — 검증은 해시에 담긴 강도로 수행)
  * T01-04 에서 인증 방식이 JWT 쿠키로 바뀌면 이 테스트의 인증 부분을 함께 수정한다.</p>
  *
  * <p>DB: 앱 전체를 띄우므로 테스트용 embedded PostgreSQL 에 접속한다. (T00-04)</p>
  */
 @UseEmbeddedPostgres
-@SpringBootTest(
-        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {
-                "spring.security.user.name=" + ErrorDispatchIntegrationTest.TEST_USER,
-                "spring.security.user.password=" + ErrorDispatchIntegrationTest.TEST_PASSWORD
-        })
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ErrorDispatchIntegrationTest {
 
     static final String TEST_USER = "it-user";
     static final String TEST_PASSWORD = "it-only-dummy-password";
+
+    /** 테스트 계정 주입 — 비밀번호는 실행할 때 해시로 만든다 (평문 비교 방식은 PasswordEncoder 가 받지 않음) */
+    @DynamicPropertySource
+    static void testUser(DynamicPropertyRegistry registry) {
+        registry.add("spring.security.user.name", () -> TEST_USER);
+        registry.add("spring.security.user.password",
+                () -> "{bcrypt}" + new BCryptPasswordEncoder(4).encode(TEST_PASSWORD));
+    }
 
     @LocalServerPort
     private int port;

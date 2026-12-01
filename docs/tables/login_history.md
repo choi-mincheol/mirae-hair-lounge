@@ -1,0 +1,86 @@
+# login_history — 접속기록
+
+## 개요
+| 항목 | 내용 |
+|---|---|
+| 한글명 | 접속기록 (로그 테이블) |
+| 스키마 | `mirae` |
+| 마이그레이션 | `V2__create_app_user_and_login_history.sql` (T01-01, 2026-12-01) |
+| 관련 기능 | F-AUTH-08 접속기록 저장(T01-08), F-SYS-03 접속기록 조회(T08-02) — ISMS 2.9.4 |
+| 보관 정책 | **1년 이상 보관**. 경과분 정리는 `mirae_owner` 권한의 운영 스크립트로만 (앱 계정은 삭제 불가) |
+| 위변조 방지 | 앱 계정은 **SELECT·INSERT 만** — `UPDATE`·`DELETE` 회수 (ISMS L-3) |
+| 개인정보 | `login_id` 는 비밀번호를 아이디 칸에 잘못 입력한 경우가 있을 수 있어 조회 화면에서 마스킹 |
+
+## 컬럼 명세
+| # | 컬럼 | 타입 | NULL | 기본값 | 설명 |
+|---|---|---|:-:|---|---|
+| 1 | `history_id` | BIGINT | N | IDENTITY (ALWAYS) | 기록 ID (PK) |
+| 2 | `user_id` | BIGINT | Y | | 사용자 ID — 없는 아이디로 시도 시 NULL (**FK 없음**) |
+| 3 | `login_id` | VARCHAR(50) | N | | 입력된 아이디 (50자 초과분 절삭) |
+| 4 | `event_type` | VARCHAR(20) | N | | 이벤트: `LOGIN_SUCCESS`, `LOGIN_FAIL`, `ACCOUNT_LOCKED`, `LOGOUT`, `TOKEN_REUSE` |
+| 5 | `fail_reason` | VARCHAR(30) | Y | | 실패 사유 (내부 분석용, 화면 응답 미노출): `BAD_CREDENTIALS`, `LOCKED`, `DISABLED`, `RATE_LIMITED` |
+| 6 | `client_ip` | VARCHAR(45) | N | | 접속 IP (IPv6 최대 45자) |
+| 7 | `user_agent` | VARCHAR(300) | Y | | 브라우저 정보 (300자 절삭) |
+| 8 | `created_at` | TIMESTAMPTZ | N | `now()` | 발생 일시 |
+
+> `user_id` 에 FK 를 걸지 않는 이유: 없는 아이디로 시도한 기록도 남겨야 하고(NULL), 로그는 사용자 상태와 무관하게 보존해야 한다.
+
+## 제약조건
+| 이름 | 종류 | 내용 |
+|---|---|---|
+| `pk_login_history` | PK | `history_id` |
+| `ck_login_history_event_type` | CHECK | `event_type IN ('LOGIN_SUCCESS', 'LOGIN_FAIL', 'ACCOUNT_LOCKED', 'LOGOUT', 'TOKEN_REUSE')` |
+| `ck_login_history_fail_reason` | CHECK | `fail_reason IS NULL OR fail_reason IN ('BAD_CREDENTIALS', 'LOCKED', 'DISABLED', 'RATE_LIMITED')` |
+
+## 인덱스
+| 이름 | 컬럼 | 용도 |
+|---|---|---|
+| `pk_login_history` | (`history_id`) | PK |
+| `idx_login_history_created` | (`created_at`) | 기간 조회, 보관기간 정리 |
+| `idx_login_history_user` | (`user_id`, `created_at DESC`) | 사용자별 이력 |
+
+## 권한
+| 계정 | 권한 |
+|---|---|
+| `mirae_owner` | 소유자 (DDL, 보관기간 경과분 삭제) |
+| `mirae_app` | **SELECT, INSERT 만** (V1 기본 권한에서 `UPDATE`, `DELETE` 회수) |
+
+## DDL
+```sql
+CREATE TABLE login_history (
+    history_id  BIGINT       GENERATED ALWAYS AS IDENTITY,
+    user_id     BIGINT,
+    login_id    VARCHAR(50)  NOT NULL,
+    event_type  VARCHAR(20)  NOT NULL,
+    fail_reason VARCHAR(30),
+    client_ip   VARCHAR(45)  NOT NULL,
+    user_agent  VARCHAR(300),
+    created_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    CONSTRAINT pk_login_history PRIMARY KEY (history_id),
+    CONSTRAINT ck_login_history_event_type
+        CHECK (event_type IN ('LOGIN_SUCCESS', 'LOGIN_FAIL', 'ACCOUNT_LOCKED', 'LOGOUT', 'TOKEN_REUSE')),
+    CONSTRAINT ck_login_history_fail_reason
+        CHECK (fail_reason IS NULL OR fail_reason IN ('BAD_CREDENTIALS', 'LOCKED', 'DISABLED', 'RATE_LIMITED'))
+);
+
+CREATE INDEX idx_login_history_created ON login_history (created_at);
+CREATE INDEX idx_login_history_user ON login_history (user_id, created_at DESC);
+
+COMMENT ON TABLE login_history IS '접속기록 (로그). 1년 이상 보관, 앱 계정은 조회·등록만 가능';
+COMMENT ON COLUMN login_history.history_id IS '기록 ID';
+COMMENT ON COLUMN login_history.user_id IS '사용자 ID (없는 아이디로 시도 시 NULL, FK 없음)';
+COMMENT ON COLUMN login_history.login_id IS '입력된 아이디 (50자 초과분 절삭, 조회 화면에서 마스킹)';
+COMMENT ON COLUMN login_history.event_type IS '이벤트: LOGIN_SUCCESS, LOGIN_FAIL, ACCOUNT_LOCKED, LOGOUT, TOKEN_REUSE';
+COMMENT ON COLUMN login_history.fail_reason IS '실패 사유 (내부 분석용, 화면 응답 미노출): BAD_CREDENTIALS, LOCKED, DISABLED, RATE_LIMITED';
+COMMENT ON COLUMN login_history.client_ip IS '접속 IP (IPv6 최대 45자)';
+COMMENT ON COLUMN login_history.user_agent IS '브라우저 정보 (300자 절삭)';
+COMMENT ON COLUMN login_history.created_at IS '발생 일시';
+
+-- 로그 위변조 방지 (ISMS L-3): 앱 계정의 수정·삭제 권한 회수
+REVOKE UPDATE, DELETE ON login_history FROM mirae_app;   -- 마이그레이션에서는 ${appUser} placeholder
+```
+
+## 변경 이력
+| 일자 | 마이그레이션 | Task | 내용 |
+|---|---|---|---|
+| 2026-12-01 | V2 | T01-01 | 최초 생성 |

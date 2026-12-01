@@ -4,11 +4,16 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.DelegatingPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 
+import java.util.Map;
+
 /**
- * Spring Security 설정. (T00-06: 보안 헤더 — 2026-12-01 승인)
+ * Spring Security 설정. (T00-06: 보안 헤더, T01-01: 비밀번호 암호화 — 2026-12-01 승인)
  *
  * <p><b>현재 범위:</b> 모든 응답(화면·API·오류 페이지·정적 파일)에 보안 헤더를 붙인다. (ISMS W-5, docs/05-security-isms.md)</p>
  *
@@ -27,6 +32,8 @@ import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWrite
  *   <li>{@code Referrer-Policy: same-origin}: 외부 사이트로 이동할 때 내부 주소(검색어 등 개인정보 포함 가능)를 보내지 않음</li>
  *   <li>{@code Permissions-Policy}: 쓰지 않는 브라우저 기능(카메라·마이크·위치·결제)을 아예 꺼 둠</li>
  * </ul>
+ *
+ * <p><b>비밀번호 암호화 (T01-01, ISMS A-3):</b> BCrypt(strength 12) 일방향 해시. 저장 형식은 {@code {bcrypt}$2a$12$...}</p>
  *
  * <p>HSTS(HTTPS 강제)는 HTTPS 를 쓰지 않는 개인 PC 루프백 운영이라 적용하지 않는다. (HTTPS 도입 시 추가)</p>
  */
@@ -57,6 +64,31 @@ public class SecurityConfig {
 
     /** 사용하지 않는 브라우저 기능 차단 */
     static final String PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(), payment=()";
+
+    /** BCrypt 강도 — 2^12 회 반복. 높을수록 무차별 대입에 강하지만 로그인이 느려진다 (12 ≈ 0.2~0.3초) */
+    static final int BCRYPT_STRENGTH = 12;
+
+    /** 암호화 방식 식별자 — 해시 앞에 {bcrypt} 로 붙는다 */
+    static final String BCRYPT_ID = "bcrypt";
+
+    /**
+     * 비밀번호 암호화기. (T01-01, ISMS A-3)
+     *
+     * <ul>
+     *   <li>저장 형식 {@code {bcrypt}$2a$12$...}: 앞의 {@code {bcrypt}} 는 방식 식별자다. 나중에 더 강한 방식으로 바꿔도
+     *       기존 해시를 구분해 검증할 수 있다. (docs/08-table-spec.md app_user.password_hash)</li>
+     *   <li>BCrypt 하나만 등록한다. Spring 기본 팩토리(createDelegatingPasswordEncoder)는 {@code {noop}}(평문) 등
+     *       약한 방식도 함께 받아 주므로 쓰지 않는다 → DB 에 평문이 들어가도 로그인에 쓰일 수 없다.</li>
+     *   <li>같은 비밀번호도 매번 다른 해시가 나온다(무작위 salt). 비교는 반드시 {@link PasswordEncoder#matches} 로 한다.</li>
+     * </ul>
+     *
+     * <p>참고: 이 빈이 생기면 Spring 기본 계정(user)도 BCrypt 로 비교하므로, 임시 개발 로그인 비밀번호
+     * ({@code MIRAE_DEV_LOGIN_PASSWORD}, 저장소 밖 ~/.mirae/mirae.env)에는 {@code {bcrypt}...} 해시를 넣는다. (T01 완료 시 삭제)</p>
+     */
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return new DelegatingPasswordEncoder(BCRYPT_ID, Map.of(BCRYPT_ID, new BCryptPasswordEncoder(BCRYPT_STRENGTH)));
+    }
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
