@@ -28,10 +28,11 @@ AI의 역할: 15년차 기획/개발자 관점으로 **효율적인 개발·운�
 2. 코드에는 **동작과 의도를 설명하는 자세한 주석을 한글로** 작성한다.
 3. 사용자의 **명시적인 지시 없이는 절대로 Git에 푸시하지 않는다.** (커밋은 task 단위로 하되, 푸시는 매번 지시를 받은 뒤에만)
 4. 사용자의 명시적인 지시 없이는 **Spring Boot 버전과 Java 버전을 변경하지 않는다.**
-5. 작업 마무리는 **빌드 성공 확인 → 서버 기동(local 프로파일) → 기동 확인** 까지 하고, 사용자가 **화면/응답을 직접 눈으로 확인할 수 있도록** 접속 주소와 확인 방법을 안내한다. (2026-11-27 사용자 지시로 정정)
-   - 기동은 `./gradlew bootRun` 또는 IntelliJ 에서 `MiraeApplication` 실행 (local 프로파일, `127.0.0.1` 바인딩)으로 하며, 이미 떠 있는 서버가 있으면 종료 후 재기동한다. PostgreSQL 미설치 상태에서도 앱이 개발용 embedded PostgreSQL 18 을 스스로 띄운다. (2026-12-01 사용자 승인, `global/config/devdb/LocalDevDatabaseConfig`)
-   - 서버 종료는 앱 프로세스에 SIGTERM(`kill <8080 포트 PID>`), Ctrl+C, IntelliJ Stop(한 번) — embedded PostgreSQL 도 함께 종료된다. (`kill -9`·Stop 연타 금지: DB 프로세스가 남음)
-   - 서버는 사용자 확인을 위해 **켜 둔 채로** 보고하고, 사용자가 확인을 마치거나 다음 작업에서 재기동할 때 종료한다.
+5. 작업 마무리는 **빌드 성공 확인**(`./gradlew clean build`)까지 하고, **AI 는 서버를 직접 띄우지 않는다.** 사용자가 **IntelliJ 에서 `MiraeApplication` 을 실행해** 화면/응답을 직접 눈으로 확인할 수 있도록 확인 방법을 안내한다. (2026-12-01 사용자 지시로 정정 — 이전: AI 가 bootRun 으로 기동 후 켜 둔 채 보고)
+   - 안내 내용: IntelliJ 에서 `MiraeApplication` 실행(local 프로파일, `127.0.0.1:8080`) → 콘솔에서 확인할 로그 → 접속 URL·확인할 화면/동작과 기대 결과 → 로그인 정보 위치 → 종료 방법(IntelliJ Stop 한 번)
+   - 앱은 개발용 embedded PostgreSQL 18 을 스스로 띄운다 (PostgreSQL 미설치 가능, `global/config/devdb/LocalDevDatabaseConfig`). Redis 는 `brew services` 로 실행 중이어야 한다
+   - 서버 종료는 IntelliJ Stop(한 번)·Ctrl+C·SIGTERM — embedded PostgreSQL 도 함께 종료된다. (Stop 연타·`kill -9` 금지: DB 프로세스가 남음)
+   - AI 의 동작 검증은 자동 테스트(`@SpringBootTest` 랜덤 포트 통합 테스트 포함)로 한다. `bootRun` 으로 개발 서버를 띄워 확인하지 않는다
    - **prod 프로파일 기동, jar 운영 배포는 명시적 지시가 있을 때만** 한다.
 6. 코드를 수정하기 전에 **계획과 변경 대상 파일을 먼저 보여주고 승인**을 받는다.
 7. **한 번에 한 가지 기능만 작게** 변경한다.
@@ -175,7 +176,7 @@ src/main/resources
 1. `docs/07-roadmap.md` 에서 대상 task 확인 → 관련 메뉴 문서(`docs/menus/`) 확인
 2. **계획 + 변경 대상 파일 목록 + 승인 필요 항목**을 제시하고 승인 대기
 3. 승인 후 `feature/{TaskID}-{요약}` 브랜치에서 구현 (기능 1개만)
-4. 테스트 작성 → `./gradlew clean build` 성공 확인 → **서버 기동(local) 후 사용자 육안 확인용 안내**
+4. 테스트 작성 → `./gradlew clean build` 성공 확인 → **사용자에게 IntelliJ `MiraeApplication` 실행 후 육안 확인 방법 안내** (AI 는 서버를 띄우지 않음)
 5. `docs/tasks/{TaskID}.md` 작업 기록 작성, 로드맵 상태 갱신
 6. task 단위 커밋 (Conventional Commits, 한글 메시지, `[TaskID]` 포함)
 7. **완료 보고** 후 푸시 여부를 사용자에게 확인 (지시가 있을 때만 푸시)
@@ -196,10 +197,10 @@ type: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`, `build`
 작업이 끝나면 반드시 아래 5가지를 보고한다.
 
 1. **변경한 파일과 이유**
-2. **실행한 빌드/테스트 명령과 결과** (서버 기동 결과 포함)
+2. **실행한 빌드/테스트 명령과 결과**
 3. **검토자가 특히 확인해야 할 부분**
 4. **확인하지 못했거나 남은 문제**
-5. **직접 확인 방법** — 접속 URL, 확인할 화면/동작, 로그인 정보 위치, 서버 종료 방법
+5. **직접 확인 방법** — IntelliJ 에서 `MiraeApplication` 실행 → 콘솔 확인 로그, 접속 URL, 확인할 화면/동작과 기대 결과, 로그인 정보 위치, 종료 방법
 
 ---
 

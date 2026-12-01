@@ -121,18 +121,19 @@ public class ProductApiController {
 - `@DisplayName("상품코드가 중복되면 409를 반환한다")` 처럼 한글로 의도를 쓴다.
 - **테스트를 삭제/비활성화/약화(assert 제거)해서 통과시키지 않는다.**
 
-## 5단계. 빌드 확인 → 서버 기동 → 육안 확인 안내
+## 5단계. 빌드 확인 → 육안 확인 방법 안내 (서버는 사용자가 IntelliJ 에서 실행)
 
 ```bash
-./gradlew clean build          # 1) 테스트 포함 빌드
-./gradlew bootRun              # 2) local 프로파일로 서버 기동 (백그라운드 실행) — 개발용 embedded PostgreSQL 자동 기동
+./gradlew clean build          # 테스트 포함 빌드 (Redis 가 실행 중이어야 함: brew services start redis)
 ```
 - 빌드는 성공할 때까지 원인을 고친다. 해결이 어려우면 상황을 그대로 보고한다.
-- 빌드 성공 후 **서버를 local 프로파일로 기동**한다. 8080 포트에 이전 서버가 떠 있으면 종료 후 재기동한다.
-  - 종료는 `kill <8080 포트 PID>`(SIGTERM) — embedded PostgreSQL(15432)도 함께 종료된다. `kill -9` 는 DB 프로세스가 남으므로 쓰지 않는다.
-- 기동 로그(`Started MiraeApplication`)와 `curl` 응답으로 **기동 성공을 먼저 확인**한 뒤 보고한다.
-- 서버는 사용자가 화면/응답을 **직접 눈으로 확인할 수 있도록 켜 둔 채** 보고한다.
-- 이번 task 에서 확인할 URL·화면·동작과 기대 결과를 완료 보고에 적는다.
+- **AI 는 서버(`bootRun` 등)를 직접 띄우지 않는다.** (2026-12-01 사용자 지시) 동작 검증은 자동 테스트로 한다.
+- 완료 보고에 사용자가 직접 확인할 방법을 적는다.
+  1. IntelliJ 에서 `MiraeApplication` 실행 (local 프로파일 기본, 개발용 embedded PostgreSQL 자동 기동)
+  2. 콘솔에서 확인할 로그 (예: `Started MiraeApplication`, `Redis 연결 확인 완료`)
+  3. 접속 URL (`http://127.0.0.1:8080/...`), 확인할 화면/동작과 기대 결과
+  4. 로그인 정보 위치 (현재: 아이디 `user`, 비밀번호는 `~/.mirae/mirae.env` 의 `MIRAE_DEV_LOGIN_PASSWORD`)
+  5. 종료: IntelliJ Stop 한 번 (연타하면 개발 DB 프로세스가 남음)
 - **prod 프로파일 기동, jar 운영 배포는 사용자의 명시적 지시가 있을 때만** 한다.
 
 ## 6단계. 작업 기록 및 로드맵 갱신
@@ -163,7 +164,6 @@ git commit -m "feat(product): 상품 등록/조회 API 구현 [T03-02]" -m "- �
 
 ### 2. 실행한 빌드/테스트 명령과 결과
 - `./gradlew clean build` → BUILD SUCCESSFUL (테스트 N개 통과)
-- `./gradlew bootRun` → 기동 성공 (http://127.0.0.1:8080)
 
 ### 3. 검토자가 특히 확인해야 할 부분
 - ...
@@ -172,9 +172,10 @@ git commit -m "feat(product): 상품 등록/조회 API 구현 [T03-02]" -m "- �
 - ...
 
 ### 5. 직접 확인 방법
+- IntelliJ 에서 `MiraeApplication` 실행 → 콘솔에 `Started MiraeApplication` 확인
 - 접속: http://127.0.0.1:8080/...
 - 확인할 내용: (화면/동작과 기대 결과)
-- 서버 종료: (종료 방법)
+- 종료: IntelliJ Stop 한 번
 
 ### 다음 단계
 - 커밋: `abc1234` (로컬) — **푸시할까요?**
