@@ -25,15 +25,15 @@
 | # | 위협 | 대응 | Task | 상태 |
 |---|---|---|---|:-:|
 | W-1 | SQL Injection | MyBatis `#{}` 만 사용, `${}` 금지(정렬은 화이트리스트) — 코드 리뷰 체크 | 전 task | ⬜ |
-| W-2 | XSS | Thymeleaf `th:text` 자동 이스케이프, `th:utext` 금지, JS에서 `innerHTML` 대신 `textContent` | 전 task | ⬜ |
+| W-2 | XSS | Thymeleaf `th:text` 자동 이스케이프, `th:utext` 금지, JS에서 `innerHTML` 대신 `textContent` — T00-06 부터 `TemplateSecurityRulesTest` 가 빌드 시 검사(`th:utext`, 인라인 스크립트·이벤트 속성, `innerHTML`·`eval`), CSP 로 인라인 스크립트 실행 차단 | 전 task | ⬜ |
 | W-3 | CSRF | Spring Security CSRF + `SameSite=Strict` 쿠키 | T01-04 | ⬜ |
 | W-4 | 토큰 탈취 | HttpOnly 쿠키, 짧은 AT(15분), RT 회전 + 재사용 탐지 | T01-05 | ⬜ |
-| W-5 | 클릭재킹 등 | 보안 헤더: `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'self'`, `Referrer-Policy: same-origin` | T00-06 | ⬜ |
+| W-5 | 클릭재킹 등 | 보안 헤더: `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'self'`(+ script/style/connect 'self', `frame-ancestors 'none'` 등), `Referrer-Policy: same-origin`, `Permissions-Policy` — 화면·API·정적·오류 응답 전부 (`SecurityHeadersTest`, `ErrorDispatchIntegrationTest`) | T00-06 | ✅ | ⬜ |
 | W-6 | 오류 정보 노출 | ProblemDetail에 스택트레이스/SQL/예외 메시지 미노출(500은 일반 문구, 원인은 서버 로그만), 표준 예외 detail 공통 문구 교체, `errors[]`에 입력값 미포함, `server.error.include-*=never`, Whitelabel 비활성, 오류 페이지 주석은 파서 주석 | T00-03 | ✅ |
 | W-7 | 입력 검증 | Bean Validation(`@Valid`) — 길이/형식/범위, 서버측 금액 재계산 | 전 task | ⬜ |
 | W-8 | 권한 우회(IDOR) | 모든 단건 API에서 권한/소유 검증 (USER 취소는 본인 등록 건만) | 각 task | ⬜ |
 | W-9 | 관리 엔드포인트 노출 | actuator는 `health` 만, 127.0.0.1 바인딩 | T00-02 | ✅ |
-| W-10 | 외부 스크립트 공급망 | 외부 CDN 미사용, 정적 파일 자체 호스팅 | T00-06 | ⬜ |
+| W-10 | 외부 스크립트 공급망 | 외부 CDN 미사용, 정적 파일 자체 호스팅, CSP 로 외부 스크립트 차단 — 템플릿·CSS 외부 주소 빌드 검사(`TemplateSecurityRulesTest`) | T00-06 | ✅ |
 | W-11 | 대량 요청(무차별 대입) | 로그인 IP당 분당 요청 제한(Redis 카운터) | T01-03 | ⬜ |
 
 ## 3. 개인정보 보호 (ISMS-P 3. 개인정보 처리단계별 요구사항)

@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<!--/*
+  대시보드 (임시 첫 화면) — T00-06
+  - 지금은 공통 레이아웃 확인용 골격과 "서버 상태" 카드만 있다.
+  - 매출 요약·재고 부족 등 실제 내용은 T07-02 에서 채운다. (docs/menus/M07-dashboard.md)
+  - 서버 상태는 static/js/dashboard/index.js 가 api.js 로 /actuator/health 를 조회해 표시한다.
+*/-->
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('대시보드')}"></head>
+<body class="app">
+<header th:replace="~{fragments/layout :: topbar}"></header>
+<div class="app-body">
+    <nav th:replace="~{fragments/layout :: sidebar('dashboard')}"></nav>
+
+    <main class="app-main">
+        <div class="page-header">
+            <h1 class="page-title">대시보드</h1>
+            <p class="page-desc">오늘 해야 할 일을 한눈에 보는 화면입니다. 매출·재고 요약은 판매·재고 기능이 완성되면 표시됩니다.</p>
+        </div>
+
+        <section class="card-grid">
+            <article class="card" aria-labelledby="server-status-title">
+                <h2 class="card-title" id="server-status-title">서버 상태</h2>
+                <!--/* data-state: checking → up / down. 문구·색은 index.js 가 바꾼다. */-->
+                <p class="status" id="server-status" data-state="checking">
+                    <span class="status-dot" aria-hidden="true"></span>
+                    <span class="status-text" id="server-status-text">확인 중…</span>
+                </p>
+                <p class="card-desc">데이터베이스와 Redis 연결 상태를 함께 확인합니다.</p>
+                <button type="button" class="btn btn-secondary btn-sm" id="server-status-refresh">다시 확인</button>
+            </article>
+
+            <article class="card">
+                <h2 class="card-title">준비 중인 기능</h2>
+                <ul class="plain-list">
+                    <li>로그인 · 사용자 관리</li>
+                    <li>상품 · 거래처 관리</li>
+                    <li>재고 · 판매 관리</li>
+                </ul>
+                <p class="card-desc">기능이 완성되는 대로 왼쪽 메뉴가 열립니다.</p>
+            </article>
+        </section>
+    </main>
+</div>
+
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:src="@{/js/dashboard/index.js}" src="/js/dashboard/index.js" defer></script>
+</body>
+</html>
