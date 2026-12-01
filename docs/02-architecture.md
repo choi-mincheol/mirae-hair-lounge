@@ -52,12 +52,12 @@ flowchart LR
 | 의존성 | 구분 | 승인 |
 |---|---|---|
 | spring-boot-starter-web(mvc), thymeleaf, security, validation, data-redis, actuator(health만) | 요구 스택 | 요구사항 범위 |
-| mybatis-spring-boot-starter, postgresql(JDBC 드라이버) | 요구 스택 | 요구사항 범위 |
+| mybatis-spring-boot-starter 4.1.0, postgresql(JDBC 드라이버) | 요구 스택 | ✅ 승인 (2026-12-01, T00-04) |
 | jjwt-api / jjwt-impl / jjwt-jackson | 요구 스택(JWT) | 요구사항 범위 |
 | thymeleaf-extras-springsecurity6 (Boot 4 대응판) | 화면 권한 표시 | 요구사항 범위 |
 | spring-boot-starter-test, spring-security-test, mybatis-spring-boot-starter-test | 테스트 | 요구사항 범위(jUnit) |
-| **Flyway** (flyway-core, flyway-database-postgresql) | 스키마 버전 관리 | ✅ 승인 (2026-11-27) |
-| **zonky embedded-postgres** (테스트 전용) | Docker 없이 실제 PostgreSQL로 Mapper 테스트 | ✅ 승인 (2026-11-27) |
+| **Flyway** (flyway-core, flyway-database-postgresql) | 스키마 버전 관리 | ✅ 승인 (2026-11-27). Boot 4 는 자동 설정이 별도 모듈이라 `spring-boot-starter-flyway`(flyway-core 포함)로 추가 (2026-12-01 승인) |
+| **zonky embedded-postgres** 2.2.2 (테스트 범위) | Docker·설치 없이 실제 PostgreSQL 18 로 테스트 + **로컬 개발 실행** | ✅ 승인 (2026-11-27), 로컬 실행 확대·바이너리 BOM 18.7.0 (2026-12-01) |
 
 > **Flyway를 쓰는 이유**: 개인 PC 운영 시 앱만 새 버전으로 교체하면 DB 스키마가 자동으로 맞춰져, 1인 운영자가 SQL을 손으로 돌리다 실수할 위험을 없앤다.
 > **embedded-postgres를 쓰는 이유**: 운영 PC에 Docker가 없어 Testcontainers를 쓸 수 없다. H2는 PostgreSQL 문법(`FOR UPDATE`, `jsonb`, `ON CONFLICT`)을 완전히 흉내내지 못해 테스트 신뢰도가 떨어진다.
@@ -168,7 +168,7 @@ sequenceDiagram
 | 403 | 권한 없음, CSRF 실패, 비밀번호 변경 필요 | `ACCESS_DENIED`, `PASSWORD_CHANGE_REQUIRED` |
 | 404 | 대상 없음, 없는 URL | `PRODUCT_NOT_FOUND`, `RESOURCE_NOT_FOUND`(공통) |
 | 405 | 지원하지 않는 HTTP 메서드 | `METHOD_NOT_ALLOWED` |
-| 409 | 중복, 상태 충돌, 재고 부족 | `PRODUCT_CODE_DUPLICATED`, `INSUFFICIENT_STOCK`, `INVALID_ORDER_STATUS` |
+| 409 | 중복, 상태 충돌, 재고 부족 | `PRODUCT_CODE_DUPLICATED`, `INSUFFICIENT_STOCK`, `INVALID_ORDER_STATUS`, `DUPLICATE_RESOURCE`(공통: DB 유일 제약 위반 `DuplicateKeyException` 안전망, T00-04) |
 | 415 | 지원하지 않는 Content-Type | `UNSUPPORTED_MEDIA_TYPE` |
 | 500 | 예상하지 못한 오류 | `INTERNAL_ERROR` (상세 메시지/스택트레이스 **비노출**, 서버 로그에만 기록) |
 
@@ -207,8 +207,8 @@ sequenceDiagram
 
 | 프로파일 | 용도 | 특징 |
 |---|---|---|
-| `local` | 개발 (localhost) | 로컬 DB/Redis, SQL 로그 DEBUG, 쿠키 Secure=false |
-| `test` | 자동 테스트 | 임베디드 PostgreSQL, Redis Mock |
+| `local` | 개발 (localhost) | `./gradlew bootTestRun` → 개발용 embedded PostgreSQL 18(`127.0.0.1:15432`, 데이터 `~/.mirae/dev-pgdata`) + 로컬 Redis, 쿠키 Secure=false |
+| `test` | 자동 테스트 | 별도 프로파일 파일 없이 local 설정 위에 `@UseEmbeddedPostgres` 가 테스트 전용 embedded PostgreSQL(랜덤 포트, 임시 데이터)로 접속 정보를 덮어씀, Redis Mock |
 | `prod` | 개인 PC 운영 | 비밀 값 모두 환경변수, 로그 파일 롤링, 쿠키 Secure(HTTPS 시), 오류 상세 비노출 |
 
 - 비밀 값 주입: `application-prod.yml` 은 `${MIRAE_DB_PASSWORD}` 처럼 **참조만** 작성.

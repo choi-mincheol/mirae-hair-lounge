@@ -9,8 +9,8 @@
 |---|---|---|
 | JDK | ✅ Amazon Corretto 25.0.5 설치됨 | - |
 | Gradle | ❌ 미설치 | **설치 불필요** — 프로젝트에 Gradle Wrapper(`./gradlew`) 포함 예정 |
-| PostgreSQL | ❌ 미설치 | 아래 2장 (개발 단계 T00-04 전까지 필요) |
-| Redis | ❌ 미설치 | 아래 2장 (T00-05 전까지 필요) |
+| PostgreSQL | ❌ 미설치 | **개발 단계에서는 설치 불필요** (2026-12-01 결정) — `./gradlew bootTestRun` 이 개발용 embedded PostgreSQL 18 을 함께 띄움. 운영 PC 설치는 T08-03 (아래 2.1 참고) |
+| Redis | ✅ 8.12.0 설치 (2026-12-01) | `brew services` 자동 실행, 루프백 바인딩, `requirepass` 설정 완료 (아래 2.2, `09-redis-guide.md`) |
 | Docker | ❌ 미설치 | 사용하지 않는 구성으로 설계 (테스트는 embedded-postgres 권장) |
 | Homebrew | ✅ 5.1.5 | 설치 도구로 사용 |
 | Git | ✅ 2.53.0 | ⚠️ 전역 user.email 이 회사 메일로 설정됨 → 저장소 로컬 설정 권장(3장) |
@@ -37,7 +37,19 @@
 
 > 아래 명령은 사용자가 직접 실행합니다. (Claude Code에서는 `! 명령어` 로 실행 가능)
 
-### 2.1 PostgreSQL
+### 2.1 PostgreSQL — 개발 단계에서는 설치하지 않음 (운영 PC 설치 시 참고, T08-03)
+
+> **개발**: 설치 없이 `./gradlew bootTestRun` 으로 실행한다. (T00-04)
+> - `src/test/.../LocalDevApplication` 이 개발용 embedded PostgreSQL 18 을 `127.0.0.1:15432` 에 띄우고 앱을 실행
+> - 데이터: `~/.mirae/dev-pgdata` (재시작해도 유지). 초기화하려면 서버 종료 후 `rm -rf ~/.mirae/dev-pgdata`
+> - 종료: 앱 프로세스에 SIGTERM 또는 Ctrl+C → DB 도 함께 종료. 강제 종료(`kill -9`)로 DB 가 남으면 다음 기동 시 PID 와 함께 안내 메시지가 나온다
+> - 개발용 DB 는 trust 인증(비밀번호 미검사)이므로 **실제 고객 데이터를 넣지 않는다**
+> - DB 내용 확인: `psql` 이 없으므로 IntelliJ Database 도구 등으로 `127.0.0.1:15432 / mirae / mirae_app`(비밀번호 없음) 접속
+>
+> **운영 PC 설치 시 주의 (T08-03 에서 스크립트화)**
+> - Homebrew 는 superuser 를 `postgres` 가 아닌 **macOS 사용자명**으로 만든다.
+> - Homebrew 기본 `pg_hba.conf` 는 로컬 접속을 **`trust`(비밀번호 없이 허용)** 로 둔다 → 모든 계정 비밀번호를 설정한 **뒤** `scram-sha-256` 으로 바꿔야 한다. (순서가 바뀌면 접속 불가)
+
 ```bash
 brew install postgresql@18
 brew services start postgresql@18
@@ -50,9 +62,14 @@ createuser --pwprompt mirae_owner
 createuser --pwprompt mirae_app
 createdb --owner=mirae_owner mirae
 # mirae_app 의 테이블 권한은 Flyway V1 마이그레이션이 부여 (docs/08-table-spec.md 0.5)
+
+# superuser 비밀번호 설정 후, 로컬 접속 인증을 trust → scram-sha-256 으로 변경
+psql -d postgres -c '\password'
+cd /opt/homebrew/var/postgresql@18 && sed -i.bak 's/trust$/scram-sha-256/' pg_hba.conf
+brew services restart postgresql@18
 ```
 
-### 2.2 Redis
+### 2.2 Redis (개발 PC 설치 완료 2026-12-01 — 상세 설명은 `09-redis-guide.md`)
 ```bash
 brew install redis
 # 비밀번호 설정: /opt/homebrew/etc/redis.conf 에서

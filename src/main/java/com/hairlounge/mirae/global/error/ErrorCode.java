@@ -40,6 +40,15 @@ public enum ErrorCode {
     /** 지원하지 않는 Content-Type 으로 본문을 보낸 경우 (예: JSON API 에 form 데이터 전송) */
     UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "지원하지 않는 데이터 형식", "지원하지 않는 데이터 형식입니다."),
 
+    // ===== 409 =====
+    /**
+     * 유일해야 하는 값이 이미 존재하는 경우. (T00-04)
+     * DB 유일 제약(UNIQUE, PK) 위반({@code DuplicateKeyException})을 공통으로 변환할 때 사용한다.
+     * 화면에서 사용자가 고칠 수 있도록 구체적인 안내가 필요하면 도메인 코드(예: {@code PRODUCT_CODE_DUPLICATED})를
+     * Service 에서 미리 검사해 던진다. 이 코드는 동시 등록 같은 "사전 검사를 통과한 뒤의 충돌"을 위한 안전망이다.
+     */
+    DUPLICATE_RESOURCE(HttpStatus.CONFLICT, "중복된 데이터", "이미 등록된 데이터입니다. 입력값을 확인해 주세요."),
+
     // ===== 500 =====
     /** 예상하지 못한 서버 오류. 원인은 서버 로그에만 남기고 사용자에게는 일반 문구만 보여준다. (ISMS W-6) */
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류", "일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.");
@@ -102,6 +111,7 @@ public enum ErrorCode {
             case 404 -> RESOURCE_NOT_FOUND;
             case 405 -> METHOD_NOT_ALLOWED;
             case 415 -> UNSUPPORTED_MEDIA_TYPE;
+            case 409 -> DUPLICATE_RESOURCE;
             default -> status >= 500 ? INTERNAL_ERROR : INVALID_INPUT;
         };
     }

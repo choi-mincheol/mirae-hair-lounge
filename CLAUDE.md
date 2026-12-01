@@ -29,7 +29,8 @@ AI의 역할: 15년차 기획/개발자 관점으로 **효율적인 개발·운�
 3. 사용자의 **명시적인 지시 없이는 절대로 Git에 푸시하지 않는다.** (커밋은 task 단위로 하되, 푸시는 매번 지시를 받은 뒤에만)
 4. 사용자의 명시적인 지시 없이는 **Spring Boot 버전과 Java 버전을 변경하지 않는다.**
 5. 작업 마무리는 **빌드 성공 확인 → 서버 기동(local 프로파일) → 기동 확인** 까지 하고, 사용자가 **화면/응답을 직접 눈으로 확인할 수 있도록** 접속 주소와 확인 방법을 안내한다. (2026-11-27 사용자 지시로 정정)
-   - 기동은 `./gradlew bootRun` (local 프로파일, `127.0.0.1` 바인딩)으로 하며, 이미 떠 있는 서버가 있으면 종료 후 재기동한다.
+   - 기동은 `./gradlew bootTestRun` (local 프로파일, `127.0.0.1` 바인딩)으로 하며, 이미 떠 있는 서버가 있으면 종료 후 재기동한다. (2026-12-01 사용자 승인: PostgreSQL 미설치 개발 — `LocalDevApplication` 이 개발용 embedded PostgreSQL 18 을 함께 띄움. `bootRun` 은 DB 가 없어 기동 실패)
+   - 서버 종료는 앱 프로세스에 SIGTERM(`kill <8080 포트 PID>`) 또는 Ctrl+C — embedded PostgreSQL 도 함께 종료된다. (`kill -9` 금지: DB 프로세스가 남음)
    - 서버는 사용자 확인을 위해 **켜 둔 채로** 보고하고, 사용자가 확인을 마치거나 다음 작업에서 재기동할 때 종료한다.
    - **prod 프로파일 기동, jar 운영 배포는 명시적 지시가 있을 때만** 한다.
 6. 코드를 수정하기 전에 **계획과 변경 대상 파일을 먼저 보여주고 승인**을 받는다.
@@ -142,6 +143,8 @@ src/main/resources
 - Java: 25 (확정)
 - Spring Boot: **4.1.3** (2026-11-27 사용자 승인)
 - 승인된 추가 의존성: Flyway(flyway-core, flyway-database-postgresql), zonky embedded-postgres(테스트 전용) (2026-11-27 사용자 승인)
+- T00-04 의존성 (2026-12-01 사용자 승인): mybatis-spring-boot-starter 4.1.0, postgresql(JDBC, Boot 관리), spring-boot-starter-flyway(Boot 4 에서 flyway-core 자동 설정에 필요, flyway-core 포함), mybatis-spring-boot-starter-test 4.1.0, embedded-postgres 2.2.2 + embedded-postgres-binaries-bom 18.7.0(PostgreSQL 18 로 고정) + darwin-arm64v8 바이너리(Apple Silicon 네이티브)
+- embedded-postgres 사용 범위: 테스트 + **로컬 개발 실행**(`bootTestRun`) (2026-12-01 사용자 승인) — 테스트 범위 의존성이라 운영 jar 미포함, 운영은 실제 PostgreSQL
 - Git 커밋 작성자: 개인 계정 (저장소 로컬 설정, 회사 계정 사용 금지)
 - Lombok: **미사용 확정** (2026-11-27 사용자 승인) — DTO·값 객체는 `record`, 그 외 클래스는 생성자/접근자를 직접 작성
   - 이유: Java 25 `record` 로 대체 가능, javac 내부 API 의존으로 인한 신규 JDK 호환성 위험, 의존성 최소화(공급망), 생성 코드가 숨지 않아 검토 용이, `@Data`/`@ToString` 으로 인한 민감정보 로그 노출 방지(ISMS L-4)
@@ -152,7 +155,8 @@ src/main/resources
 
 - Service: JUnit 5 + Mockito 단위 테스트 (정상/예외 케이스 모두)
 - Controller: `@WebMvcTest` + Spring Security Test (상태 코드, Location 헤더, ProblemDetail, 권한)
-- Mapper: 실제 PostgreSQL 기반 테스트 (방식은 승인된 의존성에 따름)
+- Mapper: 실제 PostgreSQL 기반 테스트 — `@MybatisTest` + `@AutoConfigureTestDatabase(replace = NONE)` + `@UseEmbeddedPostgres` (예시: `support/db/MybatisMapperTest`)
+- 앱 전체를 띄우는 `@SpringBootTest` 에도 `@UseEmbeddedPostgres` 를 붙인다. (`@WebMvcTest` 는 DB 불필요)
 - 테스트 메서드명은 한글 `@DisplayName` 으로 의도를 기술
 - 빌드 확인 명령: `./gradlew clean build` (테스트 포함). 실패 시 원인을 고친다 — 테스트 삭제/비활성화 금지
 
@@ -200,6 +204,7 @@ type: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`, `build`
 | 아키텍처 / 인증 흐름 | `docs/02-architecture.md` |
 | DB 설계 (개념 / ERD) | `docs/03-database.md` |
 | DB 테이블 정의서 | `docs/08-table-spec.md` |
+| Redis 활용 가이드 (입문자용) | `docs/09-redis-guide.md` |
 | API 명세 | `docs/04-api-spec.md` |
 | 보안(ISMS) 체크리스트 | `docs/05-security-isms.md` |
 | 개인 PC 운영 가이드 | `docs/06-local-pc-operation.md` |

@@ -1,5 +1,6 @@
 package com.hairlounge.mirae.global.error;
 
+import com.hairlounge.mirae.support.db.UseEmbeddedPostgres;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -24,7 +25,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>인증: SecurityConfig(T01-04) 전까지는 Spring Security 기본 설정(전체 인증 필요, HTTP Basic 허용)이므로
  * 테스트 전용 계정을 속성으로 지정해 Basic 인증으로 요청한다. 이 값은 테스트에서만 쓰는 가짜 값이다.
  * T01-04 에서 인증 방식이 JWT 쿠키로 바뀌면 이 테스트의 인증 부분을 함께 수정한다.</p>
+ *
+ * <p>DB: 앱 전체를 띄우므로 테스트용 embedded PostgreSQL 에 접속한다. (T00-04)</p>
  */
+@UseEmbeddedPostgres
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {

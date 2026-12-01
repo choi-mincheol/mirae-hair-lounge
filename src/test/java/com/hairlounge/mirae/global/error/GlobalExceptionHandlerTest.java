@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -33,7 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * {@link GlobalExceptionHandler} 테스트. (T00-03)
+ * {@link GlobalExceptionHandler} 테스트. (T00-03, DB 중복 키 409 는 T00-04)
  *
  * <p>아직 실제 도메인 API 가 없으므로, 테스트 전용 컨트롤러({@link TestApiController})가 각종 예외를 일으키게 하고
  * 응답이 ProblemDetail 규격(docs/02-architecture.md 5장)과 ISMS W-6(내부 정보 비노출)을 지키는지 확인한다.</p>
@@ -160,6 +161,23 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    @DisplayName("DB 유일 제약 위반(DuplicateKeyException)은 409 DUPLICATE_RESOURCE 이며 제약조건명·SQL·입력값을 노출하지 않는다")
+    void duplicateKeyReturnsConflict() throws Exception {
+        mockMvc.perform(get(BASE + "/duplicate-key"))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentType(PROBLEM_JSON_UTF8))
+                .andExpect(jsonPath("$.type").value("/problems/duplicate-resource"))
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.code").value("DUPLICATE_RESOURCE"))
+                .andExpect(jsonPath("$.detail").value("이미 등록된 데이터입니다. 입력값을 확인해 주세요."))
+                // 실제 PostgreSQL 오류 메시지에 들어 있는 정보가 응답에 새어 나가지 않아야 한다
+                .andExpect(content().string(not(containsString("uk_product_code"))))
+                .andExpect(content().string(not(containsString("INSERT INTO"))))
+                .andExpect(content().string(not(containsString("PRM-001"))))
+                .andExpect(content().string(not(containsString("DuplicateKeyException"))));
+    }
+
+    @Test
     @DisplayName("인가 예외는 500 으로 삼키지 않고 Spring Security 에 위임되어 403 으로 응답한다")
     void accessDeniedIsDelegatedToSecurity() throws Exception {
         mockMvc.perform(get(BASE + "/access-denied"))
@@ -203,6 +221,14 @@ class GlobalExceptionHandlerTest {
         void unexpected() {
             // 실제 장애에서 예외 메시지에 접속 정보가 섞이는 상황을 흉내 낸다.
             throw new IllegalStateException("DB 접속 실패: password=secret-value");
+        }
+
+        @GetMapping("/duplicate-key")
+        void duplicateKey() {
+            // MyBatis 가 PostgreSQL 23505(unique_violation)를 변환해 던지는 예외와 같은 형태의 메시지를 흉내 낸다.
+            throw new DuplicateKeyException("### SQL: INSERT INTO product (product_code) VALUES (?) "
+                    + "### Cause: ERROR: duplicate key value violates unique constraint \"uk_product_code\" "
+                    + "Detail: Key (product_code)=(PRM-001) already exists.");
         }
 
         @GetMapping("/access-denied")

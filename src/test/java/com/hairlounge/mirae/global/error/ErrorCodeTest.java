@@ -26,6 +26,7 @@ class ErrorCodeTest {
             "404, RESOURCE_NOT_FOUND",
             "405, METHOD_NOT_ALLOWED",
             "415, UNSUPPORTED_MEDIA_TYPE",
+            "409, DUPLICATE_RESOURCE",
             "500, INTERNAL_ERROR",
             // 매핑이 없는 상태: 5xx 는 서버 오류, 드문 4xx 는 입력 오류로 본다
             "503, INTERNAL_ERROR",

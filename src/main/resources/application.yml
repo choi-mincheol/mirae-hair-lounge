@@ -25,6 +25,44 @@ spring:
     suffix: .html
     encoding: UTF-8
 
+  # ===== DB (T00-04) =====
+  # 접속 주소·계정은 프로파일별 파일에 둔다. (local: 개발용 embedded PostgreSQL / prod: 환경변수)
+  # 계정 분리 (ISMS O-3, docs/08-table-spec.md 0.5)
+  #   - spring.datasource.* : 앱 실행 계정(mirae_app)   → 업무 테이블 DML 만 가능, 테이블 생성·삭제 불가
+  #   - spring.flyway.*     : 마이그레이션 계정(mirae_owner) → 스키마 소유자, DDL 은 이 계정만 실행
+  datasource:
+    hikari:
+      # 모든 커넥션의 기본 스키마를 mirae 로 고정 → SQL 에 스키마명을 붙이지 않아도 된다.
+      schema: mirae
+      # 1인 기업·PC 1대 운영이므로 커넥션은 5개면 충분하다. (기본 10 → PostgreSQL 자원 절약)
+      maximum-pool-size: 5
+      # 커넥션을 얻지 못하면 5초 만에 실패시켜 요청이 끝없이 대기하지 않게 한다. (기본 30초)
+      connection-timeout: 5000
+  flyway:
+    # mirae 스키마가 없으면 Flyway 가 마이그레이션 계정(mirae_owner) 소유로 만들고,
+    # 이력 테이블(flyway_schema_history)도 이 스키마에 둔다.
+    schemas: mirae
+    default-schema: mirae
+    locations: classpath:db/migration
+    # 실수로 "DB 전체 삭제(clean)" 명령이 실행되지 않도록 막는다. (운영 데이터 보호)
+    clean-disabled: true
+    placeholders:
+      # 마이그레이션 SQL 의 ${appUser} → 앱 실행 계정 이름. 권한 부여(GRANT) 대상으로 사용한다.
+      appUser: ${spring.datasource.username}
+
+# ===== MyBatis (T00-04) =====
+mybatis:
+  # SQL 은 XML Mapper 에 작성한다. (CLAUDE.md 5.3) — src/main/resources/mapper/{도메인}/*.xml
+  mapper-locations: classpath:mapper/**/*.xml
+  configuration:
+    # DB 컬럼 snake_case → Java 필드 camelCase 자동 매핑 (예: product_name → productName)
+    map-underscore-to-camel-case: true
+    # DTO 를 record 로 쓰므로, 생성자 인자를 "순서"가 아닌 "이름"으로 매핑한다.
+    # → SELECT 컬럼 순서를 바꿔도 값이 엉뚱한 필드에 들어가지 않는다. (컴파일 시 -parameters 옵션 필요, Boot 플러그인이 자동 설정)
+    arg-name-based-constructor-auto-mapping: true
+    # SQL 하나가 30초를 넘기면 중단한다. (잘못된 조회로 DB 가 오래 묶이는 것을 방지)
+    default-statement-timeout: 30
+
 server:
   port: 8080
   # 오류 응답에 내부 정보를 노출하지 않는다. (ISMS W-6, T00-03)

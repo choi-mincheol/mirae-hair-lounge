@@ -212,7 +212,7 @@ erDiagram
 
 | 버전 | 파일 | Task |
 |---|---|---|
-| V1 | `V1__create_schema.sql` (스키마 생성만) | T00-04 |
+| V1 | `V1__create_schema.sql` (스키마 권한 설정 — `mirae` 스키마 자체는 Flyway 가 `spring.flyway.schemas` 로 생성) | T00-04 ✅ |
 | V2 | `V2__create_app_user_and_login_history.sql` (password_history 포함) | T01-01 |
 | V3 | `V3__create_product_and_category.sql` | T03-01 |
 | V4 | `V4__create_customer.sql` | T04-01 |
