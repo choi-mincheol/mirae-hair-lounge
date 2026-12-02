@@ -1,0 +1,104 @@
+# 문제 해결 — 이 프로젝트 (미래미용마트 ERP)
+
+> 실패하면 원인을 추측하기 전에 먼저 검색한다: `grep -rn "핵심 단어" .claude/stacks/ .claude/project/troubleshooting/`
+> - **스택 공통 함정**(Spring Boot 4·MyBatis·PostgreSQL·Security·Redis·Thymeleaf): [`.claude/stacks/spring-boot4-mybatis-pg/troubleshooting/`](../../stacks/spring-boot4-mybatis-pg/troubleshooting/README.md) — `S-0XX`
+> - **이 프로젝트 고유 함정**: 이 파일 아래 — `P-0XX`
+> - 새 함정: 프로젝트와 무관한 스택 일반이면 스택 팩에 `S-`, 이 프로젝트에만 해당하면 여기에 `P-` (분류 규칙: `.claude/harness/maintenance.md`)
+
+## 스택 항목 ↔ 이 프로젝트 (출처 · 재발 방지 테스트)
+> 이전 번호(TS-0XX)는 작업 기록·테스트 기록에 남아 있는 번호. 스택 팩에는 프로젝트 정보를 넣지 않으므로 출처·재발 방지는 여기서 연결한다.
+
+| 스택 항목 | 이전 번호 | 이 프로젝트 출처 | 재발 방지 (이 프로젝트) |
+|---|---|---|---|
+| S-001 | TS-001 | T00-03 | `MiraeApplicationTests#jsonResponseDeclaresUtf8Charset` |
+| S-002 | TS-002 | T00-04, T00-05 | - |
+| S-003 | TS-003 | T00-02, T00-03 | - |
+| S-004 | TS-004 | T01-02, T02-02 | - |
+| S-005 | TS-005 | T01-07 | `EnvFileEncodingTest` |
+| S-006 | TS-006 | T02-02 (`TemporaryPasswordGenerator`) | - |
+| S-007 | TS-025 | T00-06 | `SecurityHeadersTest`, `DevLoginPropertiesTest` |
+| S-010 | TS-010 | T01-01 | - |
+| S-011 | TS-011 | T01-01, T01-08 | - |
+| S-012 | TS-012 | T02-01 | - |
+| S-013 | TS-013 | T02-01 | - |
+| S-014 | TS-014 | T00-04 | - |
+| S-015 | TS-015 | T00-04, T01-01 | - |
+| S-016 | TS-016 | T00-04 | - |
+| S-020 | TS-020 | T01-06 | - |
+| S-021 | TS-021 | T01-04, T01-04-fix1 | `CsrfRealServerIntegrationTest` (화면 기능마다 흐름 추가 — `.claude/project/recipes/new-menu.md` 완료 체크리스트) |
+| S-022 | TS-022 | T01-04-fix1 (사용자 신고) | `CsrfRealServerIntegrationTest#authenticatedRequestsKeepCsrfToken` 외 3건 · `.claude/project/01-invariants.md` |
+| S-023 | TS-023 | T01-04-fix1 | `CsrfRealServerIntegrationTest#csrfTokenRotatesOnlyOnLoginSuccess` |
+| S-024 | TS-024 | T00-03 → T01-04 | `ErrorDispatchIntegrationTest` |
+| S-025 | TS-026 | T01-05 | - |
+| S-026 | TS-027 | T01-06, T02-02 | - |
+| S-027 | TS-061 | T01-05 | - |
+| S-030 | TS-030 | T01-03, T01-08 | `LoginFlowIntegrationTest`, `LoginHistoryRecorderTest#usesRequiresNew` |
+| S-031 | TS-031 | T02-02 | - |
+| S-033 | TS-033 | T02-01, T02-02 | `UserSearchMapperTest`(고유 접두어) |
+| S-034 | TS-034 | T02-01 | - |
+| S-035 | TS-035 | T01-05, T01-06, T01-08 | P-003 참고 |
+| S-036 | TS-037 | T01-05 | - |
+| S-037 | TS-038 | T01-04 | - |
+| S-038 | TS-040 | T02-01, T00-06(화면 본문 문구 오탐) | - |
+| S-039 | TS-041 | T02-03 | - |
+| S-040 | TS-039 | T00-05 | - |
+| S-050 | TS-050 | T00-03 | - |
+| S-051 | TS-051 | T00-06 | `TemplateSecurityRulesTest` |
+| S-052 | TS-052 | T00-03 | - |
+| S-060 | TS-060 | T01-03 | - |
+| S-061 | TS-062 | T00-05 | `RedisConfigTest` |
+| S-070 | TS-070 | T00-04 | - |
+| S-071 | TS-073 | T00-04 | - |
+| S-017 | - | T02-01 | `UserSearchMapperTest#sorting`, `PagingTest#sortRejectsUnknown` |
+| S-018 | - | T02-01 | `UserQueryServiceTest#likePatternEscapes`, `UserSearchMapperTest#wildcardsAreLiteral` |
+| S-019 | - | T02-02 | `UserMapperTest#lockActiveAdmins`, `UserCommandServiceTest#demoteWhenAnotherAdminExists` |
+| S-028 | - | T01-02 | `JwtProviderTest` |
+| S-029 | - | T00-06 | `DashboardControllerTest`(meta 토큰) |
+| S-032 | - | T01-03 | `LoginServiceTest#unknownLoginIdFailsLikeWrongPassword` |
+| S-053 | - | T02-03 | - |
+| S-072 | - | T00-04 | `LocalDevDatabaseConfigTest` |
+
+## 이 프로젝트 고유 항목
+
+### P-001 테스트 실행 기록(HTML)이 부분 실행 결과로 남았다
+- **증상**: `testRecord` 로 만든 기록의 테스트 수가 전체보다 적음
+- **원인**: 직전 실행이 "일부러 고장 내기" 같은 부분 실행(`--tests`)이었음 — `testRecord` 는 마지막 실행 결과를 기록
+- **해결**: `testRecord` 직전 실행은 반드시 전체 `caffeinate -i ./gradlew clean build` (`gradle/test-record.gradle`)
+- **출처**: T01-04 (기록 정정 커밋)
+
+### P-002 로그인 통합 테스트가 갑자기 401
+- **원인**: IP 당 분당 20회 로그인 요청 제한 + 1초 지연 (`LoginRateLimiter`, `mirae.auth.rate-limit-*`)
+- **해결**: 테스트 속성 `mirae.auth.rate-limit-delay=0s`, 요청마다 다른 `remoteAddr` (`r.setRemoteAddr("xx-" + UUID)`)
+- **출처**: T01-03
+
+### P-003 테스트 후 Redis 15번 DB 에 키가 남는다 (S-035 의 이 프로젝트 키 목록)
+- **이 프로젝트가 만드는 키**: `auth:session:{sid}`(로그인), `auth:user-sessions:{userId}`(로그인 — 사용자별 목록), `auth:blacklist:{jti}`(로그아웃), `auth:login-rate:{ip}`(로그인 시도)
+- **해결**: 로그인 성공 시 세션 키 자동 등록, 로그아웃 테스트는 블랙리스트 키 등록, 사용자 ID 고유. 확인: `REDISCLI_AUTH=… redis-cli -n 15 --scan`
+- **출처**: T01-05, T01-06, T01-08
+
+### P-004 health 테스트가 "expected 200 but was 503"
+- **원인**: 로컬 Redis 꺼짐 → 같은 빌드의 `RedisIntegrationTest` 실패 메시지가 해결 방법 안내 (S-040)
+- **해결**: `brew services start redis`
+- **출처**: T00-05
+
+### P-005 개발 서버 기동 시 DB 포트 사용 중 (S-070)
+- **해결**: `LocalDevDatabaseStarter` 가 기동 로그에 남은 PID·종료 방법을 안내하고 중단 — 확인 후 종료. 서버 종료는 IntelliJ Stop 한 번
+- **출처**: T00-04
+
+### P-006 AI 가 서버를 직접 띄워 확인하려 함
+- **규칙**: AI 는 `bootRun` 등으로 서버를 띄우지 않는다 (CLAUDE.md 규칙 5, 사용자 지시 2026-12-01). 검증은 자동 테스트(필요하면 RANDOM_PORT 실제 서버 테스트), 사람 확인은 IntelliJ `MiraeApplication` 실행 안내
+
+### P-007 커밋에 비밀 값이 섞일 위험
+- **해결**: 커밋 전 `git diff --cached` 에서 `~/.mirae/mirae.env` 의 `MIRAE_JWT_SECRET`·`MIRAE_REDIS_PASSWORD` 값과 개발 비밀번호가 0건인지 확인 (SKILL 7단계, 하네스 원칙)
+
+### P-008 `mirae.env` 의 한글 값(관리자 이름 등)이 깨진다 (S-005 적용)
+- **해결**: `application-local.yml` 의 `spring.config.import: optional:file:${user.home}/.mirae/mirae.env[.properties][encoding=utf-8]`
+- **재발 방지**: `EnvFileEncodingTest`
+- **출처**: T01-07
+
+## P 항목 추가 형식
+```markdown
+### P-0XX 한 줄 증상
+- **증상** / **원인** / **해결** / **재발 방지**(테스트·규칙) / **출처**(TaskID)
+```
+스택 일반 함정을 새로 겪었으면 스택 팩에 `S-` 항목을 추가하고, 위 표에 한 줄(출처·재발 방지) 추가한다.

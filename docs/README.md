@@ -13,8 +13,11 @@
 | 08 | [DB 테이블 정의서](08-table-spec.md) | 테이블별 컬럼·타입·제약·인덱스, DB 계정 권한 (설계 기준) |
 | - | [**생성된 테이블 명세서 · DDL**](tables/README.md) | 실제 생성된 테이블마다 명세 + DDL (`docs/tables/`) |
 | 09 | [Redis 활용 가이드](09-redis-guide.md) | Redis 입문 설명, 키 설계, 기능별 사용 흐름, 코드 구조 (입문자용) |
-| - | [**개발 지침 (AI 하네스)** → `.claude/guides/`](../.claude/guides/README.md) | 하네스 지도·불변 규칙(자동 로드), 현재 구조, 공통 부품, 테스트 기준, 레시피 — **AI 가 반드시 따르는 지침** (`.claude` 는 숨김 폴더 — IntelliJ·GitHub 에서는 보임) |
-| - | [**문제 해결 모음** → `.claude/guides/troubleshooting/`](../.claude/guides/troubleshooting/README.md) | 겪었던 실패의 증상 → 원인 → 해결 → 재발 방지 — 분야별 8개 파일 |
+| - | [**AI 개발 하네스 ① 범용** → `.claude/harness/`](../.claude/harness/README.md) | 원칙(자동 로드)·지침 유지보수 규칙·템플릿(CLAUDE.md·계획서·작업 기록·보고·보안 체크리스트) — **다른 프로젝트에 재사용** |
+| - | [**② 스택 공통** → `.claude/stacks/spring-boot4-mybatis-pg/`](../.claude/stacks/spring-boot4-mybatis-pg/README.md) | Spring Boot 4·MyBatis·PostgreSQL·Security·Redis·Thymeleaf 공통 패턴과 함정(S-) — 같은 스택 프로젝트에 재사용 |
+| - | [**③ 이 프로젝트** → `.claude/project/`](../.claude/project/README.md) | 하네스 구성·불변 규칙(자동 로드), 현재 구조, 공통 부품, 테스트 기준, 레시피, 고유 함정(P-) |
+
+> `.claude` 는 숨김 폴더 — Finder 에서는 `Cmd+Shift+.`, IntelliJ·GitHub 에서는 그대로 보인다.
 
 ## 메뉴별 기능 설계서
 | 메뉴 | 문서 | 기능 ID |
@@ -30,7 +33,7 @@
 | M09 | [시스템 관리](menus/M09-system.md) | F-SYS |
 
 ## Task 작업 기록
-- [작업 기록 템플릿](tasks/_TEMPLATE.md)
+- [작업 기록 템플릿](../.claude/harness/templates/task-record.md) (하네스 범용 템플릿)
 - [T00-01 프로젝트 규칙·설계 문서](tasks/T00-01.md)
 - [T00-02 Gradle / Spring Boot 프로젝트 생성](tasks/T00-02.md)
 - [T00-03 공통 오류 처리 (ProblemDetail)](tasks/T00-03.md)
@@ -38,6 +41,7 @@
 - [T00-05 Redis 연결 설정 + 연결 테스트](tasks/T00-05.md)
 - [T00-06 공통 레이아웃·CSS·api.js·보안 헤더](tasks/T00-06.md)
 - [T00-07 AI 개발 하네스 문서 (개발 가이드·문제 해결 모음)](tasks/T00-07.md)
+- [T00-08 하네스 3층 구조 — 범용·스택·프로젝트 (재사용용)](tasks/T00-08.md)
 - [T01-01 사용자·접속기록 스키마, UserMapper, 비밀번호 정책, BCrypt](tasks/T01-01.md)
 - [T01-02 JwtProvider (발급·검증, 시크릿 필수)](tasks/T01-02.md)
 - [T01-03 로그인 API + 실패 잠금 + IP 요청 제한](tasks/T01-03.md)

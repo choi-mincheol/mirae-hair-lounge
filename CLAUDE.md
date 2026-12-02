@@ -2,11 +2,13 @@
 
 > 이 파일은 AI(Claude)가 이 저장소에서 작업할 때 **항상 먼저 읽고 지켜야 하는 규칙**입니다.
 > 이 프로젝트의 코드는 AI가 작성하고, 사람(검토자)은 검토합니다.
-> 기능 개발의 구체적인 절차는 `.claude/skills/mirae-task/SKILL.md` 를 따릅니다.
-> **개발 지침은 `.claude/guides/`** — 아래 두 지침은 매 대화에 자동으로 함께 읽힌다 (건너뛸 수 없음). 나머지는 8장 "작업 유형별 필수 지침" 표대로 읽는다.
+> 기능 개발의 구체적인 절차는 `.claude/skills/dev-task/SKILL.md` (범용 절차 — 이 프로젝트의 값은 11장 "프로젝트 설정") 를 따릅니다.
+> **AI 개발 하네스는 3층**: `.claude/harness/`(범용) · `.claude/stacks/spring-boot4-mybatis-pg/`(스택 공통) · `.claude/project/`(이 프로젝트) — 설명: `.claude/harness/README.md`
+> 아래 ★ 세 지침은 매 대화에 자동으로 함께 읽힌다 (건너뛸 수 없음). 나머지는 8장 "작업 유형별 필수 지침" 표대로 읽는다. 우선순위: 이 파일 > project > stacks > harness.
 
-@.claude/guides/00-harness.md
-@.claude/guides/01-invariants.md
+@.claude/harness/principles.md
+@.claude/project/00-harness.md
+@.claude/project/01-invariants.md
 
 ---
 
@@ -24,7 +26,7 @@
 
 AI의 역할: 15년차 기획/개발자 관점으로 **효율적인 개발·운영, 편리한 사용성**을 고민하며 기획과 개발을 진행한다.
 
-**운영 방식 (2026-12-02 사용자 지시)**: 이 프로젝트는 포트폴리오로 끝내지 않고 **AI 가 계속 개발·유지보수**한다. 저장소의 규칙(이 파일)·절차(SKILL.md)·개발 지침(`.claude/guides/`)·자동 가드 테스트가 AI 의 작업 하네스다. 하네스가 실제 코드와 어긋나지 않게 유지하는 것도 작업 범위에 포함된다.
+**운영 방식 (2026-12-02 사용자 지시)**: 이 프로젝트는 포트폴리오로 끝내지 않고 **AI 가 계속 개발·유지보수**한다. 저장소의 규칙(이 파일)·절차(SKILL.md)·3층 지침(`.claude/harness/`·`stacks/`·`project/`)·자동 가드 테스트가 AI 의 작업 하네스다. 범용·스택 층은 회사 프로젝트 등 다른 프로젝트에도 재사용한다 (2026-12-02 사용자 지시 — 범용·스택 층에 이 프로젝트 정보를 넣지 않는다). 하네스가 실제 코드와 어긋나지 않게 유지하는 것도 작업 범위에 포함된다.
 
 ---
 
@@ -187,24 +189,25 @@ src/main/resources
 2. **계획 + 변경 대상 파일 목록 + 승인 필요 항목**을 제시하고 승인 대기
 3. 승인 후 `feature/{TaskID}-{요약}` 브랜치에서 구현 (기능 1개만, 지침의 공통 부품·레시피·본보기를 따른다)
 4. 테스트 작성 → `./gradlew clean build` 성공 확인 → **사용자에게 IntelliJ `MiraeApplication` 실행 후 육안 확인 방법 안내** (AI 는 서버를 띄우지 않음)
-   - 예상과 다른 실패 → **먼저 `.claude/guides/troubleshooting/` 검색**, 새 원인이면 그 분야 파일에 `TS-0XX` 항목 추가
-5. `docs/tasks/{TaskID}.md` 작업 기록 작성, 로드맵 상태 갱신, **지침 갱신** (`.claude/guides/README.md` 의 갱신 규칙 — 같은 커밋)
+   - 예상과 다른 실패 → **먼저 문제 해결 모음 검색** (`grep -rn "핵심 단어" .claude/stacks/ .claude/project/troubleshooting/`), 새 원인이면 스택 일반은 `S-`, 이 프로젝트 고유는 `P-` 로 추가
+5. `docs/tasks/{TaskID}.md` 작업 기록 작성, 로드맵 상태 갱신, **지침 갱신** (`.claude/harness/maintenance.md` — 같은 커밋)
 6. task 단위 커밋 (Conventional Commits, 한글 메시지, `[TaskID]` 포함)
 7. **완료 보고** 후 푸시 여부를 사용자에게 확인 (지시가 있을 때만 푸시)
 
-### 작업 유형별 필수 지침 (`.claude/guides/`)
-> ★ 표시(00·01)는 이미 자동으로 읽혀 있다. 아래는 해당 작업 전에 **반드시 읽고**, 계획서의 **"참고한 지침"** 에 파일명을 적는다.
+### 작업 유형별 필수 지침 (`.claude/`)
+> ★(`harness/principles.md`, `project/00-harness.md`, `project/01-invariants.md`)는 이미 자동으로 읽혀 있다. 아래는 해당 작업 전에 **반드시 읽고**, 계획서의 **"참고한 지침"** 에 파일명을 적는다.
 
 | 작업 유형 | 반드시 읽을 지침 |
 |---|---|
-| 모든 코드 작업 (공통) | `02-structure.md`, `03-common-parts.md`, `04-testing.md` |
-| 새 메뉴·화면·API (CRUD) | 공통 + `recipes/new-menu.md` (완료 체크리스트까지) |
-| 테이블 추가·변경 (승인 필요) | 공통 + `recipes/new-table.md` |
-| 설정값·의존성 추가 (의존성은 승인 필요) | 공통 + `recipes/config-deps.md` |
-| 인증·보안·세션·CSRF 코드 수정 (승인 필요) | 공통 + `01-invariants.md` 재확인 + `troubleshooting/security-auth.md` + `docs/02-architecture.md` 4장 |
-| 버그 수정 | 공통 + `troubleshooting/` 에서 증상 검색 (먼저) |
-| 문서만 수정 | `.claude/guides/README.md` (갱신 규칙) |
-| 빌드·테스트 실패 (작업 중 언제든) | `troubleshooting/README.md` → 해당 분야 파일 |
+| 모든 코드 작업 (공통) | `project/02-structure.md`, `project/03-common-parts.md`, `project/04-testing.md` |
+| 새 메뉴·화면·API (CRUD) | 공통 + `project/recipes/new-menu.md` (완료 체크리스트까지) |
+| 테이블 추가·변경 (승인 필요) | 공통 + `project/recipes/new-table.md` |
+| 설정값·의존성 추가 (의존성은 승인 필요) | 공통 + `project/recipes/config-deps.md` |
+| 인증·보안·세션·CSRF 코드 수정 (승인 필요) | 공통 + `project/01-invariants.md` 재확인 + `stacks/spring-boot4-mybatis-pg/troubleshooting/security-web.md` + `stacks/spring-boot4-mybatis-pg/patterns.md` 3장 + `docs/02-architecture.md` 4장 |
+| 프로젝트 지침에 없는 영역의 설계 | 공통 + `stacks/spring-boot4-mybatis-pg/patterns.md` |
+| 버그 수정 | 공통 + 문제 해결 모음 검색 (먼저 — `stacks/…/troubleshooting/`, `project/troubleshooting/`) |
+| 문서·지침만 수정 | `harness/maintenance.md` (3층 분류·갱신 규칙) |
+| 빌드·테스트 실패 (작업 중 언제든) | `stacks/spring-boot4-mybatis-pg/troubleshooting/README.md`, `project/troubleshooting/README.md` |
 
 ### 커밋 메시지 형식
 ```
@@ -234,8 +237,10 @@ type: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`, `build`
 | 문서 | 경로 |
 |---|---|
 | 문서 목차 | `docs/README.md` |
-| **개발 지침 (AI 하네스: 하네스 지도·불변 규칙·구조·공통 부품·테스트 기준·레시피)** | `.claude/guides/` (목차: `.claude/guides/README.md`) — 00·01 자동 로드, 나머지는 8장 표대로 |
-| **문제 해결 모음 (증상 → 원인 → 해결)** | `.claude/guides/troubleshooting/` — 실패 시 먼저 검색, 새 함정은 추가 |
+| **하네스 ① 범용 (원칙·유지보수 규칙·템플릿)** | `.claude/harness/` (설명: `.claude/harness/README.md`) — 다른 프로젝트에 재사용 |
+| **하네스 ② 스택 (Spring Boot 4·MyBatis·PostgreSQL 공통 패턴·함정 S-)** | `.claude/stacks/spring-boot4-mybatis-pg/` — 같은 스택 프로젝트에 재사용 |
+| **하네스 ③ 프로젝트 (구조·공통 부품·불변 규칙·레시피·고유 함정 P-)** | `.claude/project/` (목차: `.claude/project/README.md`) |
+| 작업 절차 (범용) | `.claude/skills/dev-task/SKILL.md` |
 | 요구사항 / 추천 기능 | `docs/01-requirements.md` |
 | 아키텍처 / 인증 흐름 | `docs/02-architecture.md` |
 | DB 설계 (개념 / ERD) | `docs/03-database.md` |
@@ -247,5 +252,28 @@ type: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`, `build`
 | 개인 PC 운영 가이드 | `docs/06-local-pc-operation.md` |
 | 개발 로드맵 (Task 목록) | `docs/07-roadmap.md` |
 | 메뉴별 기능 설계서 | `docs/menus/M01 ~ M09` |
-| Task 작업 기록 | `docs/tasks/{TaskID}.md` |
+| Task 작업 기록 | `docs/tasks/{TaskID}.md` (템플릿: `.claude/harness/templates/task-record.md`) |
 | **테스트 실행 기록 (HTML)** | `docs/test-reports/{TaskID}.html` — `./gradlew testRecord -PtaskId=...` 로 생성 (목록: `docs/test-reports/README.md`) |
+
+---
+
+## 11. 프로젝트 설정 (하네스 매개변수)
+
+> 범용 절차(`.claude/skills/dev-task/SKILL.md`)가 `{설정: 키}` 로 참조하는 이 프로젝트의 값.
+
+| 키 | 값 |
+|---|---|
+| 작업 목록(로드맵) | `docs/07-roadmap.md` |
+| 기능 설계 문서 | `docs/menus/Mxx-*.md` (+ 필요 시 `docs/03-database.md`, `docs/04-api-spec.md`, `docs/05-security-isms.md`) |
+| 브랜치 형식 | `feature/{TaskID}-{요약}` (문서 작업은 `docs/{TaskID}-{요약}`) |
+| 빌드·테스트 명령 | `caffeinate -i ./gradlew clean build` (긴 빌드 중 맥 잠자기 방지) |
+| 빌드 전제 | 로컬 Redis 실행 중 (`brew services start redis` — 꺼져 있으면 테스트 실패), PostgreSQL 설치 불필요(embedded 자동), 비밀 값 `~/.mirae/mirae.env` |
+| 테스트 실행 기록 | `./gradlew testRecord -PtaskId={TaskID} -Pchanged={이번 task 테스트 클래스,쉼표} -Pfailures={작업 중 실패 메모 파일} -Pnotes={추가 검증 메모 파일}` → `docs/test-reports/{TaskID}.html` + `docs/test-reports/README.md` 목록 (`gradle/test-record.gradle`). **직전 실행은 전체 clean build** (P-001) |
+| 테스트 데이터 정리 확인 | Redis 15번 DB 남은 키 0개 (`REDISCLI_AUTH=… redis-cli -n 15 --scan`, P-003) |
+| 작업 기록 위치 | `docs/tasks/{TaskID}.md` (템플릿 `.claude/harness/templates/task-record.md`), 목록 `docs/README.md` |
+| 테이블 문서 규칙 | 신규·변경 테이블은 `docs/tables/{테이블명}.md` 명세 + DDL (양식 예: `docs/tables/app_user.md`) + `docs/tables/README.md` 목록 — `TableDocsCoverageTest` 가 강제 |
+| AI 의 서버 기동 | **금지** (2026-12-01 사용자 지시) — 검증은 자동 테스트(필요하면 RANDOM_PORT 실제 서버 테스트) |
+| 사람의 직접 확인 방법 | ① IntelliJ 에서 `MiraeApplication` 실행 (local 프로파일, `127.0.0.1:8080`, 개발 DB 자동 기동) ② 콘솔 로그 확인 (`Started MiraeApplication`, Redis 연결 확인) ③ 접속 URL·확인할 화면/동작과 기대 결과 ④ 로그인: 초기 관리자 `admin`(비밀번호는 사용자가 정함 — **대화에 쓰지 않는다**) ⑤ 종료: IntelliJ Stop 한 번 (연타·`kill -9` 금지) |
+| 비밀 값 점검 대상 | `~/.mirae/mirae.env` 의 `MIRAE_JWT_SECRET`·`MIRAE_REDIS_PASSWORD` 값, 개발 비밀번호 — staged diff 에서 0건 (값을 출력하지 않고 개수만 확인) |
+| 운영 실행·배포 | prod 프로파일 기동·jar 배포는 명시적 지시가 있을 때만 |
+
