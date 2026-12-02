@@ -2,6 +2,12 @@ package com.hairlounge.mirae.domain.user.mapper;
 
 import com.hairlounge.mirae.domain.user.domain.AppUser;
 import com.hairlounge.mirae.domain.user.domain.UserRole;
+import com.hairlounge.mirae.domain.user.domain.UserSortColumn;
+import com.hairlounge.mirae.domain.user.dto.UserSummaryResponse;
+import com.hairlounge.mirae.global.common.PageRequest;
+import com.hairlounge.mirae.global.common.Sort;
+import java.util.List;
+import com.hairlounge.mirae.domain.user.domain.UserStatus;
 import org.apache.ibatis.annotations.Mapper;
 
 import org.apache.ibatis.annotations.Param;
@@ -74,4 +80,41 @@ public interface UserMapper {
 
     /** 로그인 성공을 기록한다. 실패 횟수 0, 잠금 해제, 최근 로그인 시각 갱신. */
     int recordLoginSuccess(@Param("userId") long userId, @Param("now") OffsetDateTime now);
+
+    /**
+     * 사용자 목록을 조회한다. (T02-01) 비밀번호 해시는 읽지 않는다.
+     *
+     * @param sort   정렬 (허용 목록 enum — XML 에서 컬럼명으로 바꾼다). 같은 값이면 사용자 ID 순
+     * @param limit  가져올 행 수 (페이지 크기)
+     * @param offset 건너뛸 행 수 ({@link PageRequest#offset()})
+     */
+    List<UserSummaryResponse> search(@Param("cond") UserSearchCondition condition, @Param("sort") Sort<UserSortColumn> sort,
+                                     @Param("limit") int limit, @Param("offset") long offset);
+
+    /** 목록 조회 조건에 맞는 전체 건수 (T02-01) */
+    long count(@Param("cond") UserSearchCondition condition);
+
+    /**
+     * 비활성이 아닌 관리자 행을 사용자 ID 순으로 잠그고 ID 를 돌려준다. (T02-02 — "마지막 관리자" 확인용)
+     *
+     * <p>두 관리자가 동시에 서로를 강등하는 경쟁을 막는다: 먼저 온 트랜잭션이 끝날 때까지 다음 트랜잭션은 기다렸다가
+     * 바뀐 결과로 다시 센다. 항상 같은 순서(user_id)로 잠가 교착 상태를 피한다.</p>
+     */
+    List<Long> lockActiveAdmins();
+
+    /**
+     * 관리자가 사용자 정보를 바꾼다. (T02-02) null 인 항목은 그대로 둔다.
+     *
+     * @param clearLock true 면 실패 횟수 0·잠금 해제 시각 비움 (잠금 해제·재활성화)
+     */
+    int updateByAdmin(@Param("userId") long userId, @Param("userName") String userName, @Param("role") UserRole role,
+                      @Param("status") UserStatus status, @Param("clearLock") boolean clearLock,
+                      @Param("now") OffsetDateTime now, @Param("updatedBy") long updatedBy);
+
+    /**
+     * 관리자가 비밀번호를 초기화한다. (T02-02) 임시 비밀번호 해시 저장, 첫 로그인 변경 강제, 실패 횟수 0,
+     * 잠긴 계정은 잠금 해제(비활성 계정은 그대로).
+     */
+    int resetPasswordByAdmin(@Param("userId") long userId, @Param("passwordHash") String passwordHash,
+                             @Param("now") OffsetDateTime now, @Param("updatedBy") long updatedBy);
 }

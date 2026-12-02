@@ -10,6 +10,9 @@ import org.mybatis.spring.boot.test.autoconfigure.MybatisTest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import javax.sql.DataSource;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -30,6 +33,13 @@ class UserMapperTest {
 
     @Autowired
     private UserMapper userMapper;
+
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    void setDataSource(DataSource dataSource) {
+        this.jdbcTemplate = new JdbcTemplate(dataSource);
+    }
 
     @Test
     @DisplayName("사용자를 등록하면 DB 가 만든 사용자 ID 가 파라미터에 채워진다")
@@ -215,6 +225,82 @@ class UserMapperTest {
         assertThat(user.mustChangePassword()).isFalse();
         assertThat(user.passwordChangedAt()).isAtSameInstantAs(now);
         assertThat(user.updatedBy()).isEqualTo(param.getUserId());
+    }
+
+    // ===== T02-02 관리자 수정·초기화·관리자 잠금 =====
+
+    @Test
+    @DisplayName("관리자 수정: 보낸 항목만 바뀌고, clearLock 이면 실패 횟수·잠금 시각을 비운다")
+    void updateByAdmin() {
+        long userId = insertLocked("adminupd01");
+        OffsetDateTime now = OffsetDateTime.of(2026, 12, 2, 10, 0, 0, 0, ZoneOffset.UTC);
+
+        userMapper.updateByAdmin(userId, null, null, UserStatus.ACTIVE, true, now, 99L);
+
+        AppUser unlocked = userMapper.findById(userId).orElseThrow();
+        assertThat(unlocked.status()).isEqualTo(UserStatus.ACTIVE);
+        assertThat(unlocked.failedLoginCount()).isZero();
+        assertThat(unlocked.lockedUntil()).isNull();
+        assertThat(unlocked.userName()).isEqualTo("테스트");
+        assertThat(unlocked.role()).isEqualTo(UserRole.USER);
+        assertThat(unlocked.updatedBy()).isEqualTo(99L);
+
+        userMapper.updateByAdmin(userId, "새이름", UserRole.ADMIN, null, false, now, 99L);
+        AppUser renamed = userMapper.findById(userId).orElseThrow();
+        assertThat(renamed.userName()).isEqualTo("새이름");
+        assertThat(renamed.role()).isEqualTo(UserRole.ADMIN);
+        assertThat(renamed.status()).isEqualTo(UserStatus.ACTIVE);
+    }
+
+    @Test
+    @DisplayName("비밀번호 초기화: 새 해시·변경 강제·실패 0, 잠긴 계정은 ACTIVE, 비활성 계정은 그대로")
+    void resetPasswordByAdmin() {
+        long locked = insertLocked("adminrst01");
+        long disabled = insertLocked("adminrst02");
+        jdbcTemplate.update("UPDATE app_user SET status = 'DISABLED' WHERE user_id = ?", disabled);
+        OffsetDateTime now = OffsetDateTime.of(2026, 12, 2, 10, 0, 0, 0, ZoneOffset.UTC);
+
+        userMapper.resetPasswordByAdmin(locked, "{bcrypt}temp", now, 99L);
+        userMapper.resetPasswordByAdmin(disabled, "{bcrypt}temp", now, 99L);
+
+        AppUser a = userMapper.findById(locked).orElseThrow();
+        assertThat(a.passwordHash()).isEqualTo("{bcrypt}temp");
+        assertThat(a.mustChangePassword()).isTrue();
+        assertThat(a.passwordChangedAt()).isAtSameInstantAs(now);
+        assertThat(a.failedLoginCount()).isZero();
+        assertThat(a.lockedUntil()).isNull();
+        assertThat(a.status()).isEqualTo(UserStatus.ACTIVE);
+        assertThat(userMapper.findById(disabled).orElseThrow().status()).isEqualTo(UserStatus.DISABLED);
+    }
+
+    @Test
+    @DisplayName("관리자 행 잠금: 비활성이 아닌 관리자만(잠긴 관리자 포함) 사용자 ID 순으로 돌려준다")
+    void lockActiveAdmins() {
+        long active = insertWithRole("lockadm01", UserRole.ADMIN);
+        long lockedAdmin = insertWithRole("lockadm02", UserRole.ADMIN);
+        long disabledAdmin = insertWithRole("lockadm03", UserRole.ADMIN);
+        long normal = insertWithRole("lockusr01", UserRole.USER);
+        jdbcTemplate.update("UPDATE app_user SET status = 'LOCKED' WHERE user_id = ?", lockedAdmin);
+        jdbcTemplate.update("UPDATE app_user SET status = 'DISABLED' WHERE user_id = ?", disabledAdmin);
+
+        var ids = userMapper.lockActiveAdmins();
+
+        assertThat(ids).contains(active, lockedAdmin).doesNotContain(disabledAdmin, normal);
+        assertThat(ids).isSorted();
+    }
+
+    private long insertLocked(String loginId) {
+        UserInsertParam param = newUser(loginId, UserRole.USER);
+        userMapper.insert(param);
+        jdbcTemplate.update("UPDATE app_user SET status = 'LOCKED', failed_login_count = 5, locked_until = now() + interval '30 minutes' WHERE user_id = ?",
+                param.getUserId());
+        return param.getUserId();
+    }
+
+    private long insertWithRole(String loginId, UserRole role) {
+        UserInsertParam param = newUser(loginId, role);
+        userMapper.insert(param);
+        return param.getUserId();
     }
 
     private static UserInsertParam newUser(String loginId, UserRole role) {

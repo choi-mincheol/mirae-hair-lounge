@@ -19,6 +19,8 @@
 ⚠ 90일 이상 미접속 계정 1건 — 비활성화를 검토하세요.
 ```
 
+> T02-03 구현: 위 구성 + [접속] 필터(90일 이상 미접속), 경고의 [해당 계정 보기] 버튼, 본인 행 "나" 표시(역할·상태 변경·비번 초기화 불가), 임시 비밀번호 상태 표시, 등록·수정은 대화상자(`<dialog>`), 임시 비밀번호는 전용 대화상자에서 1회(복사 버튼, 닫으면 화면에서 삭제)
+
 ## 2. 기능 목록
 
 | ID | 기능 | 업무 규칙 |
@@ -33,11 +35,20 @@
 
 | 메서드 | URI | 요청 | 응답 |
 |---|---|---|---|
-| GET | `/api/v1/users?keyword=&role=&status=&page=&size=` | - | 200 페이지 |
+| GET | `/api/v1/users?keyword=&role=&status=&inactiveDays=&page=&size=&sort=` | - | 200 페이지 (T02-01: `inactiveDays`=N일 이상 미접속(로그인 기록 없으면 등록일 기준), `sort` 허용: loginId·userName·lastLoginAt·createdAt, 기본 createdAt,desc) |
 | GET | `/api/v1/users/{userId}` | - | 200 / 404 `USER_NOT_FOUND` |
-| POST | `/api/v1/users` | `{loginId, userName, role}` | 201 + Location, `{userId, temporaryPassword}` / 409 `LOGIN_ID_DUPLICATED` |
-| PATCH | `/api/v1/users/{userId}` | `{userName?, role?, status?}` | 200 / 409 `LAST_ADMIN_REQUIRED` |
-| PUT | `/api/v1/users/{userId}/password` | - | 200 `{temporaryPassword}` |
+| POST | `/api/v1/users` | `{loginId, userName, role}` | 201 + Location, `{userId, loginId, temporaryPassword}` / 409 `LOGIN_ID_DUPLICATED` |
+| PATCH | `/api/v1/users/{userId}` | `{userName?, role?, status?}` | 200 상세 / 400 (항목 없음·`LOCKED` 지정) / 409 `LAST_ADMIN_REQUIRED`·`SELF_CHANGE_NOT_ALLOWED` |
+| PUT | `/api/v1/users/{userId}/password` | - | 200 `{temporaryPassword}` / 409 `SELF_CHANGE_NOT_ALLOWED` |
+
+### T02-02 구현 규칙 (2026-12-02 사용자 승인)
+- 임시 비밀번호: SecureRandom 12자, 대·소문자·숫자·특수문자 각 1자 이상, 헷갈리는 글자(0 O 1 l I) 제외, 비밀번호 규칙 통과 보장. 응답에 1회만 (`Cache-Control: no-store`), 로그·DB 평문 미기록
+- 역할·상태가 바뀌면 대상의 **모든 세션 종료** (토큰의 역할·상태 즉시 반영 — 다시 로그인). 이름만 바꾸면 유지
+- 마지막 관리자 판단: 비활성이 아닌 관리자(잠긴 관리자 포함) 행을 `user_id` 순으로 `FOR UPDATE` 잠근 뒤 센다 — 동시 강등 경쟁 방지
+- 본인 계정: 역할 변경·비활성화·비밀번호 초기화 불가 (이름 변경 가능, 비밀번호는 `/my/password`)
+- `status: ACTIVE` 는 잠금 해제·재활성 모두 — 실패 횟수 0, 잠금 시각 비움
+- 비밀번호 초기화: 잠긴 계정은 함께 잠금 해제(비활성은 유지), 이전 해시는 이력에 보관(재사용 금지 대상)
+- 감사 로그(`UNLOCK`·`RESET_PW`)는 T08-01 에서 연결 — 그때까지 애플리케이션 로그(누가·무엇을, 비밀번호 제외)
 
 ## 4. 테스트 시나리오
 | # | 시나리오 | 기대 |

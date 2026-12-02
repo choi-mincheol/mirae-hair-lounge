@@ -60,6 +60,8 @@ public enum ErrorCode {
     // ===== 404 / 405 / 415 =====
     /** 요청한 URL 또는 대상이 없는 경우 (도메인별 "대상 없음"은 각 도메인 코드 사용) */
     RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, "대상 없음", "요청한 대상을 찾을 수 없습니다."),
+    /** 사용자 없음 (T02-01) */
+    USER_NOT_FOUND(HttpStatus.NOT_FOUND, "사용자 없음", "요청한 사용자를 찾을 수 없습니다."),
     /** URL 은 있으나 지원하지 않는 HTTP 메서드로 요청한 경우 (예: 조회 전용 URL 에 DELETE) */
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "지원하지 않는 요청 방식", "지원하지 않는 요청 방식입니다."),
     /** 지원하지 않는 Content-Type 으로 본문을 보낸 경우 (예: JSON API 에 form 데이터 전송) */
@@ -73,6 +75,13 @@ public enum ErrorCode {
      * Service 에서 미리 검사해 던진다. 이 코드는 동시 등록 같은 "사전 검사를 통과한 뒤의 충돌"을 위한 안전망이다.
      */
     DUPLICATE_RESOURCE(HttpStatus.CONFLICT, "중복된 데이터", "이미 등록된 데이터입니다. 입력값을 확인해 주세요."),
+    /** 이미 쓰는 아이디 (T02-02) */
+    LOGIN_ID_DUPLICATED(HttpStatus.CONFLICT, "아이디 중복", "이미 사용 중인 아이디입니다."),
+    /** 마지막 남은 관리자를 일반 사용자로 바꾸거나 비활성화하려 함 (T02-02) */
+    LAST_ADMIN_REQUIRED(HttpStatus.CONFLICT, "관리자 필요", "관리자가 최소 1명은 있어야 합니다. 다른 관리자를 먼저 지정해 주세요."),
+    /** 본인 계정의 역할 변경·비활성화·비밀번호 초기화 (T02-02) */
+    SELF_CHANGE_NOT_ALLOWED(HttpStatus.CONFLICT, "본인 계정 변경 불가",
+            "본인 계정의 역할·상태는 바꿀 수 없고 비밀번호는 [비밀번호 변경] 메뉴에서 바꿔 주세요."),
 
     // ===== 500 =====
     /** 예상하지 못한 서버 오류. 원인은 서버 로그에만 남기고 사용자에게는 일반 문구만 보여준다. (ISMS W-6) */

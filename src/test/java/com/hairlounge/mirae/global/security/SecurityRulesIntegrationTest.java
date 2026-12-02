@@ -160,9 +160,13 @@ class SecurityRulesIntegrationTest {
     }
 
     @Test
-    @DisplayName("관리자 → 사용자 관리 API 권한 통과 (아직 API 가 없어 404)")
+    @DisplayName("관리자 → 사용자 관리 API 권한 통과: 200 페이지 응답 (T02-01 에서 API 생성 — 이전에는 404)")
     void adminPassesAdminRule() throws Exception {
-        mockMvc.perform(get("/api/v1/users").cookie(tokenFor(UserRole.ADMIN))).andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/users").cookie(tokenFor(UserRole.ADMIN)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isArray())
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(20));
     }
 
     @Test

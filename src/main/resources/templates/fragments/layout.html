@@ -79,7 +79,11 @@
     <div sec:authorize="hasRole('ADMIN')">
         <p class="nav-section">관리자</p>
         <ul class="nav">
-            <li><span class="nav-link is-disabled" aria-disabled="true">사용자 관리 <span class="badge">준비 중</span></span></li>
+            <li>
+                <a class="nav-link" th:classappend="${active == 'admin-users'} ? 'is-active'"
+                   th:attr="aria-current=${active == 'admin-users'} ? 'page' : null"
+                   th:href="@{/admin/users}" href="/admin/users">사용자 관리</a>
+            </li>
             <li><span class="nav-link is-disabled" aria-disabled="true">감사 로그 <span class="badge">준비 중</span></span></li>
             <li><span class="nav-link is-disabled" aria-disabled="true">접속 기록 <span class="badge">준비 중</span></span></li>
         </ul>

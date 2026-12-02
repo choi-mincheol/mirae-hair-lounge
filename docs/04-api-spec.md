@@ -30,6 +30,7 @@ GET /api/v1/products?keyword=파마&categoryId=1&status=ON_SALE&page=0&size=20&s
 }
 ```
 - `size` 최대 100. `sort` 는 API별 허용 컬럼 화이트리스트만 가능 (그 외 400)
+- 구현 (T02-01): `global/common` — `PageRequest`(page·size 검증, offset), `PageResponse`, `Sort.parse`(허용 목록 enum `SortColumn` → 400 `INVALID_INPUT`, `errors[].field=sort`). Mapper XML 은 enum 값별 `<choose>` 로 컬럼명을 고른다 (`${}` 미사용)
 
 ---
 
