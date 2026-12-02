@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<!--/*
+  로그인 화면 — T01-04 (설계: docs/menus/M01-auth.md 1장)
+  - 폼 제출은 static/js/auth/login.js 가 가로채 로그인 API 를 호출한다 (CSP 때문에 인라인 스크립트·onclick 금지)
+  - 실패 문구는 서버가 준 문구만 보여 준다 (아이디·비밀번호 중 무엇이 틀렸는지 구분하지 않음, ISMS A-5)
+  - CSRF 토큰은 head 조각의 meta 태그로 api.js 에 전달된다
+*/-->
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('로그인')}"></head>
+<body class="auth-page">
+<main class="auth-card">
+    <p class="auth-logo" aria-hidden="true">M</p>
+    <h1 class="auth-title">미래미용마트 ERP</h1>
+    <p class="auth-desc">아이디와 비밀번호를 입력해 주세요.</p>
+
+    <p class="form-notice" role="status" th:if="${param.logout}">로그아웃되었습니다.</p>
+
+    <form id="login-form" class="form" novalidate>
+        <div class="form-field">
+            <label for="loginId">아이디</label>
+            <input id="loginId" name="loginId" class="input" type="text" maxlength="50"
+                   autocomplete="username" autocapitalize="off" spellcheck="false" required autofocus>
+        </div>
+        <div class="form-field">
+            <label for="password">비밀번호</label>
+            <input id="password" name="password" class="input" type="password" maxlength="100"
+                   autocomplete="current-password" required>
+        </div>
+        <p id="login-error" class="form-error" role="alert" hidden></p>
+        <button type="submit" id="login-submit" class="btn btn-primary btn-block">로그인</button>
+    </form>
+</main>
+
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:src="@{/js/auth/login.js}" src="/js/auth/login.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,239 @@
+package com.hairlounge.mirae.global.security;
+
+import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
+import com.hairlounge.mirae.domain.auth.service.LoginSession;
+import com.hairlounge.mirae.domain.auth.service.SessionStore;
+import com.hairlounge.mirae.domain.user.domain.UserRole;
+import com.hairlounge.mirae.domain.user.mapper.UserInsertParam;
+import com.hairlounge.mirae.domain.user.mapper.UserMapper;
+import com.hairlounge.mirae.global.security.jwt.JwtProvider;
+import com.hairlounge.mirae.support.db.UseEmbeddedPostgres;
+import jakarta.servlet.http.Cookie;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * 보안 규칙 통합 테스트 — 실제 SecurityConfig + JWT 쿠키 인증 + Redis 세션(로컬 Redis 15번 DB). (T01-04, ISMS A-10·W-3)
+ *
+ * <p>@WithMockUser 같은 가짜 인증이 아니라, 실제 로그인과 같은 Access Token 쿠키와 Redis 세션으로 요청한다.
+ * 아직 컨트롤러가 없는 주소(사용자 관리 API 등)는 "권한 검사를 통과하면 404, 막히면 401/403"으로 규칙을 확인한다.</p>
+ */
+@SpringBootTest(properties = {"spring.data.redis.database=15", "mirae.auth.rate-limit-delay=0s"})
+@AutoConfigureMockMvc
+@UseEmbeddedPostgres
+class SecurityRulesIntegrationTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+    @Autowired
+    private JwtProvider jwtProvider;
+    @Autowired
+    private SessionStore sessionStore;
+    @Autowired
+    private StringRedisTemplate redis;
+    @Autowired
+    private UserMapper userMapper;
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    private final List<String> redisKeys = new ArrayList<>();
+
+    @AfterEach
+    void cleanUp() {
+        redis.delete(redisKeys);
+    }
+
+    // ===== 로그인 없이 접근 가능한 주소 =====
+
+    @Test
+    @DisplayName("로그인 화면·정적 파일·상태 확인은 로그인 없이 열린다 (상태 확인은 상세 없이 UP/DOWN 만)")
+    void publicResources() throws Exception {
+        mockMvc.perform(get("/login")).andExpect(status().isOk());
+        mockMvc.perform(get("/css/app.css")).andExpect(status().isOk());
+        mockMvc.perform(get("/js/common/api.js")).andExpect(status().isOk());
+        mockMvc.perform(get("/favicon.svg")).andExpect(status().isOk());
+        mockMvc.perform(get("/actuator/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"))
+                .andExpect(jsonPath("$.components").doesNotExist());
+    }
+
+    // ===== 로그인 안 함 =====
+
+    @Test
+    @DisplayName("로그인 없이 API 호출 → 401 ProblemDetail(UNAUTHORIZED, code 가 최상위 필드)")
+    void anonymousApiGets401ProblemDetail() throws Exception {
+        mockMvc.perform(get("/api/v1/products").accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentType("application/problem+json;charset=UTF-8"))
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
+                .andExpect(jsonPath("$.instance").value("/api/v1/products"))
+                .andExpect(jsonPath("$.timestamp").isNotEmpty());
+    }
+
+    @Test
+    @DisplayName("로그인 없이 화면 → 로그인 화면으로 이동")
+    void anonymousScreenRedirectsToLogin() throws Exception {
+        mockMvc.perform(get("/dashboard")).andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/login"));
+    }
+
+    @Test
+    @DisplayName("Spring 기본 로그인 폼·HTTP Basic·기본 계정은 없다 (Basic 인증 헤더 → 401, 폼 로그인 POST /login → 처리되지 않고 로그인 화면으로)")
+    void noDefaultLoginMechanisms() throws Exception {
+        mockMvc.perform(get("/api/v1/products").header(HttpHeaders.AUTHORIZATION, "Basic dXNlcjp4"))
+                .andExpect(status().isUnauthorized());
+        MvcResult formLogin = mockMvc.perform(post("/login").with(csrf()).param("username", "user").param("password", "x"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/login"))
+                .andReturn();
+        assertThat(formLogin.getResponse().getCookie(AuthCookieWriter.ACCESS_TOKEN_COOKIE)).isNull();
+    }
+
+    // ===== 토큰 상태 =====
+
+    @Test
+    @DisplayName("유효한 토큰 + 세션 → 화면이 열리고 상단 바에 토큰의 사용자 이름이 보인다")
+    void validTokenOpensScreen() throws Exception {
+        Cookie at = tokenFor(UserRole.USER);
+
+        mockMvc.perform(get("/dashboard").cookie(at))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("보안테스트")));
+    }
+
+    @Test
+    @DisplayName("변조된 토큰 → 401")
+    void tamperedTokenRejected() throws Exception {
+        Cookie at = tokenFor(UserRole.USER);
+        Cookie tampered = new Cookie(at.getName(), at.getValue().substring(0, at.getValue().length() - 2) + "xx");
+
+        mockMvc.perform(get("/api/v1/products").cookie(tampered)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("Redis 세션이 없어진 토큰(로그아웃·유휴 만료) → 401")
+    void tokenWithoutSessionRejected() throws Exception {
+        Cookie at = tokenFor(UserRole.USER);
+        redis.delete(redisKeys);
+
+        mockMvc.perform(get("/api/v1/products").cookie(at)).andExpect(status().isUnauthorized());
+    }
+
+    // ===== 권한 (ISMS A-10) =====
+
+    @Test
+    @DisplayName("일반 사용자 → 사용자 관리 API 403 ProblemDetail(ACCESS_DENIED), 관리자 화면 403")
+    void userCannotAccessAdmin() throws Exception {
+        Cookie at = tokenFor(UserRole.USER);
+
+        mockMvc.perform(get("/api/v1/users").cookie(at))
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentType("application/problem+json;charset=UTF-8"))
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        mockMvc.perform(get("/admin/users").cookie(at)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("관리자 → 사용자 관리 API 권한 통과 (아직 API 가 없어 404)")
+    void adminPassesAdminRule() throws Exception {
+        mockMvc.perform(get("/api/v1/users").cookie(tokenFor(UserRole.ADMIN))).andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("일반 사용자도 내 정보 API(/api/v1/users/me)는 권한 통과 (관리자 전용 규칙보다 우선)")
+    void userCanAccessOwnInfo() throws Exception {
+        // T01-06 에서 실제 API 가 생겨 DB 에 있는 계정으로 확인한다 (가짜 사용자 ID 면 서비스가 401 "계정 없음" 응답)
+        String loginId = "me" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        UserInsertParam param = new UserInsertParam(loginId, passwordEncoder.encode("Mirae#2026Erp"), "내정보테스트",
+                UserRole.USER, false, null, null);
+        userMapper.insert(param);
+        String sid = "sec-" + UUID.randomUUID();
+        sessionStore.create(new LoginSession(sid, param.getUserId(), UserRole.USER, "내정보테스트", "rt-hash", Instant.now(),
+                "127.0.0.1", "test"));
+        redisKeys.add("auth:session:" + sid);
+        redisKeys.add("auth:user-sessions:" + param.getUserId());
+        Cookie at = new Cookie(AuthCookieWriter.ACCESS_TOKEN_COOKIE,
+                jwtProvider.createAccessToken(param.getUserId(), UserRole.USER, sid, "내정보테스트"));
+
+        mockMvc.perform(get("/api/v1/users/me").cookie(at))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.loginId").value(loginId));
+    }
+
+    // ===== CSRF (ISMS W-3) =====
+
+    @Test
+    @DisplayName("로그인한 사용자라도 CSRF 토큰 없이 변경 요청하면 403 ProblemDetail")
+    void csrfRequiredForChanges() throws Exception {
+        mockMvc.perform(post("/api/v1/products").cookie(tokenFor(UserRole.ADMIN))
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+    }
+
+    // 화면 meta·CSRF 쿠키(XSRF-TOKEN)·서버 세션 없음은 CsrfRealServerIntegrationTest 에서 실제 서버로 확인한다
+    // (MockMvc 의 csrf() 도우미가 CSRF 저장소를 테스트용으로 바꿔 끼워 실제 동작을 볼 수 없기 때문)
+
+    // ===== 실제 로그인 → 쿠키로 화면 이용 =====
+
+    @Test
+    @DisplayName("로그인 API 로 받은 쿠키로 대시보드가 열린다 (로그인 → 인증 전체 흐름)")
+    void loginThenUseCookie() throws Exception {
+        String loginId = "sec" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
+        UserInsertParam param = new UserInsertParam(loginId, passwordEncoder.encode("Mirae#2026Erp"), "흐름테스트",
+                UserRole.USER, false, null, null);
+        userMapper.insert(param);
+        redisKeys.add("auth:user-sessions:" + param.getUserId());
+        String ip = "sec-" + UUID.randomUUID();
+        redisKeys.add("auth:login-rate:" + ip);
+
+        MvcResult login = mockMvc.perform(post("/api/v1/auth/sessions").with(csrf()).with(r -> {
+                            r.setRemoteAddr(ip);
+                            return r;
+                        })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"loginId\":\"" + loginId + "\",\"password\":\"Mirae#2026Erp\"}"))
+                .andExpect(status().isCreated()).andReturn();
+        Cookie at = login.getResponse().getCookie(AuthCookieWriter.ACCESS_TOKEN_COOKIE);
+        redisKeys.add("auth:session:" + jwtProvider.parse(at.getValue()).sessionId());
+
+        mockMvc.perform(get("/dashboard").cookie(at))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("흐름테스트")));
+    }
+
+    /** Redis 세션을 만들고 그 세션의 Access Token 쿠키를 돌려준다 */
+    private Cookie tokenFor(UserRole role) {
+        String sid = "sec-" + UUID.randomUUID();
+        sessionStore.create(new LoginSession(sid, 500L, role, "보안테스트", "rt-hash", Instant.now(), "127.0.0.1", "test"));
+        redisKeys.add("auth:session:" + sid);
+        redisKeys.add("auth:user-sessions:500");
+        return new Cookie(AuthCookieWriter.ACCESS_TOKEN_COOKIE, jwtProvider.createAccessToken(500L, role, sid, "보안테스트"));
+    }
+}

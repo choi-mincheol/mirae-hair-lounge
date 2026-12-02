@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    접속기록(login_history) SQL — T01-08 (명세: docs/tables/login_history.md)
+    - 바인딩은 #{} 만 사용 (${} 금지)
+    - 앱 계정은 INSERT·SELECT 만 가능 (UPDATE·DELETE 권한 회수 — 로그 위변조 방지, ISMS L-3)
+    - enum 은 이름 문자열로 저장 (DB CHECK 제약과 동일)
+-->
+<mapper namespace="com.hairlounge.mirae.domain.auth.mapper.LoginHistoryMapper">
+
+    <insert id="insert">
+        INSERT INTO login_history (user_id, login_id, event_type, fail_reason, client_ip, user_agent)
+        VALUES (#{userId}, #{loginId}, #{eventType}, #{failReason}, #{clientIp}, #{userAgent})
+    </insert>
+
+</mapper>

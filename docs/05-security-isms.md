@@ -12,11 +12,11 @@
 | A-3 | 비밀번호 안전한 저장 | BCrypt(12) 일방향 해시 `{bcrypt}$2a$12$...`, 평문(`{noop}`) 미허용, 평문 로그/응답 금지(`AppUser.toString()` 해시 가림) — `SecurityConfig#passwordEncoder` (`PasswordEncoderTest`) | T01-01 | ✅ |
 | A-4 | 로그인 실패 제한 | 5회 연속 실패 시 30분 잠금, 관리자 해제, 접속기록 저장(T01-08) — 잠금·자동 해제 T01-03 구현(`recordLoginFailure` 한 문장 원자 처리, 실패 기록은 롤백 안 함 `LoginFlowIntegrationTest`), 관리자 해제 T02-02 | T01-03 | ✅ |
 | A-5 | 실패 메시지 일원화 | "아이디 또는 비밀번호가 올바르지 않습니다" (계정 존재 여부 노출 금지) — 없는 아이디·비밀번호 불일치·비활성·요청 과다 모두 `LOGIN_FAILED`, 없는 아이디도 가짜 해시 비교로 응답 시간 맞춤, 실패 횟수 미표시 | T01-03 | ✅ |
-| A-6 | 최초/초기화 비밀번호 변경 강제 | `must_change_password` → 변경 전 다른 기능 403 | T01-06 | ⬜ |
-| A-7 | 비밀번호 주기적 변경 | 90일 경과 시 로그인 후 변경 안내(권고), 직전 비밀번호 재사용 금지 | T01-06 | ⬜ |
-| A-8 | 세션 타임아웃 | 유휴 30분 자동 로그아웃(Redis TTL), 절대 12시간 | T01-05 | ⬜ |
-| A-9 | 동시 접속 제한 | 사용자당 최대 2세션, 초과 시 오래된 세션 종료 | T01-05 | ⬜ |
-| A-10 | 최소 권한 | ADMIN/USER 권한 매트릭스, API 단위 `@PreAuthorize` + URL 규칙 | T01-04 | ⬜ |
+| A-6 | 최초/초기화 비밀번호 변경 강제 | `must_change_password` → 변경 전 다른 기능 403 — T01-06: AT `pwc` 클레임·세션 표시, `PasswordChangeRequiredFilter`(API 403 `PASSWORD_CHANGE_REQUIRED`, 화면 `/my/password` 이동) | T01-06 | ✅ |
+| A-7 | 비밀번호 주기적 변경 | 90일 경과 시 로그인 후 변경 안내(권고), 직전 비밀번호 재사용 금지 — T01-06: 내 정보 `passwordExpired` 로 변경 화면에 권고 문구, 현재+최근 2개 재사용 금지(`password_history` 2개 유지), 변경 시 다른 세션 종료 | T01-06 | ✅ |
+| A-8 | 세션 타임아웃 | 유휴 30분 자동 로그아웃(Redis TTL), 절대 12시간 — T01-05: 요청마다 세션 TTL 30분 연장(`touch`), 로그인 후 12시간이면 세션 삭제(`AuthSessionService`, `TokenLifecycleIntegrationTest`) | T01-05 | ✅ |
+| A-9 | 동시 접속 제한 | 사용자당 최대 2세션, 초과 시 오래된 세션 종료 — T01-05: 로그인 시 Lua 로 사용자 목록 등록·한도 초과분 종료(`RedisSessionStore`) | T01-05 | ✅ |
+| A-10 | 최소 권한 | ADMIN/USER 권한 매트릭스, API 단위 `@PreAuthorize` + URL 규칙 — T01-04: URL 규칙(관리자 화면·사용자 관리 API = ADMIN, 내 정보 = 로그인 사용자) + `@EnableMethodSecurity`, 기능별 `@PreAuthorize` 는 각 API task 에서 (`SecurityRulesIntegrationTest`) | T01-04 | ✅ |
 | A-11 | 기본/초기 계정 관리 | 하드코딩 기본 계정 없음, 환경변수로 1회 생성 — `InitialAdminBootstrap`(T01-07): 관리자 0명일 때만, 비밀번호 규칙 위반 시 기동 중단, 첫 로그인 때 변경 강제, 생성 후 값 삭제 안내 | T01-07 | ✅ |
 | A-12 | 퇴사/미사용 계정 | `DISABLED` 상태, 90일 미접속 계정 대시보드 경고 | T02-02 | ⬜ |
 
@@ -26,8 +26,8 @@
 |---|---|---|---|:-:|
 | W-1 | SQL Injection | MyBatis `#{}` 만 사용, `${}` 금지(정렬은 화이트리스트) — 코드 리뷰 체크 | 전 task | ⬜ |
 | W-2 | XSS | Thymeleaf `th:text` 자동 이스케이프, `th:utext` 금지, JS에서 `innerHTML` 대신 `textContent` — T00-06 부터 `TemplateSecurityRulesTest` 가 빌드 시 검사(`th:utext`, 인라인 스크립트·이벤트 속성, `innerHTML`·`eval`), CSP 로 인라인 스크립트 실행 차단 | 전 task | ⬜ |
-| W-3 | CSRF | Spring Security CSRF + `SameSite=Strict` 쿠키 | T01-04 | ⬜ |
-| W-4 | 토큰 탈취 | HttpOnly 쿠키, 짧은 AT(15분), RT 회전 + 재사용 탐지 | T01-05 | ⬜ |
+| W-3 | CSRF | Spring Security CSRF + `SameSite=Strict` 쿠키 — T01-04: 토큰은 `XSRF-TOKEN` 쿠키(HttpOnly·SameSite=Strict, 서버 세션 없음) + 화면 meta → `X-XSRF-TOKEN` 헤더. 2026-12-02 버그 수정: 요청마다 토큰 교체 → 로그인 성공 시에만 교체(토큰 고정 방어 유지). 실제 서버로 검증(`CsrfRealServerIntegrationTest`) | T01-04 | ✅ |
+| W-4 | 토큰 탈취 | HttpOnly 쿠키, 짧은 AT(15분), RT 회전 + 재사용 탐지 — T01-05: RT `{세션ID}.{난수}`·해시만 저장, 회전·재사용 판정을 Lua 로 원자 처리, 재사용 시 사용자 전체 세션 종료(유예 10초), 로그아웃 시 AT 블랙리스트 | T01-05 | ✅ |
 | W-5 | 클릭재킹 등 | 보안 헤더: `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'self'`(+ script/style/connect 'self', `frame-ancestors 'none'` 등), `Referrer-Policy: same-origin`, `Permissions-Policy` — 화면·API·정적·오류 응답 전부 (`SecurityHeadersTest`, `ErrorDispatchIntegrationTest`) | T00-06 | ✅ | ⬜ |
 | W-6 | 오류 정보 노출 | ProblemDetail에 스택트레이스/SQL/예외 메시지 미노출(500은 일반 문구, 원인은 서버 로그만), 표준 예외 detail 공통 문구 교체, `errors[]`에 입력값 미포함, `server.error.include-*=never`, Whitelabel 비활성, 오류 페이지 주석은 파서 주석 | T00-03 | ✅ |
 | W-7 | 입력 검증 | Bean Validation(`@Valid`) — 길이/형식/범위, 서버측 금액 재계산 | 전 task | ⬜ |
@@ -49,7 +49,7 @@
 
 | # | 항목 | 대응 | Task | 상태 |
 |---|---|---|---|:-:|
-| L-1 | 접속기록 | 로그인/로그아웃/실패/잠금: 계정, 일시, 접속지(IP), 수행업무 — **1년 이상 보관** | T01-08 | ⬜ |
+| L-1 | 접속기록 | 로그인/로그아웃/실패/잠금: 계정, 일시, 접속지(IP), 수행업무 — **1년 이상 보관** — T01-08: `LoginHistoryRecorder`(별도 트랜잭션) 가 LOGIN_SUCCESS·LOGIN_FAIL(사유)·ACCOUNT_LOCKED·LOGOUT·TOKEN_REUSE 를 `login_history` 에 IP·브라우저와 저장, 앱 계정 수정·삭제 불가(L-3). 보관기간 정리 스크립트·조회 화면은 T08 | T01-08 | ✅ |
 | L-2 | 감사 로그 | 등록/수정/삭제/권한변경/재고조정/다운로드 기록 | T08-01 | ⬜ |
 | L-3 | 로그 위변조 방지 | 앱 DB 계정은 로그 테이블 INSERT/SELECT만 권한(`login_history` ✅ T01-01 — `UPDATE`·`DELETE` 회수, `UserSchemaTest`), 백업 시 함께 보관 | T08-01 | ⬜ |
 | L-4 | 민감정보 로그 금지 | 비밀번호·토큰·쿠키 로그 출력 금지, 개인정보 마스킹 | 전 task | ⬜ |

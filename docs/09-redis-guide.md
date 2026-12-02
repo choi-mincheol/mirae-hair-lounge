@@ -79,7 +79,7 @@ redis-cli --askpass
 
 - `sid` = 세션 ID (로그인할 때마다 새로 만드는 난수), `jti` = JWT 하나하나의 고유 ID
 - `auth:login-rate:{ip}` 는 T01-03 에서 `02-architecture.md` 4.3 키 표에 추가했다.
-- 구현 현황: `auth:session:{sid}` 생성(`RedisSessionStore`)·`auth:login-rate:{ip}`(`LoginRateLimiter`) — T01-03 ✅ / 조회·연장·삭제·`auth:user-sessions`·`auth:blacklist` — T01-04·05
+- 구현 현황: `auth:session:{sid}` 생성·`auth:login-rate:{ip}` — T01-03 ✅ / 존재 확인 — T01-04 ✅ / 조회·연장·회전·삭제·`auth:user-sessions`(동시 2개)·`auth:blacklist` — T01-05 ✅ (Lua 원자 처리)
 - 모든 키에 **반드시 TTL 을 건다.** (TTL 없는 키가 쌓이면 메모리가 계속 늘어남)
 
 ### 저장하지 않는 것 (보안 원칙)
@@ -132,9 +132,11 @@ Access Token 은 15분이면 만료되므로, 만료되면 Refresh Token 으로 
 ```
 > 💡 **회전(rotation)** 을 하는 이유: RT 를 한 번 쓰면 버리기 때문에, 훔친 RT 와 진짜 사용자의 RT 중 하나는 반드시 "이미 버린 RT" 가 됩니다. 둘 중 누가 먼저 쓰든 두 번째 사용 시점에 탈취가 드러납니다.
 
-**T01-05 에서 확정할 설계 포인트**
-- 비교와 교체를 **한 번에(원자적으로)** 해야 합니다. 두 요청이 동시에 같은 RT 로 재발급을 시도하면 둘 다 통과할 수 있기 때문입니다. → Redis Lua 스크립트(여러 명령을 하나로 묶어 실행) 사용 예정
-- 브라우저 탭 여러 개가 동시에 재발급을 요청하는 정상 상황을 탈취로 오인하지 않도록 짧은 유예 시간을 둘지 결정
+**T01-05 에서 확정한 설계**
+- 비교와 교체를 **Redis Lua 스크립트로 한 번에** 실행합니다 (`RedisSessionStore` 의 ROTATE 스크립트). 두 요청이 동시에 같은 RT 로 재발급해도 하나만 회전에 성공합니다.
+- 회전 직후 **10초 유예**: 직전 RT 가 10초 안에 오면(여러 탭) Access Token 만 새로 주고, 그 뒤에 오면 재사용(탈취)으로 봅니다.
+- Refresh Token 형식은 `{세션ID}.{난수}` — 세션을 찾을 수 있게 앞에 세션 ID 를 붙였습니다.
+- 세션 Hash 필드: `userId`, `role`, `name`(DB 없이 재발급), `rtHash`, `prevRtHash`, `rotatedAt`, `loginAt`, `ip`, `ua`
 
 ### 4.4 로그아웃 — F-AUTH-04 (T01-05)
 ```

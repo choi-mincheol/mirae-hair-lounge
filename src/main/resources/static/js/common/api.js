@@ -18,7 +18,7 @@
  * 1. JSON 직렬화/역직렬화, Accept·Content-Type 헤더
  * 2. 변경 요청(POST/PUT/PATCH/DELETE)에 CSRF 토큰 헤더 자동 첨부 — 토큰은 layout 의 <meta name="_csrf"> (ISMS W-3)
  * 3. 오류 응답(ProblemDetail, RFC 9457)을 ApiError 로 바꿔 던지고, 공통 알림(notify.error)으로 title/detail 을 보여 줌
- * 4. 401(로그인 필요) → 로그인 화면으로 이동
+ * 4. 401(로그인 필요) → 로그인 화면으로 이동, 403 PASSWORD_CHANGE_REQUIRED → 비밀번호 변경 화면으로 이동 (T01-06)
  * 5. 응답이 15초 안에 없으면 중단(시간 초과), 네트워크 오류도 같은 방식으로 알림
  *
  * 보안
@@ -185,6 +185,9 @@
         const error = toApiError(response, data);
         if (response.status === 401) {
             redirectToLogin();
+        } else if (error.code === 'PASSWORD_CHANGE_REQUIRED') {
+            // 첫 로그인·초기화 후 비밀번호를 바꾸기 전 — 변경 화면으로 보낸다 (T01-06)
+            window.location.assign('/my/password');
         } else if (!silent) {
             window.notify?.error(error.detail, error.title);
         }

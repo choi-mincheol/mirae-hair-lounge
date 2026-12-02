@@ -1,5 +1,8 @@
 package com.hairlounge.mirae.domain.dashboard.web;
 
+import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
+import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
+import com.hairlounge.mirae.global.config.AuthConfig;
 import com.hairlounge.mirae.global.config.SecurityConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -8,6 +11,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.hamcrest.Matchers.allOf;
@@ -31,8 +35,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * </ul>
  */
 @WebMvcTest(DashboardController.class)
-@Import(SecurityConfig.class)
+@Import({SecurityConfig.class, AuthConfig.class, AuthCookieWriter.class})
 class DashboardControllerTest {
+
+    /** SecurityConfig 의 JWT 인증 필터가 쓰는 구성요소 (이 테스트에서는 쿠키 인증을 쓰지 않으므로 Mock) */
+    @MockitoBean
+    private AuthSessionService authSessionService;
 
     /** 좌측 메뉴의 관리자 영역 제목 (ADMIN 에게만 렌더링) */
     private static final String ADMIN_MENU_SECTION = "<p class=\"nav-section\">관리자</p>";
@@ -78,7 +86,9 @@ class DashboardControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(allOf(
                         matchesPattern("(?s).*<meta name=\"_csrf\" content=\"[^\"]+\">.*"),
-                        containsString("<meta name=\"_csrf_header\" content=\"X-CSRF-TOKEN\">"),
+                        // 헤더 이름은 CSRF 저장소에 따라 다르다 (실제 설정은 X-XSRF-TOKEN — CsrfRealServerIntegrationTest 에서 확인.
+                        // MockMvc 는 테스트 도우미가 저장소를 바꿔 끼워 값이 다를 수 있어 여기서는 존재만 확인)
+                        matchesPattern("(?s).*<meta name=\"_csrf_header\" content=\"X-[A-Z]+-TOKEN\">.*"),
                         matchesPattern("(?s).*<form action=\"/logout\" method=\"post\".*name=\"_csrf\".*</form>.*"))));
     }
 
@@ -108,7 +118,7 @@ class DashboardControllerTest {
     }
 
     @Test
-    @DisplayName("로그인하지 않고 화면을 열면 로그인 화면으로 이동한다 (인증 동작 무변경)")
+    @DisplayName("로그인하지 않고 화면을 열면 로그인 화면으로 이동한다")
     void unauthenticatedScreenRedirectsToLogin() throws Exception {
         mockMvc.perform(get("/dashboard").accept(MediaType.TEXT_HTML))
                 .andExpect(status().is3xxRedirection())

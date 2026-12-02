@@ -5,6 +5,7 @@ import com.hairlounge.mirae.domain.auth.dto.LoginResponse;
 import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
 import com.hairlounge.mirae.domain.auth.service.LoginResult;
 import com.hairlounge.mirae.domain.auth.service.LoginService;
+import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
 import com.hairlounge.mirae.domain.user.domain.UserRole;
 import com.hairlounge.mirae.global.config.AuthConfig;
 import com.hairlounge.mirae.global.config.SecurityConfig;
@@ -56,6 +57,10 @@ class AuthApiControllerTest {
 
     @MockitoBean
     private LoginService loginService;
+
+    /** SecurityConfig 의 JWT 인증 필터가 쓰는 구성요소 (이 테스트에서는 쿠키 인증을 쓰지 않으므로 Mock) */
+    @MockitoBean
+    private AuthSessionService authSessionService;
 
     @Test
     @DisplayName("로그인 성공: 201 + Location + HttpOnly·SameSite=Strict 세션 쿠키 2개 + 사용자 요약 (본문에 토큰 없음)")

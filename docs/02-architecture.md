@@ -83,6 +83,7 @@ flowchart LR
 - Thymeleaf 화면 이동(일반 GET 요청)에도 인증이 실려야 하므로, 토큰은 `Authorization` 헤더가 아닌 **HttpOnly 쿠키**로 전달한다.
   → JS에서 토큰을 읽을 수 없어 **XSS로 토큰 탈취 불가**, localStorage 미사용
 - 쿠키 인증은 CSRF에 노출되므로 **Spring Security CSRF 보호를 켜고**, 쿠키는 `SameSite=Strict`.
+  - 토큰 저장 (T01-04): 서버 세션 없이(STATELESS) `XSRF-TOKEN` 쿠키(HttpOnly·SameSite=Strict)에 저장 → 헤더 이름 `X-XSRF-TOKEN`
   - 토큰 전달 (T00-06 구현): 화면 레이아웃의 `<meta name="_csrf">`·`<meta name="_csrf_header">` → `api.js` 가 변경 요청 헤더에 첨부. 토큰 저장소(세션/쿠키)를 바꿔도 화면·JS 는 그대로 동작한다. (최초 설계의 `XSRF-TOKEN` 쿠키 방식은 Spring Security 6+ 의 토큰 마스킹(BREACH 대응)과 맞추기 번거로워 메타 태그 방식 채택 — 저장소 선택은 T01-04)
 - JWT 자체는 짧게(15분), **Redis 세션으로 유휴 타임아웃(30분)과 강제 로그아웃**을 통제한다.
 
@@ -92,7 +93,7 @@ flowchart LR
 | 형식 | JWT (HS256, 시크릿은 환경변수 `MIRAE_JWT_SECRET`, 256bit 이상 — 없거나 약하면 기동 실패, `iss=mirae-erp`. 구현: `global/security/jwt/JwtProvider`, T01-02) | 불투명 난수(256bit), Redis에는 **SHA-256 해시만 저장** |
 | 만료 | 15분 | 유휴 30분(사용 시 연장) / 절대 12시간 |
 | 쿠키 | `MIRAE_AT` HttpOnly, SameSite=Strict, Path=/, **세션 쿠키**(Max-Age 없음 — 브라우저 종료 시 삭제), Secure 는 `mirae.auth.cookie-secure`(HTTPS 도입 시 true) | `MIRAE_RT` 동일 (T01-03 구현, 사용자 승인 2026-12-01) |
-| 클레임 | `sub`=userId, `role`, `sid`=세션ID, `jti`, `iat`, `exp` | - |
+| 클레임 | `sub`=userId, `role`, `sid`=세션ID, `name`=사용자 이름(T01-04 추가 — 상단 바 표시, 매 요청 DB 조회 회피), `jti`, `iat`, `exp`, `iss` | - |
 
 ### 4.3 Redis 키 설계
 | 키 | 값 | TTL | 용도 |
@@ -141,6 +142,13 @@ sequenceDiagram
 
 ### 4.5 Refresh Token 재사용 탐지
 - 이미 회전되어 폐기된 RT가 다시 들어오면 **탈취로 간주하고 해당 사용자의 모든 세션을 종료**한 뒤 감사 로그를 남긴다.
+- T01-05 구현:
+  - RT 형식 `{세션ID}.{256bit 난수}` — Access Token 이 없거나 만료돼도 세션을 찾을 수 있게. Redis 에는 SHA-256 해시만
+  - 세션 Hash 에 `rtHash`(현재)·`prevRtHash`(직전)·`rotatedAt` 보관, 비교·교체를 **Lua 스크립트로 원자 처리** (동시 재발급이 둘 다 통과하는 경쟁 상태 방지)
+  - 직전 RT 가 **유예 10초 안**에 오면 여러 탭·동시 요청으로 보고 Access Token 만 재발급 (`mirae.auth.refresh-grace-period`), 그 뒤에 오면 재사용 → 전체 세션 종료 + 쿠키 삭제
+  - 재발급은 인증 필터가 모든 요청에서 자동 처리 (만료 AT + 유효 RT → 새 쿠키 2개). `PUT /api/v1/auth/sessions/current` 는 유효 확인용 204
+  - 위조 AT(서명 불일치)는 재발급하지 않는다 → JWT 시크릿 교체 시 모든 로그인이 끊긴다 (06 문서 안내와 일치)
+  - 접속기록 `TOKEN_REUSE` 저장 — T01-08 ✅
 
 ### 4.6 최초 관리자 계정
 - 코드/SQL에 기본 비밀번호를 넣지 않는다.
@@ -188,7 +196,7 @@ sequenceDiagram
 |---|---|---|
 | `@RestController`(API) 안 | `GlobalExceptionHandler` (`@RestControllerAdvice(annotations = RestController.class)`) | ProblemDetail |
 | 컨트롤러 밖 (없는 URL, 405, 필터 예외) / 화면 컨트롤러 | 서블릿 error dispatch → `GlobalErrorController` (`/error`) | 원래 경로가 `/api/` 로 시작하면 ProblemDetail, 그 외는 `templates/error/4xx.html`, `5xx.html` |
-| Spring Security 인증·인가 예외 | `GlobalExceptionHandler` 가 다시 던짐 → Security 필터 | 401 / 403 (본문 형식은 T01-04) |
+| Spring Security 인증·인가 예외 | `GlobalExceptionHandler` 가 다시 던짐 → Security 필터 → `SecurityErrorHandler` (T01-04) | API: 401 `UNAUTHORIZED` / 403 `ACCESS_DENIED` ProblemDetail, 화면: 로그인 화면 이동 / 403 오류 페이지 |
 
 - API/화면 구분을 Accept 헤더가 아닌 **경로**로 하는 이유: API 는 브라우저로 열어도 항상 같은 JSON 형식이어야 프론트엔드·검토자가 예측하기 쉽다.
 - `server.error.include-*` 는 모두 `never`, Whitelabel 비활성 (ISMS W-6)

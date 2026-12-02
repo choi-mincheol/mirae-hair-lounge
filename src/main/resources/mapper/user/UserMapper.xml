@@ -73,6 +73,17 @@
          WHERE role = #{role}
     </select>
 
+    <!-- 비밀번호 변경 (T01-06): 새 해시, 변경 시각, 변경 강제 해제 -->
+    <update id="updatePassword">
+        UPDATE app_user
+           SET password_hash = #{passwordHash},
+               password_changed_at = #{now},
+               must_change_password = FALSE,
+               updated_at = #{now},
+               updated_by = #{updatedBy}
+         WHERE user_id = #{userId}
+    </update>
+
     <!-- 로그인 성공 기록: 실패 횟수 초기화, 최근 로그인 시각 -->
     <update id="recordLoginSuccess">
         UPDATE app_user

@@ -44,6 +44,32 @@ public class AuthCookieWriter {
                 cookie(REFRESH_TOKEN_COOKIE, refreshToken).toString());
     }
 
+    /**
+     * 재발급 시 내려줄 Set-Cookie 헤더 값들. (T01-05)
+     *
+     * @param refreshToken 회전하지 않았으면(유예 시간) null — Access Token 쿠키만 내려준다
+     */
+    public List<String> refreshedCookies(String accessToken, String refreshToken) {
+        return refreshToken == null
+                ? List.of(cookie(ACCESS_TOKEN_COOKIE, accessToken).toString())
+                : loginCookies(accessToken, refreshToken);
+    }
+
+    /** 인증 쿠키를 지우는 Set-Cookie 헤더 값들 (Max-Age=0) — 로그아웃·무효 토큰 (T01-05) */
+    public List<String> clearCookies() {
+        return List.of(expired(ACCESS_TOKEN_COOKIE).toString(), expired(REFRESH_TOKEN_COOKIE).toString());
+    }
+
+    private ResponseCookie expired(String name) {
+        return ResponseCookie.from(name, "")
+                .httpOnly(true)
+                .secure(properties.cookieSecure())
+                .sameSite("Strict")
+                .path("/")
+                .maxAge(0)
+                .build();
+    }
+
     private ResponseCookie cookie(String name, String value) {
         return ResponseCookie.from(name, value)
                 .httpOnly(true)

@@ -6,7 +6,7 @@
 | 한글명 | 접속기록 (로그 테이블) |
 | 스키마 | `mirae` |
 | 마이그레이션 | `V2__create_app_user_and_login_history.sql` (T01-01, 2026-12-01) |
-| 관련 기능 | F-AUTH-08 접속기록 저장(T01-08), F-SYS-03 접속기록 조회(T08-02) — ISMS 2.9.4 |
+| 관련 기능 | F-AUTH-08 접속기록 저장(T01-08 ✅ — `LoginHistoryMapper.insert`, `LoginHistoryRecorder`), F-SYS-03 접속기록 조회(T08-02) — ISMS 2.9.4 |
 | 보관 정책 | **1년 이상 보관**. 경과분 정리는 `mirae_owner` 권한의 운영 스크립트로만 (앱 계정은 삭제 불가) |
 | 위변조 방지 | 앱 계정은 **SELECT·INSERT 만** — `UPDATE`·`DELETE` 회수 (ISMS L-3) |
 | 개인정보 | `login_id` 는 비밀번호를 아이디 칸에 잘못 입력한 경우가 있을 수 있어 조회 화면에서 마스킹 |
@@ -84,3 +84,21 @@ REVOKE UPDATE, DELETE ON login_history FROM mirae_app;   -- 마이그레이션�
 | 일자 | 마이그레이션 | Task | 내용 |
 |---|---|---|---|
 | 2026-12-01 | V2 | T01-01 | 최초 생성 |
+
+## 기록 규칙 (T01-08)
+| 상황 | event_type | fail_reason | user_id |
+|---|---|---|---|
+| 로그인 성공 | `LOGIN_SUCCESS` | | 사용자 |
+| 비밀번호 틀림 | `LOGIN_FAIL` | `BAD_CREDENTIALS` | 사용자 |
+| 없는 아이디 | `LOGIN_FAIL` | `BAD_CREDENTIALS` | NULL |
+| 비활성 계정 | `LOGIN_FAIL` | `DISABLED` | 사용자 |
+| 잠금 중 시도 | `LOGIN_FAIL` | `LOCKED` | 사용자 |
+| IP 요청 한도 초과 | `LOGIN_FAIL` | `RATE_LIMITED` | NULL (조회 전 차단) |
+| 연속 실패로 잠기는 순간 | `LOGIN_FAIL`(BAD_CREDENTIALS) 다음에 `ACCOUNT_LOCKED` | `LOCKED` | 사용자 |
+| 로그아웃 (API·화면 폼) | `LOGOUT` | | 사용자 (아이디는 DB 조회) |
+| 폐기된 Refresh Token 재사용 | `TOKEN_REUSE` | | 사용자 (아이디는 DB 조회) |
+
+- 별도 트랜잭션(REQUIRES_NEW)으로 저장 — 로그인 트랜잭션 결과와 무관하게 남고, 저장 실패가 로그인 트랜잭션을 망가뜨리지 않음
+- 저장 실패 시 사용자 동작은 계속 진행하고 애플리케이션 로그에 ERROR (예외 종류만 — 입력값 미노출)
+- 길이 제한 초과분은 잘라서 저장 (login_id 50, client_ip 45, user_agent 300). 빈 아이디·IP 는 `(unknown)`
+- IP 는 `getRemoteAddr()` (개인 PC 단독 운영 — 위조 가능한 `X-Forwarded-For` 미사용)

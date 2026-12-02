@@ -130,6 +130,8 @@ public class ProductApiController {
 ```
 - 빌드는 성공할 때까지 원인을 고친다. 해결이 어려우면 상황을 그대로 보고한다.
 - **테스트 실행 기록 HTML 을 반드시 남긴다.** 마지막 `clean build` 결과를 `testRecord` 로 기록한다.
+  - **`testRecord` 직전 실행은 반드시 전체 `clean build` 여야 한다.** "일부러 고장 내기" 같은 부분 실행(`--tests`) 뒤에는 원복 후 전체 빌드를 다시 돌린 다음 기록한다 (T01-04 에서 부분 실행 결과를 잘못 기록했다가 정정)
+  - 긴 빌드는 맥이 잠들지 않게 `caffeinate -i ./gradlew clean build` 로 실행한다
   - `failures`: **작업 중(최종 실행 전) 의도하지 않게 실패한 테스트**와 원인·분류(코드 결함/테스트 데이터·작성 실수)·조치를 한 줄씩 적는다. 없었으면 "없음 — 첫 실행부터 통과" 라고 적는다 (2026-12-01 사용자 지시). 실패가 날 때마다 바로 메모해 두고 빠뜨리지 않는다
   - `notes`: 자동 테스트 외에 한 검증(일부러 고장 내기 결과, 미실시 항목)을 한 줄씩 적는다. `docs/test-reports/README.md` 목록에 추가하고 커밋에 포함한다.
 - **AI 는 서버(`bootRun` 등)를 직접 띄우지 않는다.** (2026-12-01 사용자 지시) 동작 검증은 자동 테스트로 한다.
@@ -137,7 +139,7 @@ public class ProductApiController {
   1. IntelliJ 에서 `MiraeApplication` 실행 (local 프로파일 기본, 개발용 embedded PostgreSQL 자동 기동)
   2. 콘솔에서 확인할 로그 (예: `Started MiraeApplication`, `Redis 연결 확인 완료`)
   3. 접속 URL (`http://127.0.0.1:8080/...`), 확인할 화면/동작과 기대 결과
-  4. 로그인 정보 위치 (현재: 아이디 `user`, 비밀번호는 `~/.mirae/mirae.env` 의 `MIRAE_DEV_LOGIN_PASSWORD`)
+  4. 로그인 정보 — DB 계정으로 로그인 (`/login`). 개발 PC 는 초기 관리자 `admin` (비밀번호는 사용자가 정함, T01-07). 비밀번호를 대화에 쓰지 않는다
   5. 종료: IntelliJ Stop 한 번 (연타하면 개발 DB 프로세스가 남음)
 - **prod 프로파일 기동, jar 운영 배포는 사용자의 명시적 지시가 있을 때만** 한다.
 
