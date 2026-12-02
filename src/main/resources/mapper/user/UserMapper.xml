@@ -94,4 +94,52 @@
          WHERE user_id = #{userId}
     </update>
 
+    <!--
+        사용자 목록 검색 조건 (T02-01)
+        - 검색어: 아이디·이름 부분 일치, 대소문자 무시. 서비스가 % _ \ 를 이스케이프해 넘기므로 글자 그대로 찾는다
+        - 미접속: 마지막 로그인(없으면 등록 일시)이 기준 시각 이전
+        - test 식(OGNL)에서는 record 접근자를 메서드 호출 형태(cond.role())로 쓴다
+    -->
+    <sql id="searchWhere">
+        <where>
+            <if test="cond.keywordPattern() != null">
+                (login_id ILIKE '%' || #{cond.keywordPattern} || '%' ESCAPE '\'
+                 OR user_name ILIKE '%' || #{cond.keywordPattern} || '%' ESCAPE '\')
+            </if>
+            <if test="cond.role() != null">AND role = #{cond.role}</if>
+            <if test="cond.status() != null">AND status = #{cond.status}</if>
+            <if test="cond.inactiveBefore() != null">AND COALESCE(last_login_at, created_at) &lt; #{cond.inactiveBefore}</if>
+        </where>
+    </sql>
+
+    <!--
+        사용자 목록 (T02-01) — 비밀번호 해시는 읽지 않는다.
+        정렬: 허용 목록 enum 값별로 정해진 컬럼명만 쓴다 (${} 미사용). 최근 로그인이 없는 계정은 방향과 관계없이 맨 뒤.
+        같은 값끼리는 user_id 로 순서를 고정해 페이지가 바뀌어도 행이 겹치거나 빠지지 않게 한다.
+    -->
+    <select id="search" resultType="com.hairlounge.mirae.domain.user.dto.UserSummaryResponse">
+        SELECT user_id, login_id, user_name, role, status, must_change_password, last_login_at, created_at
+          FROM app_user
+        <include refid="searchWhere"/>
+         ORDER BY
+        <choose>
+            <when test="sort.column().name() == 'LOGIN_ID'">login_id</when>
+            <when test="sort.column().name() == 'USER_NAME'">user_name</when>
+            <when test="sort.column().name() == 'LAST_LOGIN_AT'">last_login_at</when>
+            <otherwise>created_at</otherwise>
+        </choose>
+        <choose>
+            <when test="sort.direction().name() == 'DESC'">DESC</when>
+            <otherwise>ASC</otherwise>
+        </choose>
+         NULLS LAST, user_id ASC
+         LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT count(*)
+          FROM app_user
+        <include refid="searchWhere"/>
+    </select>
+
 </mapper>

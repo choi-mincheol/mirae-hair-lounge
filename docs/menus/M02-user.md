@@ -33,7 +33,7 @@
 
 | 메서드 | URI | 요청 | 응답 |
 |---|---|---|---|
-| GET | `/api/v1/users?keyword=&role=&status=&page=&size=` | - | 200 페이지 |
+| GET | `/api/v1/users?keyword=&role=&status=&inactiveDays=&page=&size=&sort=` | - | 200 페이지 (T02-01: `inactiveDays`=N일 이상 미접속(로그인 기록 없으면 등록일 기준), `sort` 허용: loginId·userName·lastLoginAt·createdAt, 기본 createdAt,desc) |
 | GET | `/api/v1/users/{userId}` | - | 200 / 404 `USER_NOT_FOUND` |
 | POST | `/api/v1/users` | `{loginId, userName, role}` | 201 + Location, `{userId, temporaryPassword}` / 409 `LOGIN_ID_DUPLICATED` |
 | PATCH | `/api/v1/users/{userId}` | `{userName?, role?, status?}` | 200 / 409 `LAST_ADMIN_REQUIRED` |

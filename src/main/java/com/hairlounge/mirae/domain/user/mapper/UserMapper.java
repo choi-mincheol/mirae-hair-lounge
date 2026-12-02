@@ -2,6 +2,11 @@ package com.hairlounge.mirae.domain.user.mapper;
 
 import com.hairlounge.mirae.domain.user.domain.AppUser;
 import com.hairlounge.mirae.domain.user.domain.UserRole;
+import com.hairlounge.mirae.domain.user.domain.UserSortColumn;
+import com.hairlounge.mirae.domain.user.dto.UserSummaryResponse;
+import com.hairlounge.mirae.global.common.PageRequest;
+import com.hairlounge.mirae.global.common.Sort;
+import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 
 import org.apache.ibatis.annotations.Param;
@@ -74,4 +79,17 @@ public interface UserMapper {
 
     /** 로그인 성공을 기록한다. 실패 횟수 0, 잠금 해제, 최근 로그인 시각 갱신. */
     int recordLoginSuccess(@Param("userId") long userId, @Param("now") OffsetDateTime now);
+
+    /**
+     * 사용자 목록을 조회한다. (T02-01) 비밀번호 해시는 읽지 않는다.
+     *
+     * @param sort   정렬 (허용 목록 enum — XML 에서 컬럼명으로 바꾼다). 같은 값이면 사용자 ID 순
+     * @param limit  가져올 행 수 (페이지 크기)
+     * @param offset 건너뛸 행 수 ({@link PageRequest#offset()})
+     */
+    List<UserSummaryResponse> search(@Param("cond") UserSearchCondition condition, @Param("sort") Sort<UserSortColumn> sort,
+                                     @Param("limit") int limit, @Param("offset") long offset);
+
+    /** 목록 조회 조건에 맞는 전체 건수 (T02-01) */
+    long count(@Param("cond") UserSearchCondition condition);
 }

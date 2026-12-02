@@ -60,6 +60,8 @@ public enum ErrorCode {
     // ===== 404 / 405 / 415 =====
     /** 요청한 URL 또는 대상이 없는 경우 (도메인별 "대상 없음"은 각 도메인 코드 사용) */
     RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, "대상 없음", "요청한 대상을 찾을 수 없습니다."),
+    /** 사용자 없음 (T02-01) */
+    USER_NOT_FOUND(HttpStatus.NOT_FOUND, "사용자 없음", "요청한 사용자를 찾을 수 없습니다."),
     /** URL 은 있으나 지원하지 않는 HTTP 메서드로 요청한 경우 (예: 조회 전용 URL 에 DELETE) */
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "지원하지 않는 요청 방식", "지원하지 않는 요청 방식입니다."),
     /** 지원하지 않는 Content-Type 으로 본문을 보낸 경우 (예: JSON API 에 form 데이터 전송) */
