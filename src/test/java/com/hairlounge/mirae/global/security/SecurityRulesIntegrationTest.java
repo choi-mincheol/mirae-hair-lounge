@@ -193,8 +193,10 @@ class SecurityRulesIntegrationTest {
     @DisplayName("로그인 API 로 받은 쿠키로 대시보드가 열린다 (로그인 → 인증 전체 흐름)")
     void loginThenUseCookie() throws Exception {
         String loginId = "sec" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
-        userMapper.insert(new UserInsertParam(loginId, passwordEncoder.encode("Mirae#2026Erp"), "흐름테스트",
-                UserRole.USER, false, null, null));
+        UserInsertParam param = new UserInsertParam(loginId, passwordEncoder.encode("Mirae#2026Erp"), "흐름테스트",
+                UserRole.USER, false, null, null);
+        userMapper.insert(param);
+        redisKeys.add("auth:user-sessions:" + param.getUserId());
         String ip = "sec-" + UUID.randomUUID();
         redisKeys.add("auth:login-rate:" + ip);
 
@@ -216,8 +218,9 @@ class SecurityRulesIntegrationTest {
     /** Redis 세션을 만들고 그 세션의 Access Token 쿠키를 돌려준다 */
     private Cookie tokenFor(UserRole role) {
         String sid = "sec-" + UUID.randomUUID();
-        sessionStore.create(new LoginSession(sid, 500L, "rt-hash", Instant.now(), "127.0.0.1", "test"));
+        sessionStore.create(new LoginSession(sid, 500L, role, "보안테스트", "rt-hash", Instant.now(), "127.0.0.1", "test"));
         redisKeys.add("auth:session:" + sid);
+        redisKeys.add("auth:user-sessions:500");
         return new Cookie(AuthCookieWriter.ACCESS_TOKEN_COOKIE, jwtProvider.createAccessToken(500L, role, sid, "보안테스트"));
     }
 }

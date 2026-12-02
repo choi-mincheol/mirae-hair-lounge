@@ -1,11 +1,11 @@
 package com.hairlounge.mirae.domain.auth.web;
 
-import com.hairlounge.mirae.domain.auth.service.SessionStore;
+import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
 import com.hairlounge.mirae.domain.user.domain.UserRole;
+import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
 import com.hairlounge.mirae.global.config.AuthConfig;
 import com.hairlounge.mirae.global.config.SecurityConfig;
 import com.hairlounge.mirae.global.security.LoginUser;
-import com.hairlounge.mirae.global.security.jwt.JwtProvider;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,16 +32,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * {@link LoginPageController} — 로그인 화면 테스트. (T01-04)
  */
 @WebMvcTest(LoginPageController.class)
-@Import({SecurityConfig.class, AuthConfig.class})
+@Import({SecurityConfig.class, AuthConfig.class, AuthCookieWriter.class})
 class LoginPageControllerTest {
 
     @Autowired
     private MockMvc mockMvc;
 
+    /** SecurityConfig 의 JWT 인증 필터가 쓰는 구성요소 (이 테스트에서는 쿠키 인증을 쓰지 않으므로 Mock) */
     @MockitoBean
-    private JwtProvider jwtProvider;
-    @MockitoBean
-    private SessionStore sessionStore;
+    private AuthSessionService authSessionService;
 
     @Test
     @DisplayName("로그인 화면은 로그인 없이 열리고, 아이디·비밀번호 입력 칸, CSRF meta, 로그인 스크립트가 있다")

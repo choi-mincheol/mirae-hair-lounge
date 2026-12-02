@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -117,9 +118,12 @@ public class LoginService {
 
         userMapper.recordLoginSuccess(user.userId(), now);
         String sessionId = SecureTokens.newToken();
-        String refreshToken = SecureTokens.newToken();
-        sessionStore.create(new LoginSession(sessionId, user.userId(), SecureTokens.sha256(refreshToken),
-                now.toInstant(), clientIp, userAgent));
+        String refreshToken = SecureTokens.newRefreshToken(sessionId);
+        List<String> evicted = sessionStore.create(new LoginSession(sessionId, user.userId(), user.role(), user.userName(),
+                SecureTokens.sha256(refreshToken), now.toInstant(), clientIp, userAgent));
+        if (!evicted.isEmpty()) {
+            log.info("동시 로그인 한도 초과로 이전 세션 {}개 종료: userId={}", evicted.size(), user.userId());
+        }
         String accessToken = jwtProvider.createAccessToken(user.userId(), user.role(), sessionId, user.userName());
 
         log.info("로그인 성공: userId={}", user.userId());

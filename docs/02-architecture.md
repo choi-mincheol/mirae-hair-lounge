@@ -142,6 +142,13 @@ sequenceDiagram
 
 ### 4.5 Refresh Token 재사용 탐지
 - 이미 회전되어 폐기된 RT가 다시 들어오면 **탈취로 간주하고 해당 사용자의 모든 세션을 종료**한 뒤 감사 로그를 남긴다.
+- T01-05 구현:
+  - RT 형식 `{세션ID}.{256bit 난수}` — Access Token 이 없거나 만료돼도 세션을 찾을 수 있게. Redis 에는 SHA-256 해시만
+  - 세션 Hash 에 `rtHash`(현재)·`prevRtHash`(직전)·`rotatedAt` 보관, 비교·교체를 **Lua 스크립트로 원자 처리** (동시 재발급이 둘 다 통과하는 경쟁 상태 방지)
+  - 직전 RT 가 **유예 10초 안**에 오면 여러 탭·동시 요청으로 보고 Access Token 만 재발급 (`mirae.auth.refresh-grace-period`), 그 뒤에 오면 재사용 → 전체 세션 종료 + 쿠키 삭제
+  - 재발급은 인증 필터가 모든 요청에서 자동 처리 (만료 AT + 유효 RT → 새 쿠키 2개). `PUT /api/v1/auth/sessions/current` 는 유효 확인용 204
+  - 위조 AT(서명 불일치)는 재발급하지 않는다 → JWT 시크릿 교체 시 모든 로그인이 끊긴다 (06 문서 안내와 일치)
+  - 접속기록 `TOKEN_REUSE` 저장은 T01-08
 
 ### 4.6 최초 관리자 계정
 - 코드/SQL에 기본 비밀번호를 넣지 않는다.

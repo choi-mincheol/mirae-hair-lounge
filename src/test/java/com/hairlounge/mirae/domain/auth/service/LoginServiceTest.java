@@ -51,7 +51,7 @@ class LoginServiceTest {
     private final SessionStore sessionStore = mock(SessionStore.class);
     private final JwtProvider jwtProvider = mock(JwtProvider.class);
     private final AuthProperties properties = new AuthProperties(5, Duration.ofMinutes(30), 20, Duration.ZERO,
-            Duration.ofMinutes(30), false);
+            Duration.ofMinutes(30), false, Duration.ofHours(12), 2, Duration.ofSeconds(10));
 
     private LoginService service;
 
@@ -81,6 +81,10 @@ class LoginServiceTest {
         // Redis 에는 Refresh Token 원문이 아닌 SHA-256 해시가 저장된다
         assertThat(session.getValue().refreshTokenHash()).isEqualTo(SecureTokens.sha256(result.refreshToken()));
         assertThat(session.getValue().refreshTokenHash()).isNotEqualTo(result.refreshToken());
+        // Refresh Token 형식: {세션ID}.{난수} (T01-05) — 세션에는 역할·이름도 저장 (DB 없이 재발급)
+        assertThat(result.refreshToken()).startsWith(session.getValue().sessionId() + ".");
+        assertThat(session.getValue().role()).isEqualTo(UserRole.ADMIN);
+        assertThat(session.getValue().userName()).isEqualTo("최대표");
         // Access Token 의 sid = 세션 ID
         verify(jwtProvider).createAccessToken(1L, UserRole.ADMIN, session.getValue().sessionId(), "최대표");
 

@@ -1,22 +1,23 @@
 package com.hairlounge.mirae.global.security;
 
 import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
-import com.hairlounge.mirae.domain.auth.service.SessionStore;
+import com.hairlounge.mirae.domain.auth.service.AuthOutcome;
+import com.hairlounge.mirae.domain.auth.service.AuthProperties;
+import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
 import com.hairlounge.mirae.domain.user.domain.UserRole;
-import com.hairlounge.mirae.global.security.jwt.AccessTokenClaims;
-import com.hairlounge.mirae.global.security.jwt.JwtProvider;
-import com.hairlounge.mirae.global.security.jwt.TokenValidationException;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.time.Duration;
 import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,15 +26,19 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
- * {@link JwtAuthenticationFilter} 단위 테스트. (T01-04 — 토큰·세션 상태별 인증 여부, 장애 시 안전한 쪽으로 실패)
+ * {@link JwtAuthenticationFilter} 단위 테스트. (T01-04, T01-05 — 인증 결과를 보안 컨텍스트·쿠키에 반영하는지)
+ *
+ * <p>인증 판단 자체(토큰·세션·회전)는 {@code AuthSessionServiceTest} 에서 검증한다.</p>
  */
 class JwtAuthenticationFilterTest {
 
-    private static final Instant EXP = Instant.parse("2026-12-01T01:15:00Z");
+    private static final LoginUser USER = new LoginUser(7L, "최대표", UserRole.ADMIN, "sid-1", "jti-1",
+            Instant.parse("2026-12-01T01:15:00Z"));
 
-    private final JwtProvider jwtProvider = mock(JwtProvider.class);
-    private final SessionStore sessionStore = mock(SessionStore.class);
-    private final JwtAuthenticationFilter filter = new JwtAuthenticationFilter(jwtProvider, sessionStore);
+    private final AuthSessionService authSessionService = mock(AuthSessionService.class);
+    private final AuthCookieWriter cookieWriter = new AuthCookieWriter(new AuthProperties(5, Duration.ofMinutes(30), 20,
+            Duration.ZERO, Duration.ofMinutes(30), false, Duration.ofHours(12), 2, Duration.ofSeconds(10)));
+    private final JwtAuthenticationFilter filter = new JwtAuthenticationFilter(authSessionService, cookieWriter);
 
     @AfterEach
     void clearContext() {
@@ -41,92 +46,100 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
-    @DisplayName("유효한 토큰 + 살아 있는 세션이면 LoginUser 로 인증하고 역할 권한(ROLE_ADMIN)을 준다")
-    void authenticatesValidTokenWithSession() throws Exception {
-        given(jwtProvider.parse("good")).willReturn(claims());
-        given(sessionStore.exists("sid-1")).willReturn(true);
+    @DisplayName("인증 성공이면 LoginUser 와 역할 권한(ROLE_ADMIN)을 설정하고, 쿠키는 건드리지 않는다")
+    void authenticated() throws Exception {
+        given(authSessionService.authenticate("at", null)).willReturn(AuthOutcome.authenticated(USER));
 
-        MockFilterChain chain = run(withToken("good"));
+        Result result = run(cookies("at", null));
 
-        assertThat(chain.getRequest()).as("다음 필터로 넘어감").isNotNull();
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         assertThat(auth).isNotNull();
-        assertThat(auth.isAuthenticated()).isTrue();
-        assertThat(auth.getPrincipal()).isInstanceOf(LoginUser.class);
-        LoginUser user = (LoginUser) auth.getPrincipal();
-        assertThat(user.userId()).isEqualTo(7L);
-        assertThat(user.getName()).isEqualTo("최대표");
-        assertThat(user.sessionId()).isEqualTo("sid-1");
+        assertThat(auth.getPrincipal()).isEqualTo(USER);
         assertThat(auth.getAuthorities()).extracting("authority").containsExactly("ROLE_ADMIN");
+        assertThat(result.response.getHeaders(HttpHeaders.SET_COOKIE)).isEmpty();
+        assertThat(result.chain.getRequest()).as("다음 필터로 넘어감").isNotNull();
     }
 
     @Test
-    @DisplayName("쿠키가 없으면 아무것도 하지 않고 다음 단계로 넘긴다 (로그인 안 한 요청)")
-    void noCookiePassesThrough() throws Exception {
-        MockFilterChain chain = run(new MockHttpServletRequest());
+    @DisplayName("재발급(회전)되면 인증하고 새 Access·Refresh Token 쿠키를 응답에 싣는다 (사용자 모르게 계속 이용)")
+    void refreshedSetsNewCookies() throws Exception {
+        given(authSessionService.authenticate("expired", "rt")).willReturn(AuthOutcome.refreshed(USER, "new-at", "new-rt"));
 
-        assertThat(chain.getRequest()).as("다음 필터로 넘어감").isNotNull();
-        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
-        verifyNoInteractions(jwtProvider, sessionStore);
+        Result result = run(cookies("expired", "rt"));
+
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNotNull();
+        assertThat(result.response.getHeaders(HttpHeaders.SET_COOKIE))
+                .anySatisfy(c -> assertThat(c).startsWith("MIRAE_AT=new-at").contains("HttpOnly"))
+                .anySatisfy(c -> assertThat(c).startsWith("MIRAE_RT=new-rt").contains("HttpOnly"));
     }
 
     @Test
-    @DisplayName("위조·형식 오류 토큰은 인증하지 않는다 (요청은 계속 — 보호된 주소면 이후 401)")
-    void invalidTokenIsNotAuthenticated() throws Exception {
-        given(jwtProvider.parse("bad")).willThrow(new TokenValidationException(TokenValidationException.Reason.INVALID, "x"));
+    @DisplayName("유예 시간 재발급(Refresh Token 회전 없음)이면 Access Token 쿠키만 새로 싣는다")
+    void graceSetsOnlyAccessToken() throws Exception {
+        given(authSessionService.authenticate(null, "rt")).willReturn(AuthOutcome.refreshed(USER, "new-at", null));
 
-        MockFilterChain chain = run(withToken("bad"));
+        Result result = run(cookies(null, "rt"));
 
-        assertThat(chain.getRequest()).isNotNull();
-        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+        assertThat(result.response.getHeaders(HttpHeaders.SET_COOKIE))
+                .hasSize(1)
+                .allSatisfy(c -> assertThat(c).startsWith("MIRAE_AT=new-at"));
     }
 
     @Test
-    @DisplayName("만료된 토큰은 인증하지 않는다 (재발급은 T01-05)")
-    void expiredTokenIsNotAuthenticated() throws Exception {
-        given(jwtProvider.parse("old")).willThrow(new TokenValidationException(TokenValidationException.Reason.EXPIRED, "x"));
+    @DisplayName("무효·탈취 의심이면 인증하지 않고 인증 쿠키 2개를 지운다 (Max-Age=0)")
+    void clearRemovesCookies() throws Exception {
+        given(authSessionService.authenticate(null, "stolen")).willReturn(AuthOutcome.clear());
 
-        run(withToken("old"));
-
-        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
-    }
-
-    @Test
-    @DisplayName("토큰은 유효해도 Redis 세션이 없으면(로그아웃·유휴 만료·강제 종료) 인증하지 않는다")
-    void tokenWithoutSessionIsNotAuthenticated() throws Exception {
-        given(jwtProvider.parse("good")).willReturn(claims());
-        given(sessionStore.exists("sid-1")).willReturn(false);
-
-        run(withToken("good"));
+        Result result = run(cookies(null, "stolen"));
 
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+        assertThat(result.response.getHeaders(HttpHeaders.SET_COOKIE))
+                .hasSize(2)
+                .allSatisfy(c -> assertThat(c).contains("Max-Age=0"));
+        assertThat(result.chain.getRequest()).isNotNull();
     }
 
     @Test
-    @DisplayName("Redis 장애로 세션을 확인할 수 없으면 인증하지 않는다 (안전한 쪽으로 실패, 요청 처리는 계속)")
+    @DisplayName("인증 쿠키가 하나도 없으면 아무것도 하지 않는다 (로그인 안 한 요청)")
+    void noCookiesPassThrough() throws Exception {
+        Result result = run(new MockHttpServletRequest());
+
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+        assertThat(result.chain.getRequest()).isNotNull();
+        verifyNoInteractions(authSessionService);
+    }
+
+    @Test
+    @DisplayName("Redis 장애면 인증하지 않는다 (안전한 쪽으로 실패, 요청 처리는 계속)")
     void redisFailureFailsClosed() throws Exception {
-        given(jwtProvider.parse("good")).willReturn(claims());
-        given(sessionStore.exists("sid-1")).willThrow(new RedisConnectionFailureException("down"));
+        given(authSessionService.authenticate("at", null)).willThrow(new RedisConnectionFailureException("down"));
 
-        MockFilterChain chain = run(withToken("good"));
+        Result result = run(cookies("at", null));
 
-        assertThat(chain.getRequest()).isNotNull();
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+        assertThat(result.chain.getRequest()).isNotNull();
     }
 
-    private MockFilterChain run(MockHttpServletRequest request) throws Exception {
+    private record Result(MockHttpServletResponse response, MockFilterChain chain) {
+    }
+
+    private Result run(MockHttpServletRequest request) throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
-        filter.doFilter(request, new MockHttpServletResponse(), chain);
-        return chain;
+        filter.doFilter(request, response, chain);
+        return new Result(response, chain);
     }
 
-    private static MockHttpServletRequest withToken(String token) {
+    private static MockHttpServletRequest cookies(String accessToken, String refreshToken) {
         MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setCookies(new Cookie(AuthCookieWriter.ACCESS_TOKEN_COOKIE, token));
+        if (accessToken != null && refreshToken != null) {
+            request.setCookies(new Cookie(AuthCookieWriter.ACCESS_TOKEN_COOKIE, accessToken),
+                    new Cookie(AuthCookieWriter.REFRESH_TOKEN_COOKIE, refreshToken));
+        } else if (accessToken != null) {
+            request.setCookies(new Cookie(AuthCookieWriter.ACCESS_TOKEN_COOKIE, accessToken));
+        } else if (refreshToken != null) {
+            request.setCookies(new Cookie(AuthCookieWriter.REFRESH_TOKEN_COOKIE, refreshToken));
+        }
         return request;
-    }
-
-    private static AccessTokenClaims claims() {
-        return new AccessTokenClaims(7L, UserRole.ADMIN, "sid-1", "최대표", "jti-1", EXP.minusSeconds(900), EXP);
     }
 }

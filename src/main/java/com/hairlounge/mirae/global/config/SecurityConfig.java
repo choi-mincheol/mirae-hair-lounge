@@ -2,10 +2,10 @@ package com.hairlounge.mirae.global.config;
 
 import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
 import com.hairlounge.mirae.domain.auth.service.AuthProperties;
-import com.hairlounge.mirae.domain.auth.service.SessionStore;
+import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
 import com.hairlounge.mirae.global.security.JwtAuthenticationFilter;
+import com.hairlounge.mirae.global.security.LoginUser;
 import com.hairlounge.mirae.global.security.SecurityErrorHandler;
-import com.hairlounge.mirae.global.security.jwt.JwtProvider;
 import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -19,7 +19,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.DelegatingPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.authentication.logout.LogoutFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 
@@ -51,7 +51,8 @@ import java.util.Map;
  *
  * <p><b>보안 헤더 (ISMS W-5)</b>: CSP·X-Frame-Options·nosniff·Referrer-Policy·Permissions-Policy (T00-06)</p>
  *
- * <p>로그아웃(POST /logout)은 지금은 쿠키만 지운다. Redis 세션 삭제·토큰 블랙리스트는 T01-05.</p>
+ * <p><b>로그아웃 (T01-05)</b>: 화면의 POST /logout(폼)과 API DELETE /api/v1/auth/sessions/current 모두
+ * Redis 세션 삭제 + Access Token 블랙리스트 + 인증 쿠키 삭제. 인증 필터를 LogoutFilter 앞에 두어 누가 로그아웃하는지 알 수 있게 한다.</p>
  */
 @Configuration(proxyBeanMethods = false)
 @EnableMethodSecurity
@@ -91,8 +92,8 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtProvider jwtProvider, SessionStore sessionStore,
-                                                   AuthProperties authProperties) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, AuthSessionService authSessionService,
+                                                   AuthCookieWriter cookieWriter, AuthProperties authProperties) throws Exception {
         SecurityErrorHandler errorHandler = new SecurityErrorHandler();
 
         http
@@ -100,7 +101,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
-                .addFilterBefore(new JwtAuthenticationFilter(jwtProvider, sessionStore), UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(new JwtAuthenticationFilter(authSessionService, cookieWriter), LogoutFilter.class)
 
                 // ===== 접근 규칙 =====
                 .authorizeHttpRequests(authorize -> authorize
@@ -120,9 +121,14 @@ public class SecurityConfig {
                 // ===== CSRF: 쿠키 저장 (HttpOnly·SameSite=Strict) — 화면은 meta 태그로 토큰 전달 =====
                 .csrf(csrf -> csrf.csrfTokenRepository(csrfTokenRepository(authProperties)))
 
-                // ===== 로그아웃: 인증 쿠키 삭제 후 로그인 화면 (Redis 세션 삭제·블랙리스트는 T01-05) =====
+                // ===== 로그아웃 (화면 폼): Redis 세션 삭제 + 블랙리스트 + 쿠키 삭제 후 로그인 화면 (T01-05) =====
                 .logout(logout -> logout
                         .logoutUrl("/logout")
+                        .addLogoutHandler((request, response, authentication) -> {
+                            if (authentication != null && authentication.getPrincipal() instanceof LoginUser loginUser) {
+                                authSessionService.logout(loginUser);
+                            }
+                        })
                         .deleteCookies(AuthCookieWriter.ACCESS_TOKEN_COOKIE, AuthCookieWriter.REFRESH_TOKEN_COOKIE)
                         .logoutSuccessUrl("/login?logout"))
 

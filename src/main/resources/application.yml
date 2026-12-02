@@ -89,8 +89,14 @@ mirae:
     # IP당 1분 20회 초과 시 거부 + 1초 지연 (무차별 대입 방어)
     rate-limit-per-minute: 20
     rate-limit-delay: 1s
-    # 로그인 세션 유휴 타임아웃 (Redis 세션 TTL — 요청마다 연장은 T01-05)
+    # 로그인 세션 유휴 타임아웃 (Redis 세션 TTL — 요청마다 다시 30분으로 연장, ISMS A-8)
     session-idle-timeout: 30m
+    # 활동과 관계없이 로그인 후 12시간이 지나면 세션 종료 (ISMS A-8 절대 시간)
+    session-absolute-timeout: 12h
+    # 사용자당 동시 로그인 2개 (PC + 노트북) — 초과 시 가장 오래된 세션 종료 (ISMS A-9)
+    max-sessions-per-user: 2
+    # Refresh Token 회전 직후 10초 동안은 이전 토큰을 탈취로 보지 않음 (여러 탭 동시 요청 대비)
+    refresh-grace-period: 10s
     # 인증 쿠키 Secure 속성 — 루프백 HTTP 운영이라 false. HTTPS 도입 시 true (true 면 HTTP 로는 쿠키가 전송되지 않음)
     cookie-secure: false
   # 초기 관리자 계정 (T01-07, docs/02-architecture.md 4.6, ISMS A-11)

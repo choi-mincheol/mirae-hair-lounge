@@ -194,6 +194,7 @@ class LoginFlowIntegrationTest {
         String loginId = "it" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
         UserInsertParam param = new UserInsertParam(loginId, passwordEncoder.encode(PASSWORD), "통합테스트", role, true, null, null);
         userMapper.insert(param);
+        redisKeys.add("auth:user-sessions:" + param.getUserId());
         return param.getUserId();
     }
 

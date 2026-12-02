@@ -1,9 +1,9 @@
 package com.hairlounge.mirae.domain.dashboard.web;
 
-import com.hairlounge.mirae.domain.auth.service.SessionStore;
+import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
+import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
 import com.hairlounge.mirae.global.config.AuthConfig;
 import com.hairlounge.mirae.global.config.SecurityConfig;
-import com.hairlounge.mirae.global.security.jwt.JwtProvider;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,14 +35,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * </ul>
  */
 @WebMvcTest(DashboardController.class)
-@Import({SecurityConfig.class, AuthConfig.class})
+@Import({SecurityConfig.class, AuthConfig.class, AuthCookieWriter.class})
 class DashboardControllerTest {
 
-    /** SecurityConfig 의 JWT 인증 필터가 쓰는 구성요소 — 이 테스트는 @WithMockUser 로 인증하므로 Mock 으로 둔다 */
+    /** SecurityConfig 의 JWT 인증 필터가 쓰는 구성요소 (이 테스트에서는 쿠키 인증을 쓰지 않으므로 Mock) */
     @MockitoBean
-    private JwtProvider jwtProvider;
-    @MockitoBean
-    private SessionStore sessionStore;
+    private AuthSessionService authSessionService;
 
     /** 좌측 메뉴의 관리자 영역 제목 (ADMIN 에게만 렌더링) */
     private static final String ADMIN_MENU_SECTION = "<p class=\"nav-section\">관리자</p>";

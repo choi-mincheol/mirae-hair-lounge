@@ -56,13 +56,13 @@ class ErrorDispatchIntegrationTest {
     /** 실제 로그인과 같은 형태의 세션·토큰을 만든다 (DB 사용자 조회는 인증 필터가 하지 않으므로 가상의 사용자 ID 사용) */
     @BeforeEach
     void login() {
-        sessionStore.create(new LoginSession(sessionId, 999L, "rt-hash", Instant.now(), "127.0.0.1", "it"));
+        sessionStore.create(new LoginSession(sessionId, 999L, UserRole.USER, "통합테스트", "rt-hash", Instant.now(), "127.0.0.1", "it"));
         accessToken = jwtProvider.createAccessToken(999L, UserRole.USER, sessionId, "통합테스트");
     }
 
     @AfterEach
     void logout() {
-        redis.delete("auth:session:" + sessionId);
+        redis.delete(java.util.List.of("auth:session:" + sessionId, "auth:user-sessions:999"));
     }
 
     @LocalServerPort
