@@ -13,6 +13,8 @@
 | 08 | [DB 테이블 정의서](08-table-spec.md) | 테이블별 컬럼·타입·제약·인덱스, DB 계정 권한 (설계 기준) |
 | - | [**생성된 테이블 명세서 · DDL**](tables/README.md) | 실제 생성된 테이블마다 명세 + DDL (`docs/tables/`) |
 | 09 | [Redis 활용 가이드](09-redis-guide.md) | Redis 입문 설명, 키 설계, 기능별 사용 흐름, 코드 구조 (입문자용) |
+| 10 | [**개발 가이드 (AI 하네스)**](10-dev-guide.md) | 하네스 지도, 현재 구조, 공통 부품, 메뉴 추가 레시피, 테스트 기준, 불변 규칙 — **AI 가 작업 전 매번 읽는다** |
+| 11 | [**문제 해결 모음**](11-troubleshooting.md) | 겪었던 실패의 증상 → 원인 → 해결 → 재발 방지 — 실패 시 먼저 검색, 새 함정은 추가 |
 
 ## 메뉴별 기능 설계서
 | 메뉴 | 문서 | 기능 ID |
@@ -35,6 +37,7 @@
 - [T00-04 PostgreSQL + Flyway + MyBatis 기반 (embedded 개발 DB)](tasks/T00-04.md)
 - [T00-05 Redis 연결 설정 + 연결 테스트](tasks/T00-05.md)
 - [T00-06 공통 레이아웃·CSS·api.js·보안 헤더](tasks/T00-06.md)
+- [T00-07 AI 개발 하네스 문서 (개발 가이드·문제 해결 모음)](tasks/T00-07.md)
 - [T01-01 사용자·접속기록 스키마, UserMapper, 비밀번호 정책, BCrypt](tasks/T01-01.md)
 - [T01-02 JwtProvider (발급·검증, 시크릿 필수)](tasks/T01-02.md)
 - [T01-03 로그인 API + 실패 잠금 + IP 요청 제한](tasks/T01-03.md)

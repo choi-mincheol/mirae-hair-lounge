@@ -18,6 +18,7 @@ description: 미래미용마트 ERP의 기능 개발 task(T00-01 같은 Task ID)
 2. 해당 메뉴 문서(`docs/menus/Mxx-*.md`)에서 기능 ID(F-XXX-00), 업무 규칙, API, 권한, 테스트 시나리오를 읽는다.
 3. 필요하면 `docs/03-database.md`, `docs/04-api-spec.md`, `docs/05-security-isms.md` 를 함께 확인한다.
 4. 현재 코드 상태를 확인한다. (`git status`, 관련 패키지 구조)
+5. **`docs/10-dev-guide.md` 를 읽는다** — 1~3장(하네스 지도·현재 구조·공통 부품)과 이번 작업에 맞는 레시피(4·5장), 테스트 기준(6장), 보안·인증을 건드리면 불변 규칙(7장). 계획의 "변경 대상 파일"은 레시피 표와 본보기 파일을 기준으로 잡는다.
 
 ## 1단계. 계획 제시 및 승인 요청 (코드 수정 전 필수)
 
@@ -67,6 +68,7 @@ git checkout -b feature/T03-02-product-create
 ## 3단계. 구현
 
 - 계획에 적은 파일만 변경한다. 계획에 없던 파일이 필요해지면 **멈추고 다시 승인**을 받는다.
+- 새로 만들기 전에 `docs/10-dev-guide.md` 3장의 공통 부품(오류·페이징·정렬·LoginUser·Clock·api.js·dialog·CSS 클래스)을 쓴다. 같은 기능을 다시 만들지 않는다.
 - 모든 클래스/메서드에 **한글 주석**(역할, 동작, 의도, 예외, 관련 기능 ID)을 단다.
 - 반드시 지킬 구현 규칙
   - MyBatis는 `#{}` 만 사용 (`${}` 금지)
@@ -129,6 +131,7 @@ public class ProductApiController {
                                # 테스트 실행 기록 HTML → docs/test-reports/{TaskID}.html (사용자 지시 2026-12-01)
 ```
 - 빌드는 성공할 때까지 원인을 고친다. 해결이 어려우면 상황을 그대로 보고한다.
+  - **예상과 다른 실패는 먼저 `docs/11-troubleshooting.md` 를 검색**한다 (오류 메시지 핵심 단어·증상). 처음 보는 원인이면 확인 후 그 문서에 `TS-0XX` 항목을 추가한다 (같은 커밋).
 - **테스트 실행 기록 HTML 을 반드시 남긴다.** 마지막 `clean build` 결과를 `testRecord` 로 기록한다.
   - **`testRecord` 직전 실행은 반드시 전체 `clean build` 여야 한다.** "일부러 고장 내기" 같은 부분 실행(`--tests`) 뒤에는 원복 후 전체 빌드를 다시 돌린 다음 기록한다 (T01-04 에서 부분 실행 결과를 잘못 기록했다가 정정)
   - 긴 빌드는 맥이 잠들지 않게 `caffeinate -i ./gradlew clean build` 로 실행한다
@@ -145,9 +148,10 @@ public class ProductApiController {
 
 ## 6단계. 작업 기록 및 로드맵 갱신
 
-1. `docs/tasks/_TEMPLATE.md` 를 복사해 `docs/tasks/{TaskID}.md` 를 작성한다. (포트폴리오 자료)
+1. `docs/tasks/_TEMPLATE.md` 를 복사해 `docs/tasks/{TaskID}.md` 를 작성한다. (유지보수 이력 — 결정 이유·대안·테스트 증거)
 2. `docs/07-roadmap.md` 의 해당 task 상태를 `완료` 로, 커밋 해시는 커밋 후 채운다.
 3. 설계가 바뀌었다면 관련 메뉴 문서/DB/API 문서도 함께 갱신한다.
+3-1. **하네스 문서 갱신** (`docs/10-dev-guide.md` 8장 규칙): 새 공통 부품·패턴·패키지·가드 테스트·불변 규칙이 생겼으면 `docs/10`, 새 함정(원인 확인된 실패)이면 `docs/11` 에 같은 커밋으로 반영한다. 문서가 코드와 다른 걸 발견하면 즉시 고친다.
 4. **테이블을 새로 만들었으면 `docs/tables/{테이블명}.md` 에 테이블 명세서 + DDL 을 작성**하고 `docs/tables/README.md` 목록에 추가한다. 기존 테이블을 바꿨으면 해당 문서의 명세·DDL·변경 이력을 고친다. (양식: 개요 → 컬럼 명세 → 제약조건 → 인덱스 → 권한 → DDL → 변경 이력, 예시: `docs/tables/app_user.md`) — 누락·DDL 불일치는 `TableDocsCoverageTest` 가 빌드에서 잡는다
 
 ## 7단계. 커밋 (푸시는 지시가 있을 때만)
