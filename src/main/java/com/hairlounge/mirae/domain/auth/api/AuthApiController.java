@@ -8,11 +8,13 @@ import com.hairlounge.mirae.domain.auth.service.ClientInfo;
 import com.hairlounge.mirae.domain.auth.service.LoginResult;
 import com.hairlounge.mirae.domain.auth.service.LoginService;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import com.hairlounge.mirae.global.security.LoginUser;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -38,11 +40,14 @@ public class AuthApiController {
     private final LoginService loginService;
     private final AuthSessionService authSessionService;
     private final AuthCookieWriter cookieWriter;
+    private final CsrfTokenRepository csrfTokenRepository;
 
-    public AuthApiController(LoginService loginService, AuthSessionService authSessionService, AuthCookieWriter cookieWriter) {
+    public AuthApiController(LoginService loginService, AuthSessionService authSessionService, AuthCookieWriter cookieWriter,
+                             CsrfTokenRepository csrfTokenRepository) {
         this.loginService = loginService;
         this.authSessionService = authSessionService;
         this.cookieWriter = cookieWriter;
+        this.csrfTokenRepository = csrfTokenRepository;
     }
 
     /**
@@ -56,14 +61,20 @@ public class AuthApiController {
      * <p>접속 IP 는 {@code remoteAddr} 만 쓴다. 프록시 없는 루프백 운영이라, 위조 가능한 {@code X-Forwarded-For} 헤더는 믿지 않는다. (사용자 승인)</p>
      */
     @PostMapping
-    public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest) {
+    public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest,
+                                               HttpServletResponse httpResponse) {
         LoginResult result = loginService.login(request, httpRequest.getRemoteAddr(),
                 httpRequest.getHeader(HttpHeaders.USER_AGENT));
 
-        HttpHeaders headers = new HttpHeaders();
+        // 로그인 성공 시 CSRF 토큰을 버린다 (토큰 고정 공격 방어) — 다음 화면을 열 때 새 토큰이 발급된다.
+        // 요청마다 교체하지 않으므로 여기서 한 번만 바꾼다 (SecurityConfig 참고, T01-04 버그 수정)
+        csrfTokenRepository.saveToken(null, httpRequest, httpResponse);
+
+        // 인증 쿠키도 서블릿 응답에 직접 추가한다 — ResponseEntity 헤더로 Set-Cookie 를 넣으면
+        // 위에서 쓴 CSRF 쿠키 삭제 헤더를 덮어쓰기 때문 (실제 서버 테스트로 확인)
         cookieWriter.loginCookies(result.accessToken(), result.refreshToken())
-                .forEach(cookie -> headers.add(HttpHeaders.SET_COOKIE, cookie));
-        return ResponseEntity.created(CURRENT_SESSION).headers(headers).body(result.response());
+                .forEach(cookie -> httpResponse.addHeader(HttpHeaders.SET_COOKIE, cookie));
+        return ResponseEntity.created(CURRENT_SESSION).body(result.response());
     }
 
     /**

@@ -22,7 +22,9 @@ import org.springframework.security.crypto.password.DelegatingPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.logout.LogoutFilter;
+import org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 
 import java.util.Map;
@@ -97,7 +99,8 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, AuthSessionService authSessionService,
-                                                   AuthCookieWriter cookieWriter, AuthProperties authProperties) throws Exception {
+                                                   AuthCookieWriter cookieWriter, CsrfTokenRepository csrfTokenRepository)
+            throws Exception {
         SecurityErrorHandler errorHandler = new SecurityErrorHandler();
 
         http
@@ -125,7 +128,12 @@ public class SecurityConfig {
                         .accessDeniedHandler(errorHandler))
 
                 // ===== CSRF: 쿠키 저장 (HttpOnly·SameSite=Strict) — 화면은 meta 태그로 토큰 전달 =====
-                .csrf(csrf -> csrf.csrfTokenRepository(csrfTokenRepository(authProperties)))
+                // 요청마다 토큰을 바꾸지 않는다: 서버 세션이 없어(STATELESS) 기본 설정은 매 요청을 "새 로그인"으로 보고 토큰을 교체한다
+                // → 화면을 연 뒤 다른 요청(예: 내 정보·상태 조회)이 오가면 화면의 토큰이 낡아 변경 요청이 403 이 되던 버그 수정.
+                //   토큰 고정 공격 방어용 교체는 로그인 성공 시 한 번만 한다 (AuthApiController). (T01-04 버그 수정, 사용자 승인 2026-12-02)
+                .csrf(csrf -> csrf
+                        .csrfTokenRepository(csrfTokenRepository)
+                        .sessionAuthenticationStrategy(new NullAuthenticatedSessionStrategy()))
 
                 // ===== 로그아웃 (화면 폼): Redis 세션 삭제 + 블랙리스트 + 쿠키 삭제 후 로그인 화면 (T01-05) =====
                 .logout(logout -> logout
@@ -148,8 +156,12 @@ public class SecurityConfig {
         return http.build();
     }
 
-    /** CSRF 토큰 저장소 — 쿠키 XSRF-TOKEN. JS 는 쿠키가 아닌 화면의 meta 태그로 토큰을 받으므로 HttpOnly 로 둔다 */
-    private static CookieCsrfTokenRepository csrfTokenRepository(AuthProperties authProperties) {
+    /**
+     * CSRF 토큰 저장소 — 쿠키 XSRF-TOKEN. JS 는 쿠키가 아닌 화면의 meta 태그로 토큰을 받으므로 HttpOnly 로 둔다.
+     * 로그인 성공 시 토큰을 교체하려고 빈으로 등록한다 (AuthApiController).
+     */
+    @Bean
+    public CsrfTokenRepository csrfTokenRepository(AuthProperties authProperties) {
         CookieCsrfTokenRepository repository = new CookieCsrfTokenRepository();
         repository.setCookiePath("/");
         repository.setCookieCustomizer(cookie -> cookie

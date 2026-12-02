@@ -26,7 +26,7 @@
 |---|---|---|---|:-:|
 | W-1 | SQL Injection | MyBatis `#{}` 만 사용, `${}` 금지(정렬은 화이트리스트) — 코드 리뷰 체크 | 전 task | ⬜ |
 | W-2 | XSS | Thymeleaf `th:text` 자동 이스케이프, `th:utext` 금지, JS에서 `innerHTML` 대신 `textContent` — T00-06 부터 `TemplateSecurityRulesTest` 가 빌드 시 검사(`th:utext`, 인라인 스크립트·이벤트 속성, `innerHTML`·`eval`), CSP 로 인라인 스크립트 실행 차단 | 전 task | ⬜ |
-| W-3 | CSRF | Spring Security CSRF + `SameSite=Strict` 쿠키 — T01-04: 토큰은 `XSRF-TOKEN` 쿠키(HttpOnly·SameSite=Strict, 서버 세션 없음) + 화면 meta → `X-XSRF-TOKEN` 헤더. 실제 서버로 검증(`CsrfRealServerIntegrationTest`) | T01-04 | ✅ |
+| W-3 | CSRF | Spring Security CSRF + `SameSite=Strict` 쿠키 — T01-04: 토큰은 `XSRF-TOKEN` 쿠키(HttpOnly·SameSite=Strict, 서버 세션 없음) + 화면 meta → `X-XSRF-TOKEN` 헤더. 2026-12-02 버그 수정: 요청마다 토큰 교체 → 로그인 성공 시에만 교체(토큰 고정 방어 유지). 실제 서버로 검증(`CsrfRealServerIntegrationTest`) | T01-04 | ✅ |
 | W-4 | 토큰 탈취 | HttpOnly 쿠키, 짧은 AT(15분), RT 회전 + 재사용 탐지 — T01-05: RT `{세션ID}.{난수}`·해시만 저장, 회전·재사용 판정을 Lua 로 원자 처리, 재사용 시 사용자 전체 세션 종료(유예 10초), 로그아웃 시 AT 블랙리스트 | T01-05 | ✅ |
 | W-5 | 클릭재킹 등 | 보안 헤더: `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'self'`(+ script/style/connect 'self', `frame-ancestors 'none'` 등), `Referrer-Policy: same-origin`, `Permissions-Policy` — 화면·API·정적·오류 응답 전부 (`SecurityHeadersTest`, `ErrorDispatchIntegrationTest`) | T00-06 | ✅ | ⬜ |
 | W-6 | 오류 정보 노출 | ProblemDetail에 스택트레이스/SQL/예외 메시지 미노출(500은 일반 문구, 원인은 서버 로그만), 표준 예외 detail 공통 문구 교체, `errors[]`에 입력값 미포함, `server.error.include-*=never`, Whitelabel 비활성, 오류 페이지 주석은 파서 주석 | T00-03 | ✅ |
