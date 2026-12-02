@@ -75,6 +75,13 @@ public enum ErrorCode {
      * Service 에서 미리 검사해 던진다. 이 코드는 동시 등록 같은 "사전 검사를 통과한 뒤의 충돌"을 위한 안전망이다.
      */
     DUPLICATE_RESOURCE(HttpStatus.CONFLICT, "중복된 데이터", "이미 등록된 데이터입니다. 입력값을 확인해 주세요."),
+    /** 이미 쓰는 아이디 (T02-02) */
+    LOGIN_ID_DUPLICATED(HttpStatus.CONFLICT, "아이디 중복", "이미 사용 중인 아이디입니다."),
+    /** 마지막 남은 관리자를 일반 사용자로 바꾸거나 비활성화하려 함 (T02-02) */
+    LAST_ADMIN_REQUIRED(HttpStatus.CONFLICT, "관리자 필요", "관리자가 최소 1명은 있어야 합니다. 다른 관리자를 먼저 지정해 주세요."),
+    /** 본인 계정의 역할 변경·비활성화·비밀번호 초기화 (T02-02) */
+    SELF_CHANGE_NOT_ALLOWED(HttpStatus.CONFLICT, "본인 계정 변경 불가",
+            "본인 계정의 역할·상태는 바꿀 수 없고 비밀번호는 [비밀번호 변경] 메뉴에서 바꿔 주세요."),
 
     // ===== 500 =====
     /** 예상하지 못한 서버 오류. 원인은 서버 로그에만 남기고 사용자에게는 일반 문구만 보여준다. (ISMS W-6) */

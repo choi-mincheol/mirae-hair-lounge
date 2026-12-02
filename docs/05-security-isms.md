@@ -10,7 +10,7 @@
 | A-1 | 사용자 계정 고유 식별 | 공용 계정 금지, `login_id` 유일(UNIQUE + 형식 CHECK `^[a-z0-9]{4,20}$`), 계정별 역할 부여 — 스키마 T01-01 (`UserSchemaTest`) | T01-01 | ✅ |
 | A-2 | 비밀번호 작성 규칙 | **영문·숫자·특수문자 중 3종 8자 이상 또는 2종 10자 이상**, 아이디 포함 금지, 동일문자 3회 연속 금지, 공백 제외 ASCII·최대 64자 — `PasswordPolicy` (`PasswordPolicyTest`). 적용은 비밀번호 설정 기능(T01-06, T02-02) | T01-01 | ✅ |
 | A-3 | 비밀번호 안전한 저장 | BCrypt(12) 일방향 해시 `{bcrypt}$2a$12$...`, 평문(`{noop}`) 미허용, 평문 로그/응답 금지(`AppUser.toString()` 해시 가림) — `SecurityConfig#passwordEncoder` (`PasswordEncoderTest`) | T01-01 | ✅ |
-| A-4 | 로그인 실패 제한 | 5회 연속 실패 시 30분 잠금, 관리자 해제, 접속기록 저장(T01-08) — 잠금·자동 해제 T01-03 구현(`recordLoginFailure` 한 문장 원자 처리, 실패 기록은 롤백 안 함 `LoginFlowIntegrationTest`), 관리자 해제 T02-02 | T01-03 | ✅ |
+| A-4 | 로그인 실패 제한 | 5회 연속 실패 시 30분 잠금, 관리자 해제, 접속기록 저장(T01-08) — 잠금·자동 해제 T01-03 구현(`recordLoginFailure` 한 문장 원자 처리, 실패 기록은 롤백 안 함 `LoginFlowIntegrationTest`), 관리자 해제 T02-02 ✅(`PATCH {"status":"ACTIVE"}` — 실패 횟수·잠금 시각 초기화, `UserAdminIntegrationTest` 잠금 해제 후 로그인) | T01-03 | ✅ |
 | A-5 | 실패 메시지 일원화 | "아이디 또는 비밀번호가 올바르지 않습니다" (계정 존재 여부 노출 금지) — 없는 아이디·비밀번호 불일치·비활성·요청 과다 모두 `LOGIN_FAILED`, 없는 아이디도 가짜 해시 비교로 응답 시간 맞춤, 실패 횟수 미표시 | T01-03 | ✅ |
 | A-6 | 최초/초기화 비밀번호 변경 강제 | `must_change_password` → 변경 전 다른 기능 403 — T01-06: AT `pwc` 클레임·세션 표시, `PasswordChangeRequiredFilter`(API 403 `PASSWORD_CHANGE_REQUIRED`, 화면 `/my/password` 이동) | T01-06 | ✅ |
 | A-7 | 비밀번호 주기적 변경 | 90일 경과 시 로그인 후 변경 안내(권고), 직전 비밀번호 재사용 금지 — T01-06: 내 정보 `passwordExpired` 로 변경 화면에 권고 문구, 현재+최근 2개 재사용 금지(`password_history` 2개 유지), 변경 시 다른 세션 종료 | T01-06 | ✅ |
@@ -18,7 +18,7 @@
 | A-9 | 동시 접속 제한 | 사용자당 최대 2세션, 초과 시 오래된 세션 종료 — T01-05: 로그인 시 Lua 로 사용자 목록 등록·한도 초과분 종료(`RedisSessionStore`) | T01-05 | ✅ |
 | A-10 | 최소 권한 | ADMIN/USER 권한 매트릭스, API 단위 `@PreAuthorize` + URL 규칙 — T01-04: URL 규칙(관리자 화면·사용자 관리 API = ADMIN, 내 정보 = 로그인 사용자) + `@EnableMethodSecurity`, 기능별 `@PreAuthorize` 는 각 API task 에서 (`SecurityRulesIntegrationTest`) | T01-04 | ✅ |
 | A-11 | 기본/초기 계정 관리 | 하드코딩 기본 계정 없음, 환경변수로 1회 생성 — `InitialAdminBootstrap`(T01-07): 관리자 0명일 때만, 비밀번호 규칙 위반 시 기동 중단, 첫 로그인 때 변경 강제, 생성 후 값 삭제 안내 | T01-07 | ✅ |
-| A-12 | 퇴사/미사용 계정 | `DISABLED` 상태, 90일 미접속 계정 대시보드 경고 | T02-02 | ⬜ |
+| A-12 | 퇴사/미사용 계정 | `DISABLED` 상태, 90일 미접속 계정 대시보드 경고 — T02-02 ✅: 비활성화(`PATCH {"status":"DISABLED"}`, 세션 즉시 종료, 마지막 관리자·본인 불가), 미접속 조회(`GET /api/v1/users?inactiveDays=90`, T02-01). 화면 경고는 T02-03 | T02-02 | ✅ |
 
 ## 2. 웹 애플리케이션 보안 (ISMS 2.10 시스템 및 서비스 보안관리)
 

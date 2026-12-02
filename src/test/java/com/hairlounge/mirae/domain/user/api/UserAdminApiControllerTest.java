@@ -4,8 +4,13 @@ import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
 import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
 import com.hairlounge.mirae.domain.user.domain.UserRole;
 import com.hairlounge.mirae.domain.user.domain.UserStatus;
+import com.hairlounge.mirae.domain.user.dto.TemporaryPasswordResponse;
+import com.hairlounge.mirae.domain.user.dto.UserCreateRequest;
+import com.hairlounge.mirae.domain.user.dto.UserCreateResponse;
 import com.hairlounge.mirae.domain.user.dto.UserDetailResponse;
+import com.hairlounge.mirae.domain.user.dto.UserUpdateRequest;
 import com.hairlounge.mirae.domain.user.dto.UserSummaryResponse;
+import com.hairlounge.mirae.domain.user.service.UserCommandService;
 import com.hairlounge.mirae.domain.user.service.UserQueryService;
 import com.hairlounge.mirae.global.common.PageRequest;
 import com.hairlounge.mirae.global.common.PageResponse;
@@ -20,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -40,13 +46,18 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * {@link UserAdminApiController} 목록·상세 테스트. (T02-01, {@code @WebMvcTest} + 실제 SecurityConfig — 서비스는 Mock)
+ * {@link UserAdminApiController} 테스트 — 목록·상세(T02-01), 등록·수정·비밀번호 초기화(T02-02). ( {@code @WebMvcTest} + 실제 SecurityConfig — 서비스는 Mock)
  */
 @WebMvcTest(UserAdminApiController.class)
 @Import({SecurityConfig.class, AuthConfig.class, AuthCookieWriter.class})
@@ -59,6 +70,8 @@ class UserAdminApiControllerTest {
 
     @MockitoBean
     private UserQueryService userQueryService;
+    @MockitoBean
+    private UserCommandService userCommandService;
     @MockitoBean
     private AuthSessionService authSessionService;
 
@@ -146,6 +159,108 @@ class UserAdminApiControllerTest {
         mockMvc.perform(get("/api/v1/users/7").with(authentication(as(UserRole.USER)))).andExpect(status().isForbidden());
         mockMvc.perform(get("/api/v1/users")).andExpect(status().isUnauthorized());
         verifyNoInteractions(userQueryService);
+    }
+
+    // ===== T02-02 등록·수정·비밀번호 초기화 =====
+
+    @Test
+    @DisplayName("등록: 201 + Location + 임시 비밀번호(1회), 캐시 금지 헤더, 등록자 = 로그인한 관리자")
+    void create() throws Exception {
+        given(userCommandService.create(eq(1L), any())).willReturn(new UserCreateResponse(9L, "staff01", "Tmp#Pass2345"));
+
+        mockMvc.perform(post("/api/v1/users").with(csrf()).with(authentication(as(UserRole.ADMIN)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"loginId\":\"staff01\",\"userName\":\"김직원\",\"role\":\"USER\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(header().string(HttpHeaders.LOCATION, "/api/v1/users/9"))
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("no-store")))
+                .andExpect(jsonPath("$.userId").value(9))
+                .andExpect(jsonPath("$.temporaryPassword").value("Tmp#Pass2345"));
+        verify(userCommandService).create(1L, new UserCreateRequest("staff01", "김직원", UserRole.USER));
+    }
+
+    @Test
+    @DisplayName("등록 입력 오류 400: 대문자·3자·특수문자 아이디, 빈 이름, 51자 이름, 역할 없음 — 서비스 호출 안 함")
+    void createInvalid() throws Exception {
+        for (String body : List.of(
+                "{\"loginId\":\"Staff01\",\"userName\":\"김\",\"role\":\"USER\"}",
+                "{\"loginId\":\"abc\",\"userName\":\"김\",\"role\":\"USER\"}",
+                "{\"loginId\":\"staff-1\",\"userName\":\"김\",\"role\":\"USER\"}",
+                "{\"loginId\":\"staff01\",\"userName\":\" \",\"role\":\"USER\"}",
+                "{\"loginId\":\"staff01\",\"userName\":\"" + "가".repeat(51) + "\",\"role\":\"USER\"}",
+                "{\"loginId\":\"staff01\",\"userName\":\"김\"}",
+                "{\"loginId\":\"staff01\",\"userName\":\"김\",\"role\":\"BOSS\"}")) {
+            mockMvc.perform(post("/api/v1/users").with(csrf()).with(authentication(as(UserRole.ADMIN)))
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+        }
+        verifyNoInteractions(userCommandService);
+    }
+
+    @Test
+    @DisplayName("등록 아이디 중복: 409 LOGIN_ID_DUPLICATED (M02 시나리오 2)")
+    void createDuplicate() throws Exception {
+        given(userCommandService.create(eq(1L), any())).willThrow(new BusinessException(ErrorCode.LOGIN_ID_DUPLICATED));
+
+        mockMvc.perform(post("/api/v1/users").with(csrf()).with(authentication(as(UserRole.ADMIN)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"loginId\":\"admin\",\"userName\":\"중복\",\"role\":\"USER\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("LOGIN_ID_DUPLICATED"));
+    }
+
+    @Test
+    @DisplayName("수정: 200 + 상세 / 마지막 관리자 409 / 공백 이름 400")
+    void update() throws Exception {
+        given(userCommandService.update(1L, 7L, new UserUpdateRequest(null, null, UserStatus.ACTIVE)))
+                .willReturn(new UserDetailResponse(7L, "user07", "김직원", UserRole.USER, UserStatus.ACTIVE, 0, null, false,
+                        T, T, T, T));
+        given(userCommandService.update(1L, 2L, new UserUpdateRequest(null, UserRole.USER, null)))
+                .willThrow(new BusinessException(ErrorCode.LAST_ADMIN_REQUIRED));
+
+        mockMvc.perform(patch("/api/v1/users/7").with(csrf()).with(authentication(as(UserRole.ADMIN)))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"ACTIVE\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.failedLoginCount").value(0));
+        mockMvc.perform(patch("/api/v1/users/2").with(csrf()).with(authentication(as(UserRole.ADMIN)))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"role\":\"USER\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("LAST_ADMIN_REQUIRED"));
+        mockMvc.perform(patch("/api/v1/users/7").with(csrf()).with(authentication(as(UserRole.ADMIN)))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"userName\":\"  \"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("비밀번호 초기화: 200 + 임시 비밀번호, 캐시 금지 / 본인 계정 409")
+    void resetPassword() throws Exception {
+        given(userCommandService.resetPassword(1L, 7L)).willReturn(new TemporaryPasswordResponse("Tmp#Pass2345"));
+        given(userCommandService.resetPassword(1L, 1L)).willThrow(new BusinessException(ErrorCode.SELF_CHANGE_NOT_ALLOWED));
+
+        mockMvc.perform(put("/api/v1/users/7/password").with(csrf()).with(authentication(as(UserRole.ADMIN))))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("no-store")))
+                .andExpect(jsonPath("$.temporaryPassword").value("Tmp#Pass2345"));
+        mockMvc.perform(put("/api/v1/users/1/password").with(csrf()).with(authentication(as(UserRole.ADMIN))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("SELF_CHANGE_NOT_ALLOWED"));
+    }
+
+    @Test
+    @DisplayName("변경 API 권한: 일반 사용자 403, CSRF 토큰 없으면 403 — 서비스 호출 안 함")
+    void commandSecurity() throws Exception {
+        String body = "{\"loginId\":\"staff01\",\"userName\":\"김\",\"role\":\"USER\"}";
+        mockMvc.perform(post("/api/v1/users").with(csrf()).with(authentication(as(UserRole.USER)))
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
+        mockMvc.perform(put("/api/v1/users/7/password").with(csrf()).with(authentication(as(UserRole.USER))))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(patch("/api/v1/users/7").with(csrf()).with(authentication(as(UserRole.USER)))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"ACTIVE\"}")).andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/users").with(authentication(as(UserRole.ADMIN)))
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
+        verifyNoInteractions(userCommandService);
     }
 
     private static UsernamePasswordAuthenticationToken as(UserRole role) {

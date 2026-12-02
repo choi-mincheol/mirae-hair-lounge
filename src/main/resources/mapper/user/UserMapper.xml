@@ -142,4 +142,45 @@
         <include refid="searchWhere"/>
     </select>
 
+    <!--
+        비활성이 아닌 관리자 행 잠금 (T02-02 — 마지막 관리자 확인)
+        항상 user_id 순으로 잠가 교착 상태를 피한다. 먼저 잠근 트랜잭션이 끝나면 바뀐 행 기준으로 다시 판단된다(READ COMMITTED).
+    -->
+    <select id="lockActiveAdmins" resultType="long">
+        SELECT user_id
+          FROM app_user
+         WHERE role = 'ADMIN'
+           AND status &lt;&gt; 'DISABLED'
+         ORDER BY user_id
+           FOR UPDATE
+    </select>
+
+    <!-- 관리자의 사용자 수정 (T02-02): 보낸 항목만 바꾼다 -->
+    <update id="updateByAdmin">
+        UPDATE app_user
+        <set>
+            <if test="userName != null">user_name = #{userName},</if>
+            <if test="role != null">role = #{role},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="clearLock">failed_login_count = 0, locked_until = NULL,</if>
+            updated_at = #{now},
+            updated_by = #{updatedBy}
+        </set>
+         WHERE user_id = #{userId}
+    </update>
+
+    <!-- 관리자의 비밀번호 초기화 (T02-02): 잠긴 계정만 ACTIVE 로 (비활성은 유지) -->
+    <update id="resetPasswordByAdmin">
+        UPDATE app_user
+           SET password_hash = #{passwordHash},
+               must_change_password = TRUE,
+               password_changed_at = #{now},
+               failed_login_count = 0,
+               locked_until = NULL,
+               status = CASE WHEN status = 'LOCKED' THEN 'ACTIVE' ELSE status END,
+               updated_at = #{now},
+               updated_by = #{updatedBy}
+         WHERE user_id = #{userId}
+    </update>
+
 </mapper>

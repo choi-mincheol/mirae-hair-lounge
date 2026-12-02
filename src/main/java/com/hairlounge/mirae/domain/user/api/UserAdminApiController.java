@@ -4,7 +4,20 @@ import com.hairlounge.mirae.domain.user.domain.UserRole;
 import com.hairlounge.mirae.domain.user.domain.UserStatus;
 import com.hairlounge.mirae.domain.user.dto.UserDetailResponse;
 import com.hairlounge.mirae.domain.user.dto.UserSummaryResponse;
+import com.hairlounge.mirae.domain.user.dto.TemporaryPasswordResponse;
+import com.hairlounge.mirae.domain.user.dto.UserCreateRequest;
+import com.hairlounge.mirae.domain.user.dto.UserCreateResponse;
+import com.hairlounge.mirae.domain.user.dto.UserUpdateRequest;
+import com.hairlounge.mirae.domain.user.service.UserCommandService;
 import com.hairlounge.mirae.domain.user.service.UserQueryService;
+import com.hairlounge.mirae.global.security.LoginUser;
+import jakarta.validation.Valid;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import com.hairlounge.mirae.global.common.PageRequest;
 import com.hairlounge.mirae.global.common.PageResponse;
 import jakarta.validation.constraints.Max;
@@ -17,8 +30,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.net.URI;
+
 /**
- * 사용자 관리 API — 관리자 전용. (T02-01 목록·상세, 명세: docs/menus/M02-user.md 3장)
+ * 사용자 관리 API — 관리자 전용. (T02-01 목록·상세, T02-02 등록·수정·비밀번호 초기화, 명세: docs/menus/M02-user.md 3장)
  *
  * <p>권한: URL 규칙({@code /api/v1/users/**} → ADMIN, SecurityConfig)에 더해 {@code @PreAuthorize} 로 한 번 더 막는다.
  * ({@code /api/v1/users/me} 는 별도 컨트롤러 — 로그인 사용자 본인용)</p>
@@ -29,9 +44,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class UserAdminApiController {
 
     private final UserQueryService userQueryService;
+    private final UserCommandService userCommandService;
 
-    public UserAdminApiController(UserQueryService userQueryService) {
+    public UserAdminApiController(UserQueryService userQueryService, UserCommandService userCommandService) {
         this.userQueryService = userQueryService;
+        this.userCommandService = userCommandService;
     }
 
     /**
@@ -57,5 +74,35 @@ public class UserAdminApiController {
     @GetMapping("/{userId}")
     public UserDetailResponse detail(@PathVariable long userId) {
         return userQueryService.detail(userId);
+    }
+
+    /**
+     * 사용자 등록 → 201 + Location + {@code {userId, loginId, temporaryPassword}} (임시 비밀번호는 이 응답에서만)
+     * / 400 입력 오류 / 409 {@code LOGIN_ID_DUPLICATED}. (T02-02)
+     */
+    @PostMapping
+    public ResponseEntity<UserCreateResponse> create(@AuthenticationPrincipal LoginUser actor,
+                                                     @Valid @RequestBody UserCreateRequest request) {
+        UserCreateResponse created = userCommandService.create(actor.userId(), request);
+        return ResponseEntity.created(URI.create("/api/v1/users/" + created.userId())).body(created);
+    }
+
+    /**
+     * 사용자 수정(이름·역할·상태, 잠금 해제는 {@code {"status":"ACTIVE"}}) → 200 상세
+     * / 400 / 404 / 409 {@code LAST_ADMIN_REQUIRED}·{@code SELF_CHANGE_NOT_ALLOWED}. (T02-02)
+     */
+    @PatchMapping("/{userId}")
+    public UserDetailResponse update(@AuthenticationPrincipal LoginUser actor, @PathVariable long userId,
+                                     @Valid @RequestBody UserUpdateRequest request) {
+        return userCommandService.update(actor.userId(), userId, request);
+    }
+
+    /**
+     * 비밀번호 초기화 → 200 {@code {temporaryPassword}} / 404 / 409 본인 계정. 대상의 모든 세션 종료. (T02-02)
+     * 요청 본문 없음 — 새 비밀번호는 서버가 만든다.
+     */
+    @PutMapping("/{userId}/password")
+    public TemporaryPasswordResponse resetPassword(@AuthenticationPrincipal LoginUser actor, @PathVariable long userId) {
+        return userCommandService.resetPassword(actor.userId(), userId);
     }
 }
