@@ -3,6 +3,10 @@
 > 이 파일은 AI(Claude)가 이 저장소에서 작업할 때 **항상 먼저 읽고 지켜야 하는 규칙**입니다.
 > 이 프로젝트의 코드는 AI가 작성하고, 사람(검토자)은 검토합니다.
 > 기능 개발의 구체적인 절차는 `.claude/skills/mirae-task/SKILL.md` 를 따릅니다.
+> **개발 지침은 `.claude/guides/`** — 아래 두 지침은 매 대화에 자동으로 함께 읽힌다 (건너뛸 수 없음). 나머지는 8장 "작업 유형별 필수 지침" 표대로 읽는다.
+
+@.claude/guides/00-harness.md
+@.claude/guides/01-invariants.md
 
 ---
 
@@ -20,7 +24,7 @@
 
 AI의 역할: 15년차 기획/개발자 관점으로 **효율적인 개발·운영, 편리한 사용성**을 고민하며 기획과 개발을 진행한다.
 
-**운영 방식 (2026-12-02 사용자 지시)**: 이 프로젝트는 포트폴리오로 끝내지 않고 **AI 가 계속 개발·유지보수**한다. 저장소의 규칙(이 파일)·절차(SKILL.md)·지식 문서(`docs/10`, `docs/11`)·자동 가드 테스트가 AI 의 작업 하네스다. 하네스가 실제 코드와 어긋나지 않게 유지하는 것도 작업 범위에 포함된다.
+**운영 방식 (2026-12-02 사용자 지시)**: 이 프로젝트는 포트폴리오로 끝내지 않고 **AI 가 계속 개발·유지보수**한다. 저장소의 규칙(이 파일)·절차(SKILL.md)·개발 지침(`.claude/guides/`)·자동 가드 테스트가 AI 의 작업 하네스다. 하네스가 실제 코드와 어긋나지 않게 유지하는 것도 작업 범위에 포함된다.
 
 ---
 
@@ -179,14 +183,28 @@ src/main/resources
 
 ## 8. 작업 절차 (요약 — 상세는 SKILL.md)
 
-1. `docs/07-roadmap.md` 에서 대상 task 확인 → 관련 메뉴 문서(`docs/menus/`) 확인 → **`docs/10-dev-guide.md` 로 현재 구조·공통 부품·레시피 확인**
+1. `docs/07-roadmap.md` 에서 대상 task 확인 → 관련 메뉴 문서(`docs/menus/`) 확인 → **아래 "작업 유형별 필수 지침" 을 읽는다**
 2. **계획 + 변경 대상 파일 목록 + 승인 필요 항목**을 제시하고 승인 대기
-3. 승인 후 `feature/{TaskID}-{요약}` 브랜치에서 구현 (기능 1개만, 10 문서의 레시피·본보기를 따른다)
+3. 승인 후 `feature/{TaskID}-{요약}` 브랜치에서 구현 (기능 1개만, 지침의 공통 부품·레시피·본보기를 따른다)
 4. 테스트 작성 → `./gradlew clean build` 성공 확인 → **사용자에게 IntelliJ `MiraeApplication` 실행 후 육안 확인 방법 안내** (AI 는 서버를 띄우지 않음)
-   - 예상과 다른 실패 → **먼저 `docs/11-troubleshooting.md` 검색**, 새 원인이면 그 문서에 항목 추가
-5. `docs/tasks/{TaskID}.md` 작업 기록 작성, 로드맵 상태 갱신, **구조·패턴이 바뀌었으면 `docs/10`, 새 함정이면 `docs/11` 갱신** (같은 커밋)
+   - 예상과 다른 실패 → **먼저 `.claude/guides/troubleshooting/` 검색**, 새 원인이면 그 분야 파일에 `TS-0XX` 항목 추가
+5. `docs/tasks/{TaskID}.md` 작업 기록 작성, 로드맵 상태 갱신, **지침 갱신** (`.claude/guides/README.md` 의 갱신 규칙 — 같은 커밋)
 6. task 단위 커밋 (Conventional Commits, 한글 메시지, `[TaskID]` 포함)
 7. **완료 보고** 후 푸시 여부를 사용자에게 확인 (지시가 있을 때만 푸시)
+
+### 작업 유형별 필수 지침 (`.claude/guides/`)
+> ★ 표시(00·01)는 이미 자동으로 읽혀 있다. 아래는 해당 작업 전에 **반드시 읽고**, 계획서의 **"참고한 지침"** 에 파일명을 적는다.
+
+| 작업 유형 | 반드시 읽을 지침 |
+|---|---|
+| 모든 코드 작업 (공통) | `02-structure.md`, `03-common-parts.md`, `04-testing.md` |
+| 새 메뉴·화면·API (CRUD) | 공통 + `recipes/new-menu.md` (완료 체크리스트까지) |
+| 테이블 추가·변경 (승인 필요) | 공통 + `recipes/new-table.md` |
+| 설정값·의존성 추가 (의존성은 승인 필요) | 공통 + `recipes/config-deps.md` |
+| 인증·보안·세션·CSRF 코드 수정 (승인 필요) | 공통 + `01-invariants.md` 재확인 + `troubleshooting/security-auth.md` + `docs/02-architecture.md` 4장 |
+| 버그 수정 | 공통 + `troubleshooting/` 에서 증상 검색 (먼저) |
+| 문서만 수정 | `.claude/guides/README.md` (갱신 규칙) |
+| 빌드·테스트 실패 (작업 중 언제든) | `troubleshooting/README.md` → 해당 분야 파일 |
 
 ### 커밋 메시지 형식
 ```
@@ -216,8 +234,8 @@ type: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`, `build`
 | 문서 | 경로 |
 |---|---|
 | 문서 목차 | `docs/README.md` |
-| **개발 가이드 (AI 하네스: 현재 구조·공통 부품·레시피·테스트 기준·불변 규칙)** | `docs/10-dev-guide.md` — 작업 시작 전 매번 |
-| **문제 해결 모음 (증상 → 원인 → 해결)** | `docs/11-troubleshooting.md` — 실패 시 먼저 검색, 새 함정은 추가 |
+| **개발 지침 (AI 하네스: 하네스 지도·불변 규칙·구조·공통 부품·테스트 기준·레시피)** | `.claude/guides/` (목차: `.claude/guides/README.md`) — 00·01 자동 로드, 나머지는 8장 표대로 |
+| **문제 해결 모음 (증상 → 원인 → 해결)** | `.claude/guides/troubleshooting/` — 실패 시 먼저 검색, 새 함정은 추가 |
 | 요구사항 / 추천 기능 | `docs/01-requirements.md` |
 | 아키텍처 / 인증 흐름 | `docs/02-architecture.md` |
 | DB 설계 (개념 / ERD) | `docs/03-database.md` |

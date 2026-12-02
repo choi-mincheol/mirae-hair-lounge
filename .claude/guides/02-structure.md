@@ -1,0 +1,42 @@
+# 02. 현재 코드 구조
+
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-02, T02-03 완료 시점)
+> **언제 읽나**: 작업 시작 시 — 어디에 무엇이 있는지, 새 파일을 어디에 둘지
+> **언제 고치나**: 새 패키지·주요 파일이 생기거나 옮겨질 때 — 코드와 같은 커밋에서. 목차·전체 갱신 규칙: [README.md](README.md)
+
+```
+com.hairlounge.mirae
+├─ global/
+│  ├─ common/    PageRequest · PageResponse · Sort · SortColumn · SortDirection   (목록 API 공통, T02-01)
+│  ├─ config/    SecurityConfig(필터 체인·권한·CSRF·헤더) · AuthConfig(@ConfigurationProperties 등록)
+│  │             ClockConfig(Clock 빈) · JwtConfig · RedisConfig · RedisConnectionChecker
+│  │             devdb/ LocalDevDatabaseConfig·Starter·MiraeDatabaseBootstrap (local 전용 embedded DB)
+│  ├─ error/     ErrorCode · BusinessException · FieldErrorDetail · ProblemDetailFactory
+│  │             GlobalExceptionHandler(API 예외 → ProblemDetail) · GlobalErrorController(/error)
+│  └─ security/  JwtAuthenticationFilter · PasswordChangeRequiredFilter · SecurityErrorHandler(401/403)
+│                LoginUser(인증 주체) · PasswordPolicy · jwt/JwtProvider·AccessTokenClaims·JwtProperties
+└─ domain/
+   ├─ auth/      로그인·세션·토큰·접속기록
+   │   api/AuthApiController   web/LoginPageController
+   │   service/ LoginService · AuthSessionService(매 요청 인증·재발급·로그아웃) · SessionStore/RedisSessionStore(Lua)
+   │            LoginRateLimiter · LoginHistoryRecorder(REQUIRES_NEW) · AuthCookieWriter · SecureTokens · ClientInfo
+   │   mapper/LoginHistoryMapper   domain/LoginEventType·LoginFailReason
+   ├─ user/      계정·비밀번호·사용자 관리
+   │   api/ UserMeApiController(/api/v1/users/me) · UserAdminApiController(/api/v1/users, ADMIN)
+   │   web/ MyPasswordPageController(/my/password) · UserAdminPageController(/admin/users)
+   │   service/ UserQueryService · UserCommandService · PasswordChangeService · TemporaryPasswordGenerator · InitialAdminBootstrap
+   │   mapper/ UserMapper · PasswordHistoryMapper · UserInsertParam · UserSearchCondition
+   │   domain/ AppUser · UserRole · UserStatus · UserSortColumn     dto/ 요청·응답 record
+   └─ dashboard/ web/DashboardController
+
+src/main/resources
+├─ application.yml (공통·mirae.* 정책값) / application-local.yml / application-prod.yml
+├─ db/migration/  V1__create_schema.sql · V2__create_app_user_and_login_history.sql
+├─ mapper/{auth,user}/*.xml
+├─ templates/ fragments/layout.html · auth/login · dashboard/index · user/password · user/admin-users · error/4xx·5xx
+└─ static/ css/app.css(섹션 번호로 구분) · js/common/{api,notify}.js · js/{auth,dashboard,user}/*.js
+```
+
+**구현된 테이블**: `app_user`, `password_history`, `login_history` (명세: `docs/tables/`). 나머지는 `docs/08-table-spec.md` 의 설계 기준.
+
+---

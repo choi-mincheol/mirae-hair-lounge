@@ -38,5 +38,5 @@
 - 
 
 ## 8. 다음 작업자(AI)를 위한 메모
-- 이번 작업에서 알게 된 구조·제약·주의점 (재사용할 패턴은 `docs/10-dev-guide.md`, 원인이 확인된 함정은 `docs/11-troubleshooting.md` 에도 반영했는지 표시)
+- 이번 작업에서 알게 된 구조·제약·주의점 (재사용할 패턴은 `.claude/guides/` 의 해당 지침, 원인이 확인된 함정은 `.claude/guides/troubleshooting/` 에도 반영했는지 표시)
 - 

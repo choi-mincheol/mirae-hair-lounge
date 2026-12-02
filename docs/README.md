@@ -13,8 +13,8 @@
 | 08 | [DB 테이블 정의서](08-table-spec.md) | 테이블별 컬럼·타입·제약·인덱스, DB 계정 권한 (설계 기준) |
 | - | [**생성된 테이블 명세서 · DDL**](tables/README.md) | 실제 생성된 테이블마다 명세 + DDL (`docs/tables/`) |
 | 09 | [Redis 활용 가이드](09-redis-guide.md) | Redis 입문 설명, 키 설계, 기능별 사용 흐름, 코드 구조 (입문자용) |
-| 10 | [**개발 가이드 (AI 하네스)**](10-dev-guide.md) | 하네스 지도, 현재 구조, 공통 부품, 메뉴 추가 레시피, 테스트 기준, 불변 규칙 — **AI 가 작업 전 매번 읽는다** |
-| 11 | [**문제 해결 모음**](11-troubleshooting.md) | 겪었던 실패의 증상 → 원인 → 해결 → 재발 방지 — 실패 시 먼저 검색, 새 함정은 추가 |
+| - | [**개발 지침 (AI 하네스)** → `.claude/guides/`](../.claude/guides/README.md) | 하네스 지도·불변 규칙(자동 로드), 현재 구조, 공통 부품, 테스트 기준, 레시피 — **AI 가 반드시 따르는 지침** (`.claude` 는 숨김 폴더 — IntelliJ·GitHub 에서는 보임) |
+| - | [**문제 해결 모음** → `.claude/guides/troubleshooting/`](../.claude/guides/troubleshooting/README.md) | 겪었던 실패의 증상 → 원인 → 해결 → 재발 방지 — 분야별 8개 파일 |
 
 ## 메뉴별 기능 설계서
 | 메뉴 | 문서 | 기능 ID |

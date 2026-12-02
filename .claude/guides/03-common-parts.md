@@ -1,0 +1,54 @@
+# 03. 공통 부품 — 새로 만들지 말고 이것을 쓴다
+
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-02, T02-03 완료 시점)
+> **언제 읽나**: 구현 전 (매 기능 개발) — 같은 기능을 다시 만들지 않기 위해
+> **언제 고치나**: 새 공통 부품·패턴을 만들거나 사용법이 바뀔 때 — 코드와 같은 커밋에서. 목차·전체 갱신 규칙: [README.md](README.md)
+
+## 1. 오류 응답
+- 업무 오류: `throw new BusinessException(ErrorCode.XXX)` → `GlobalExceptionHandler` 가 ProblemDetail(`type·title·status·detail·instance·code·timestamp·errors`)로 변환
+- 필드별 사유가 여러 개: `new BusinessException(ErrorCode.INVALID_INPUT, null, List.of(new FieldErrorDetail("field", "사유")))` — 사유에 **입력값(비밀번호 등)을 넣지 않는다**
+- 새 코드는 `global/error/ErrorCode` 에 상태별 구역에 추가 (`USER_NOT_FOUND`, `LOGIN_ID_DUPLICATED` 처럼 도메인 접두어). 문구는 사용자에게 보이는 한글
+- `@Valid` 실패·잘못된 파라미터 타입·제약 위반은 자동으로 400 `INVALID_INPUT` + `errors[]`
+- DB 유일 제약 위반(`DuplicateKeyException`)은 공통 409 — 의미 있는 코드가 필요하면 서비스에서 사전 확인 + 잡아서 도메인 코드로 (본보기: `UserCommandService.create`)
+- **401 은 "로그인 필요"에만** 쓴다. 화면 공통 JS 가 401 을 받으면 로그인 화면으로 보낸다 (예: 현재 비밀번호 틀림은 400) → TS-020 (`troubleshooting/`)
+
+## 2. 목록 API (페이지·정렬)
+- 컨트롤러: `page`(기본 0, `@Min(0)`), `size`(기본 `PageRequest.DEFAULT_SIZE`, `@Min(1) @Max(PageRequest.MAX_SIZE)`), `sort`(문자열) → `new PageRequest(page, size)`
+- 정렬: 도메인별 허용 목록 enum(`implements SortColumn`) + `Sort.parse(sort, XxxSortColumn.class, DEFAULT_SORT)` → 허용 외 400
+- Mapper XML: 정렬 컬럼은 `<choose><when test="sort.column().name() == 'LOGIN_ID'">login_id</when>…` — **`${}` 절대 금지**. 같은 값 정렬 고정용 `, pk ASC` 추가, NULL 위치 명시
+- 응답: `PageResponse.of(content, pageRequest, total)` — 0건이면 목록 조회 생략
+- 검색어 LIKE: 서비스에서 `\ % _` 이스케이프 + XML `ILIKE '%' || #{kw} || '%' ESCAPE '\'` (본보기: `UserQueryService.toLikePattern`)
+- 본보기: `UserAdminApiController.list` → `UserQueryService.search` → `UserMapper.xml#searchWhere·search·count`
+
+## 3. 로그인 사용자 · 시간 · 권한
+- 컨트롤러에서 로그인 사용자: `@AuthenticationPrincipal LoginUser actor` → `actor.userId()`, `role()`, `sessionId()`
+- 현재 시각은 **`Clock` 빈 주입** (`OffsetDateTime.now(clock)`) — 테스트에서 고정 시계 사용. `now()` 직접 호출 금지
+- 권한: URL 규칙은 `SecurityConfig.authorizeHttpRequests` (관리자 `/admin/**`, `/api/v1/users/**`). 기능별 세부 권한은 컨트롤러 `@PreAuthorize("hasRole('ADMIN')")` (이중 방어)
+- 등록자·수정자: 테이블의 `created_by`/`updated_by` 에 `actor.userId()`
+
+## 4. 세션·인증 (건드리기 전 `01-invariants.md` 확인)
+- 사용자 로그인 강제 종료: `SessionStore.deleteAllForUser(userId, keepSessionIdOrNull)` — 역할·상태 변경, 비밀번호 초기화/변경, 재사용 탐지에서 사용
+- 토큰에 담긴 값(역할·이름·비밀번호 변경 필요)이 바뀌면 → 세션 종료(다시 로그인)하거나 새 Access Token 발급 (본보기: `UserMeApiController.changePassword`)
+- 접속기록: `LoginHistoryRecorder` (별도 트랜잭션, 실패해도 업무 계속)
+
+## 5. MyBatis
+- SQL 은 `src/main/resources/mapper/{도메인}/*.xml`, 바인딩 `#{}` 만
+- record DTO 로 바로 조회 가능 (생성자 인자명 = 컬럼 camelCase). 목록은 필요한 칼럼만 담은 응답 record 로 (해시 등 민감 칼럼은 읽지도 않기)
+- `<if test>` 안에서 record 값은 **메서드 호출 형태** `cond.role() != null` → TS-012 (`troubleshooting/`)
+- 생성 키가 필요한 INSERT 는 setter 있는 Param 클래스 (`UserInsertParam`, `useGeneratedKeys`)
+- 동시성이 걸린 불변 조건(예: "관리자 최소 1명")은 `SELECT … ORDER BY pk FOR UPDATE` 로 잠근 뒤 판단 (본보기: `UserMapper#lockActiveAdmins`)
+- 마스터 데이터는 물리 삭제 대신 상태값/`is_deleted`
+
+## 6. 화면 (Thymeleaf + JS)
+- 골격: `templates/{도메인}/*.html` — `fragments/layout :: head('제목')`, `topbar`, `sidebar('메뉴키')`, `scripts` 조립 (본보기: `templates/user/admin-users.html`)
+- 사이드바 메뉴 활성화: `layout.html` 의 "준비 중" `<span>` 을 `<a class="nav-link" th:classappend="${active == '키'} ? 'is-active'" …>` 로 교체
+- 데이터: `static/js/{도메인}/*.js` 에서 `window.api.get/post/put/patch/delete(url, body, { query, silent })`
+  - CSRF 헤더 자동, 401 → 로그인 화면, 403 `PASSWORD_CHANGE_REQUIRED` → 비밀번호 변경 화면, 그 외 오류는 공통 알림 (`silent: true` 면 화면에서 직접 표시)
+  - 오류 객체: `e.status`, `e.code`, `e.detail`, `e.errors[{field, reason}]`
+- 알림: `window.notify.success|info|error(message, title?)`
+- DOM: `createElement` + `textContent` 만 (`innerHTML` 금지). 이벤트는 `addEventListener` (인라인 금지)
+- 대화상자: 브라우저 기본 `<dialog class="dialog">` + `showModal()`, 닫기 버튼 `data-dialog-close`
+- CSS: `static/css/app.css` 의 기존 클래스 우선 — `.card`, `.btn(-primary|-secondary|-ghost|-danger|-sm)`, `.form`, `.form-field`, `.input`, `.form-error`, `.form-hint`, `.form-warning`, `.toolbar`, `.table`, `.table-card`, `.pagination`, `.tag(-success|-danger|-warning|-info|-muted)`, `.alert-warning`, `.dialog`. 새 스타일은 **새 섹션 번호**로 파일 끝에 추가
+- 일회성 비밀 값(임시 비밀번호 등)은 전용 대화상자에서만 보여 주고 닫으면 지운다
+
+---
