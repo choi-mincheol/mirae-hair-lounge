@@ -148,7 +148,7 @@ sequenceDiagram
   - 직전 RT 가 **유예 10초 안**에 오면 여러 탭·동시 요청으로 보고 Access Token 만 재발급 (`mirae.auth.refresh-grace-period`), 그 뒤에 오면 재사용 → 전체 세션 종료 + 쿠키 삭제
   - 재발급은 인증 필터가 모든 요청에서 자동 처리 (만료 AT + 유효 RT → 새 쿠키 2개). `PUT /api/v1/auth/sessions/current` 는 유효 확인용 204
   - 위조 AT(서명 불일치)는 재발급하지 않는다 → JWT 시크릿 교체 시 모든 로그인이 끊긴다 (06 문서 안내와 일치)
-  - 접속기록 `TOKEN_REUSE` 저장은 T01-08
+  - 접속기록 `TOKEN_REUSE` 저장 — T01-08 ✅
 
 ### 4.6 최초 관리자 계정
 - 코드/SQL에 기본 비밀번호를 넣지 않는다.

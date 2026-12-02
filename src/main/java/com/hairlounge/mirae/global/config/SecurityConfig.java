@@ -3,6 +3,7 @@ package com.hairlounge.mirae.global.config;
 import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
 import com.hairlounge.mirae.domain.auth.service.AuthProperties;
 import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
+import com.hairlounge.mirae.domain.auth.service.ClientInfo;
 import com.hairlounge.mirae.global.security.JwtAuthenticationFilter;
 import com.hairlounge.mirae.global.security.LoginUser;
 import com.hairlounge.mirae.global.security.PasswordChangeRequiredFilter;
@@ -131,7 +132,7 @@ public class SecurityConfig {
                         .logoutUrl("/logout")
                         .addLogoutHandler((request, response, authentication) -> {
                             if (authentication != null && authentication.getPrincipal() instanceof LoginUser loginUser) {
-                                authSessionService.logout(loginUser);
+                                authSessionService.logout(loginUser, ClientInfo.from(request));
                             }
                         })
                         .deleteCookies(AuthCookieWriter.ACCESS_TOKEN_COOKIE, AuthCookieWriter.REFRESH_TOKEN_COOKIE)

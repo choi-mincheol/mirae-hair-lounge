@@ -3,6 +3,7 @@ package com.hairlounge.mirae.global.security;
 import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
 import com.hairlounge.mirae.domain.auth.service.AuthOutcome;
 import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
+import com.hairlounge.mirae.domain.auth.service.ClientInfo;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
@@ -55,14 +56,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String accessToken = cookieValue(request, AuthCookieWriter.ACCESS_TOKEN_COOKIE);
         String refreshToken = cookieValue(request, AuthCookieWriter.REFRESH_TOKEN_COOKIE);
         if ((accessToken != null || refreshToken != null) && contextHolder.getContext().getAuthentication() == null) {
-            apply(authenticate(accessToken, refreshToken), response);
+            apply(authenticate(accessToken, refreshToken, ClientInfo.from(request)), response);
         }
         chain.doFilter(request, response);
     }
 
-    private AuthOutcome authenticate(String accessToken, String refreshToken) {
+    private AuthOutcome authenticate(String accessToken, String refreshToken, ClientInfo client) {
         try {
-            return authSessionService.authenticate(accessToken, refreshToken);
+            return authSessionService.authenticate(accessToken, refreshToken, client);
         } catch (DataAccessException e) {
             log.warn("Redis 에 연결할 수 없어 로그인 세션을 확인하지 못했습니다. 요청을 인증하지 않습니다. (원인: {})",
                     e.getClass().getSimpleName());

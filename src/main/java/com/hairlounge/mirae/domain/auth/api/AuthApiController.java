@@ -4,6 +4,7 @@ import com.hairlounge.mirae.domain.auth.dto.LoginRequest;
 import com.hairlounge.mirae.domain.auth.dto.LoginResponse;
 import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
 import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
+import com.hairlounge.mirae.domain.auth.service.ClientInfo;
 import com.hairlounge.mirae.domain.auth.service.LoginResult;
 import com.hairlounge.mirae.domain.auth.service.LoginService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -81,8 +82,8 @@ public class AuthApiController {
      * 세션을 지워 Refresh Token 을 무효로 하고, Access Token 은 남은 시간 동안 블랙리스트에 올려 즉시 무효로 만든다.
      */
     @DeleteMapping("/current")
-    public ResponseEntity<Void> logout(@AuthenticationPrincipal LoginUser loginUser) {
-        authSessionService.logout(loginUser);
+    public ResponseEntity<Void> logout(@AuthenticationPrincipal LoginUser loginUser, HttpServletRequest httpRequest) {
+        authSessionService.logout(loginUser, ClientInfo.from(httpRequest));
         HttpHeaders headers = new HttpHeaders();
         cookieWriter.clearCookies().forEach(cookie -> headers.add(HttpHeaders.SET_COOKIE, cookie));
         return ResponseEntity.noContent().headers(headers).build();

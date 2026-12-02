@@ -21,6 +21,9 @@ import java.time.Duration;
 import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -48,7 +51,7 @@ class JwtAuthenticationFilterTest {
     @Test
     @DisplayName("인증 성공이면 LoginUser 와 역할 권한(ROLE_ADMIN)을 설정하고, 쿠키는 건드리지 않는다")
     void authenticated() throws Exception {
-        given(authSessionService.authenticate("at", null)).willReturn(AuthOutcome.authenticated(USER));
+        given(authSessionService.authenticate(eq("at"), isNull(), any())).willReturn(AuthOutcome.authenticated(USER));
 
         Result result = run(cookies("at", null));
 
@@ -63,7 +66,7 @@ class JwtAuthenticationFilterTest {
     @Test
     @DisplayName("재발급(회전)되면 인증하고 새 Access·Refresh Token 쿠키를 응답에 싣는다 (사용자 모르게 계속 이용)")
     void refreshedSetsNewCookies() throws Exception {
-        given(authSessionService.authenticate("expired", "rt")).willReturn(AuthOutcome.refreshed(USER, "new-at", "new-rt"));
+        given(authSessionService.authenticate(eq("expired"), eq("rt"), any())).willReturn(AuthOutcome.refreshed(USER, "new-at", "new-rt"));
 
         Result result = run(cookies("expired", "rt"));
 
@@ -76,7 +79,7 @@ class JwtAuthenticationFilterTest {
     @Test
     @DisplayName("유예 시간 재발급(Refresh Token 회전 없음)이면 Access Token 쿠키만 새로 싣는다")
     void graceSetsOnlyAccessToken() throws Exception {
-        given(authSessionService.authenticate(null, "rt")).willReturn(AuthOutcome.refreshed(USER, "new-at", null));
+        given(authSessionService.authenticate(isNull(), eq("rt"), any())).willReturn(AuthOutcome.refreshed(USER, "new-at", null));
 
         Result result = run(cookies(null, "rt"));
 
@@ -88,7 +91,7 @@ class JwtAuthenticationFilterTest {
     @Test
     @DisplayName("무효·탈취 의심이면 인증하지 않고 인증 쿠키 2개를 지운다 (Max-Age=0)")
     void clearRemovesCookies() throws Exception {
-        given(authSessionService.authenticate(null, "stolen")).willReturn(AuthOutcome.clear());
+        given(authSessionService.authenticate(isNull(), eq("stolen"), any())).willReturn(AuthOutcome.clear());
 
         Result result = run(cookies(null, "stolen"));
 
@@ -112,7 +115,7 @@ class JwtAuthenticationFilterTest {
     @Test
     @DisplayName("Redis 장애면 인증하지 않는다 (안전한 쪽으로 실패, 요청 처리는 계속)")
     void redisFailureFailsClosed() throws Exception {
-        given(authSessionService.authenticate("at", null)).willThrow(new RedisConnectionFailureException("down"));
+        given(authSessionService.authenticate(eq("at"), isNull(), any())).willThrow(new RedisConnectionFailureException("down"));
 
         Result result = run(cookies("at", null));
 

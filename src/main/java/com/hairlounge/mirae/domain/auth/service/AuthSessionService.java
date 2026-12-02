@@ -29,7 +29,7 @@ import java.util.Optional;
  *
  * <p><b>로그아웃 ({@link #logout})</b>: 세션 삭제(→ Refresh Token 무효) + Access Token 블랙리스트(남은 시간만큼) → 즉시 무효.</p>
  *
- * <p>접속기록(로그아웃·재사용 탐지)은 T01-08 에서 추가한다. 토큰 원문은 로그에 남기지 않는다.</p>
+ * <p>접속기록: 로그아웃({@code LOGOUT})·재사용 탐지({@code TOKEN_REUSE})를 남긴다 (T01-08). 토큰 원문은 로그에 남기지 않는다.</p>
  */
 @Service
 public class AuthSessionService {
@@ -40,12 +40,15 @@ public class AuthSessionService {
     private final SessionStore sessionStore;
     private final AuthProperties properties;
     private final Clock clock;
+    private final LoginHistoryRecorder historyRecorder;
 
-    public AuthSessionService(JwtProvider jwtProvider, SessionStore sessionStore, AuthProperties properties, Clock clock) {
+    public AuthSessionService(JwtProvider jwtProvider, SessionStore sessionStore, AuthProperties properties, Clock clock,
+                              LoginHistoryRecorder historyRecorder) {
         this.jwtProvider = jwtProvider;
         this.sessionStore = sessionStore;
         this.properties = properties;
         this.clock = clock;
+        this.historyRecorder = historyRecorder;
     }
 
     /**
@@ -53,8 +56,9 @@ public class AuthSessionService {
      *
      * @param accessToken  {@code MIRAE_AT} 쿠키 값 (없으면 null)
      * @param refreshToken {@code MIRAE_RT} 쿠키 값 (없으면 null)
+     * @param client       요청한 클라이언트 (토큰 재사용 탐지 시 접속기록용, T01-08)
      */
-    public AuthOutcome authenticate(String accessToken, String refreshToken) {
+    public AuthOutcome authenticate(String accessToken, String refreshToken, ClientInfo client) {
         Instant now = clock.instant();
         if (accessToken != null) {
             try {
@@ -68,7 +72,7 @@ public class AuthSessionService {
             }
         }
         if (refreshToken != null) {
-            return refresh(refreshToken, now);
+            return refresh(refreshToken, now, client);
         }
         return AuthOutcome.anonymous();
     }
@@ -91,7 +95,7 @@ public class AuthSessionService {
     }
 
     /** Refresh Token 으로 재발급한다 */
-    private AuthOutcome refresh(String refreshToken, Instant now) {
+    private AuthOutcome refresh(String refreshToken, Instant now, ClientInfo client) {
         String sessionId = SecureTokens.sessionIdOf(refreshToken);
         if (sessionId == null) {
             return AuthOutcome.clear();
@@ -125,6 +129,7 @@ public class AuthSessionService {
                 int terminated = sessionStore.deleteAllForUser(session.userId(), null);
                 log.warn("이미 사용된 Refresh Token 재사용 탐지 — 탈취 의심으로 사용자 세션 {}개 모두 종료: userId={}",
                         terminated, session.userId());
+                historyRecorder.tokenReuse(session.userId(), client);
                 yield AuthOutcome.clear();
             }
             case INVALID, NOT_FOUND -> AuthOutcome.clear();
@@ -134,9 +139,10 @@ public class AuthSessionService {
     /**
      * 로그아웃한다 — 세션 삭제(Refresh Token 무효) + Access Token 블랙리스트(남은 유효시간 동안).
      */
-    public void logout(LoginUser loginUser) {
+    public void logout(LoginUser loginUser, ClientInfo client) {
         sessionStore.delete(loginUser.sessionId(), loginUser.userId());
         sessionStore.blacklist(loginUser.tokenId(), Duration.between(clock.instant(), loginUser.expiresAt()));
+        historyRecorder.logout(loginUser.userId(), client);
         log.info("로그아웃: userId={}", loginUser.userId());
     }
 

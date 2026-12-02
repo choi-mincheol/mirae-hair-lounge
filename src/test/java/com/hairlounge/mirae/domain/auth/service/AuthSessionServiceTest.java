@@ -37,10 +37,12 @@ class AuthSessionServiceTest {
 
     private final JwtProvider jwtProvider = mock(JwtProvider.class);
     private final SessionStore sessionStore = mock(SessionStore.class);
+    private final LoginHistoryRecorder recorder = mock(LoginHistoryRecorder.class);
+    private static final ClientInfo CLIENT = new ClientInfo("10.0.0.1", "Chrome");
     private final AuthSessionService service = new AuthSessionService(jwtProvider, sessionStore,
             new AuthProperties(5, Duration.ofMinutes(30), 20, Duration.ZERO, Duration.ofMinutes(30), false,
                     Duration.ofHours(12), 2, Duration.ofSeconds(10)),
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            Clock.fixed(NOW, ZoneOffset.UTC), recorder);
 
     // ===== 유효한 Access Token =====
 
@@ -50,7 +52,7 @@ class AuthSessionServiceTest {
         given(jwtProvider.parse("at")).willReturn(claims("jti-1"));
         given(sessionStore.find(SID)).willReturn(Optional.of(session(NOW.minusSeconds(3600))));
 
-        AuthOutcome outcome = service.authenticate("at", RT);
+        AuthOutcome outcome = service.authenticate("at", RT, CLIENT);
 
         assertThat(outcome.user()).isNotNull();
         assertThat(outcome.user().userId()).isEqualTo(7L);
@@ -65,7 +67,7 @@ class AuthSessionServiceTest {
         given(jwtProvider.parse("at")).willReturn(claims("jti-out"));
         given(sessionStore.isBlacklisted("jti-out")).willReturn(true);
 
-        AuthOutcome outcome = service.authenticate("at", RT);
+        AuthOutcome outcome = service.authenticate("at", RT, CLIENT);
 
         assertThat(outcome.user()).isNull();
         verify(sessionStore, never()).rotate(anyString(), anyString(), anyString(), any(), any());
@@ -77,7 +79,7 @@ class AuthSessionServiceTest {
         given(jwtProvider.parse("at")).willReturn(claims("jti-1"));
         given(sessionStore.find(SID)).willReturn(Optional.empty());
 
-        assertThat(service.authenticate("at", null).user()).isNull();
+        assertThat(service.authenticate("at", null, CLIENT).user()).isNull();
     }
 
     @Test
@@ -86,7 +88,7 @@ class AuthSessionServiceTest {
         given(jwtProvider.parse("at")).willReturn(claims("jti-1"));
         given(sessionStore.find(SID)).willReturn(Optional.of(session(NOW.minus(Duration.ofHours(12)))));
 
-        AuthOutcome outcome = service.authenticate("at", RT);
+        AuthOutcome outcome = service.authenticate("at", RT, CLIENT);
 
         assertThat(outcome.user()).isNull();
         assertThat(outcome.clearCookies()).isTrue();
@@ -98,7 +100,7 @@ class AuthSessionServiceTest {
     void invalidAccessTokenDoesNotRefresh() {
         given(jwtProvider.parse("forged")).willThrow(new TokenValidationException(TokenValidationException.Reason.INVALID, "x"));
 
-        AuthOutcome outcome = service.authenticate("forged", RT);
+        AuthOutcome outcome = service.authenticate("forged", RT, CLIENT);
 
         assertThat(outcome.user()).isNull();
         verify(sessionStore, never()).rotate(anyString(), anyString(), anyString(), any(), any());
@@ -115,7 +117,7 @@ class AuthSessionServiceTest {
                 .willReturn(RotationResult.ROTATED);
         givenNewAccessToken();
 
-        AuthOutcome outcome = service.authenticate("expired", RT);
+        AuthOutcome outcome = service.authenticate("expired", RT, CLIENT);
 
         assertThat(outcome.user()).isNotNull();
         assertThat(outcome.newAccessToken()).isEqualTo("new-at");
@@ -130,7 +132,7 @@ class AuthSessionServiceTest {
         given(sessionStore.rotate(eq(SID), anyString(), anyString(), any(), any())).willReturn(RotationResult.ROTATED);
         givenNewAccessToken();
 
-        assertThat(service.authenticate(null, RT).newRefreshToken()).isNotNull();
+        assertThat(service.authenticate(null, RT, CLIENT).newRefreshToken()).isNotNull();
     }
 
     @Test
@@ -141,7 +143,7 @@ class AuthSessionServiceTest {
         given(sessionStore.rotate(eq(SID), anyString(), anyString(), any(), any())).willReturn(RotationResult.GRACE);
         givenNewAccessToken();
 
-        AuthOutcome outcome = service.authenticate("expired", RT);
+        AuthOutcome outcome = service.authenticate("expired", RT, CLIENT);
 
         assertThat(outcome.user()).isNotNull();
         assertThat(outcome.newAccessToken()).isEqualTo("new-at");
@@ -156,11 +158,12 @@ class AuthSessionServiceTest {
         given(sessionStore.find(SID)).willReturn(Optional.of(session(NOW.minusSeconds(60))));
         given(sessionStore.rotate(eq(SID), anyString(), anyString(), any(), any())).willReturn(RotationResult.REUSED);
 
-        AuthOutcome outcome = service.authenticate("expired", RT);
+        AuthOutcome outcome = service.authenticate("expired", RT, CLIENT);
 
         assertThat(outcome.user()).isNull();
         assertThat(outcome.clearCookies()).isTrue();
         verify(sessionStore).deleteAllForUser(7L, null);
+        verify(recorder).tokenReuse(7L, CLIENT); // 접속기록 TOKEN_REUSE (T01-08)
     }
 
     @Test
@@ -169,7 +172,7 @@ class AuthSessionServiceTest {
         given(sessionStore.find(SID)).willReturn(Optional.of(session(NOW.minusSeconds(60))));
         given(sessionStore.rotate(eq(SID), anyString(), anyString(), any(), any())).willReturn(RotationResult.INVALID);
 
-        AuthOutcome outcome = service.authenticate(null, RT);
+        AuthOutcome outcome = service.authenticate(null, RT, CLIENT);
 
         assertThat(outcome.clearCookies()).isTrue();
         verify(sessionStore, never()).deleteAllForUser(anyLong(), any());
@@ -178,9 +181,9 @@ class AuthSessionServiceTest {
     @Test
     @DisplayName("형식이 틀린 Refresh Token(세션 ID 없음)·없는 세션 → 쿠키 삭제")
     void malformedOrUnknownRefreshTokenClears() {
-        assertThat(service.authenticate(null, "no-dot-token").clearCookies()).isTrue();
+        assertThat(service.authenticate(null, "no-dot-token", CLIENT).clearCookies()).isTrue();
         given(sessionStore.find("ghost")).willReturn(Optional.empty());
-        assertThat(service.authenticate(null, "ghost.secret").clearCookies()).isTrue();
+        assertThat(service.authenticate(null, "ghost.secret", CLIENT).clearCookies()).isTrue();
     }
 
     @Test
@@ -188,7 +191,7 @@ class AuthSessionServiceTest {
     void absoluteTimeoutBlocksRefresh() {
         given(sessionStore.find(SID)).willReturn(Optional.of(session(NOW.minus(Duration.ofHours(13)))));
 
-        AuthOutcome outcome = service.authenticate(null, RT);
+        AuthOutcome outcome = service.authenticate(null, RT, CLIENT);
 
         assertThat(outcome.clearCookies()).isTrue();
         verify(sessionStore).delete(SID, 7L);
@@ -202,10 +205,11 @@ class AuthSessionServiceTest {
     void logoutDeletesSessionAndBlacklists() {
         LoginUser user = new LoginUser(7L, "김직원", UserRole.USER, SID, "jti-1", NOW.plus(Duration.ofMinutes(5)));
 
-        service.logout(user);
+        service.logout(user, CLIENT);
 
         verify(sessionStore).delete(SID, 7L);
         verify(sessionStore).blacklist("jti-1", Duration.ofMinutes(5));
+        verify(recorder).logout(7L, CLIENT); // 접속기록 LOGOUT (T01-08)
     }
 
     @Test
@@ -218,7 +222,7 @@ class AuthSessionServiceTest {
         given(jwtProvider.createAccessToken(7L, UserRole.USER, SID, "김직원", true)).willReturn("new-at");
         given(jwtProvider.parse("new-at")).willReturn(claims("jti-new"));
 
-        AuthOutcome outcome = service.authenticate("expired", RT);
+        AuthOutcome outcome = service.authenticate("expired", RT, CLIENT);
 
         assertThat(outcome.newAccessToken()).isEqualTo("new-at");
         verify(jwtProvider).createAccessToken(7L, UserRole.USER, SID, "김직원", true);

@@ -1,5 +1,6 @@
 package com.hairlounge.mirae.domain.auth.service;
 
+import com.hairlounge.mirae.domain.auth.domain.LoginFailReason;
 import com.hairlounge.mirae.domain.auth.dto.LoginRequest;
 import com.hairlounge.mirae.domain.auth.dto.LoginResponse;
 import com.hairlounge.mirae.domain.user.domain.AppUser;
@@ -58,12 +59,15 @@ public class LoginService {
     private final JwtProvider jwtProvider;
     private final AuthProperties properties;
     private final Clock clock;
+    /** 접속기록 저장 (T01-08) */
+    private final LoginHistoryRecorder historyRecorder;
 
     /** 없는 아이디일 때 비교에 쓰는 가짜 해시 (기동 시 무작위 값으로 1회 생성 — 어떤 비밀번호와도 일치하지 않음) */
     private final String dummyPasswordHash;
 
     public LoginService(UserMapper userMapper, PasswordEncoder passwordEncoder, LoginRateLimiter rateLimiter,
-                        SessionStore sessionStore, JwtProvider jwtProvider, AuthProperties properties, Clock clock) {
+                        SessionStore sessionStore, JwtProvider jwtProvider, AuthProperties properties, Clock clock,
+                        LoginHistoryRecorder historyRecorder) {
         this.userMapper = userMapper;
         this.passwordEncoder = passwordEncoder;
         this.rateLimiter = rateLimiter;
@@ -71,6 +75,7 @@ public class LoginService {
         this.jwtProvider = jwtProvider;
         this.properties = properties;
         this.clock = clock;
+        this.historyRecorder = historyRecorder;
         this.dummyPasswordHash = passwordEncoder.encode(SecureTokens.newToken());
     }
 
@@ -85,15 +90,19 @@ public class LoginService {
      */
     @Transactional(noRollbackFor = BusinessException.class)
     public LoginResult login(LoginRequest request, String clientIp, String userAgent) {
+        ClientInfo client = new ClientInfo(clientIp, userAgent);
+        String loginId = request.loginId().trim();
         if (!rateLimiter.tryAcquire(clientIp)) {
             log.warn("로그인 요청 제한 초과: ip={}", clientIp);
+            historyRecorder.loginFail(null, loginId, LoginFailReason.RATE_LIMITED, client);
             delayResponse();
             throw new BusinessException(ErrorCode.LOGIN_FAILED);
         }
 
-        Optional<AppUser> found = userMapper.findByLoginId(request.loginId().trim());
+        Optional<AppUser> found = userMapper.findByLoginId(loginId);
         if (found.isEmpty()) {
             passwordEncoder.matches(request.password(), dummyPasswordHash); // 응답 시간 맞추기
+            historyRecorder.loginFail(null, loginId, LoginFailReason.BAD_CREDENTIALS, client);
             throw new BusinessException(ErrorCode.LOGIN_FAILED);
         }
         AppUser user = found.get();
@@ -102,10 +111,12 @@ public class LoginService {
         if (user.status() == UserStatus.DISABLED) {
             passwordEncoder.matches(request.password(), user.passwordHash()); // 응답 시간 맞추기
             log.info("비활성 계정 로그인 시도: userId={}", user.userId());
+            historyRecorder.loginFail(user.userId(), user.loginId(), LoginFailReason.DISABLED, client);
             throw new BusinessException(ErrorCode.LOGIN_FAILED);
         }
         if (user.status() == UserStatus.LOCKED) {
             if (isStillLocked(user, now)) {
+                historyRecorder.loginFail(user.userId(), user.loginId(), LoginFailReason.LOCKED, client);
                 throw new BusinessException(ErrorCode.ACCOUNT_LOCKED);
             }
             // 잠금 시간이 지났으면 자동 해제 — 실패 횟수도 처음부터 다시 센다
@@ -113,7 +124,7 @@ public class LoginService {
         }
 
         if (!passwordEncoder.matches(request.password(), user.passwordHash())) {
-            return failLogin(user, now);
+            return failLogin(user, now, client);
         }
 
         userMapper.recordLoginSuccess(user.userId(), now);
@@ -127,6 +138,7 @@ public class LoginService {
         String accessToken = jwtProvider.createAccessToken(user.userId(), user.role(), sessionId, user.userName(),
                 user.mustChangePassword());
 
+        historyRecorder.loginSuccess(user.userId(), user.loginId(), client);
         log.info("로그인 성공: userId={}", user.userId());
         return new LoginResult(
                 new LoginResponse(user.userId(), user.userName(), user.role(), user.mustChangePassword()),
@@ -139,11 +151,14 @@ public class LoginService {
     }
 
     /** 비밀번호 불일치 처리 — 실패 횟수를 올리고, 이번 실패로 잠겼으면 ACCOUNT_LOCKED */
-    private LoginResult failLogin(AppUser user, OffsetDateTime now) {
+    private LoginResult failLogin(AppUser user, OffsetDateTime now, ClientInfo client) {
         userMapper.recordLoginFailure(user.userId(), properties.maxFailedAttempts(), now.plus(properties.lockDuration()), now);
+        historyRecorder.loginFail(user.userId(), user.loginId(), LoginFailReason.BAD_CREDENTIALS, client);
         AppUser updated = userMapper.findById(user.userId()).orElseThrow();
         if (updated.status() == UserStatus.LOCKED) {
             log.warn("로그인 {}회 연속 실패로 계정 잠금: userId={}", updated.failedLoginCount(), user.userId());
+            // 이번 실패(BAD_CREDENTIALS)에 이어 "잠김" 사건을 따로 남긴다 — 조회 화면에서 잠금 시점을 바로 찾을 수 있게
+            historyRecorder.accountLocked(user.userId(), user.loginId(), client);
             throw new BusinessException(ErrorCode.ACCOUNT_LOCKED);
         }
         throw new BusinessException(ErrorCode.LOGIN_FAILED);
