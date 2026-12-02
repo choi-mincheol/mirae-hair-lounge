@@ -428,3 +428,89 @@ a.nav-link:hover { background: var(--color-sidebar-active); color: #fff; }
 .rule-list li[data-ok="false"]::before { content: "✗"; }
 #confirm-state[data-ok="true"] { color: var(--color-success); }
 #confirm-state[data-ok="false"] { color: var(--color-danger); }
+
+/* ---------- 14. 목록 화면: 검색 도구줄·표·페이지·대화상자·태그 — T02-03 ---------- */
+.page-header-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); }
+
+.alert {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-sm);
+    font-size: 14px;
+}
+.alert-warning { background: var(--color-warning-soft); color: var(--color-warning); }
+
+.toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
+    padding: var(--space-4);
+}
+.toolbar .form-field { min-width: 140px; }
+.toolbar .form-field:first-child { flex: 1 1 220px; }
+.toolbar-actions { display: flex; gap: var(--space-2); }
+
+.table-card { padding: 0; overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.table th, .table td { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-border); text-align: left; white-space: nowrap; }
+.table th { background: var(--color-bg); color: var(--color-text-muted); font-weight: 600; font-size: 13px; }
+.table tbody tr:hover { background: var(--color-bg); }
+.table .col-no { width: 56px; color: var(--color-text-muted); }
+.table .col-actions { display: flex; gap: var(--space-1); }
+.table-empty { padding: var(--space-6) !important; text-align: center !important; color: var(--color-text-muted); }
+
+.pagination { display: flex; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-3); }
+.pagination-info { color: var(--color-text-muted); font-size: 13px; }
+
+/* 상태 태그 (사이드바용 .badge 와 구분) */
+.tag {
+    display: inline-block;
+    margin-left: var(--space-1);
+    padding: 0 var(--space-2);
+    border-radius: 999px;
+    background: var(--color-bg);
+    color: var(--color-text-muted);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.7;
+}
+td > .tag:first-child { margin-left: 0; }
+.tag-success { background: var(--color-success-soft); color: var(--color-success); }
+.tag-danger { background: var(--color-danger-soft); color: var(--color-danger); }
+.tag-warning { background: var(--color-warning-soft); color: var(--color-warning); }
+.tag-info { background: var(--color-primary-soft); color: var(--color-primary); }
+.tag-muted { background: var(--color-bg); color: var(--color-text-muted); }
+
+/* 대화상자 (브라우저 기본 <dialog>) */
+.dialog {
+    width: min(440px, calc(100vw - 2 * var(--space-4)));
+    padding: var(--space-5);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-lg);
+    color: var(--color-text);
+}
+.dialog::backdrop { background: rgba(31, 35, 40, 0.45); }
+.dialog-title { font-size: 18px; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
+.dialog .form-warning { max-width: none; margin: 0; }
+
+.temp-password {
+    margin: 0;
+    padding: var(--space-3);
+    border-radius: var(--radius-sm);
+    background: var(--color-bg);
+    font-family: var(--font-mono);
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-align: center;
+    user-select: all;
+}
+

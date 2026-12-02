@@ -194,9 +194,43 @@ class CsrfRealServerIntegrationTest {
         assertThat(browser.cookie("XSRF-TOKEN")).isNotNull().isNotEqualTo(before);
     }
 
-    /** 로그인까지 마친 브라우저 */
+    @Test
+    @DisplayName("사용자 관리 화면(T02-03): 화면 → 내 정보·목록 조회 → 등록 201 → 비밀번호 초기화 200 → 수정 200 (화면의 토큰 하나로)")
+    void userAdminPageFlow() throws Exception {
+        Browser browser = loggedInBrowser(false, UserRole.ADMIN);
+        HttpResponse<String> page = browser.get("/admin/users");
+        assertThat(page.statusCode()).isEqualTo(200);
+        String metaToken = find(META_TOKEN, page.body());
+
+        // admin-users.js 가 화면을 열 때 하는 조회
+        assertThat(browser.get("/api/v1/users/me").statusCode()).isEqualTo(200);
+        assertThat(browser.get("/api/v1/users?inactiveDays=90&status=ACTIVE&size=1").statusCode()).isEqualTo(200);
+        assertThat(browser.get("/api/v1/users?page=0&size=20").statusCode()).isEqualTo(200);
+
+        String newLoginId = "cs" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        HttpResponse<String> created = browser.send("POST", "/api/v1/users", "application/json",
+                "{\"loginId\":\"" + newLoginId + "\",\"userName\":\"화면등록\",\"role\":\"USER\"}", metaToken);
+        assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+        assertThat(created.headers().firstValue("Cache-Control")).hasValueSatisfying(v -> assertThat(v).contains("no-store"));
+        long newId = Long.parseLong(created.headers().firstValue("Location").orElseThrow().replaceAll(".*/", ""));
+        redisKeys.add("auth:user-sessions:" + newId);
+
+        HttpResponse<String> reset = browser.send("PUT", "/api/v1/users/" + newId + "/password", "application/json", "", metaToken);
+        assertThat(reset.statusCode()).as(reset.body()).isEqualTo(200);
+        HttpResponse<String> patch = browser.send("PATCH", "/api/v1/users/" + newId, "application/json",
+                "{\"status\":\"DISABLED\"}", metaToken);
+        assertThat(patch.statusCode()).as(patch.body()).isEqualTo(200);
+        assertThat(patch.body()).contains("\"status\":\"DISABLED\"");
+    }
+
+    /** 로그인까지 마친 브라우저 (일반 사용자) */
     private Browser loggedInBrowser(boolean mustChangePassword) throws Exception {
-        String loginId = createUser(mustChangePassword);
+        return loggedInBrowser(mustChangePassword, UserRole.USER);
+    }
+
+    /** 로그인까지 마친 브라우저 */
+    private Browser loggedInBrowser(boolean mustChangePassword, UserRole role) throws Exception {
+        String loginId = createUser(mustChangePassword, role);
         Browser browser = new Browser();
         String metaToken = find(META_TOKEN, browser.get("/login").body());
         HttpResponse<String> login = browser.send("POST", "/api/v1/auth/sessions", "application/json",
@@ -207,8 +241,12 @@ class CsrfRealServerIntegrationTest {
     }
 
     private String createUser(boolean mustChangePassword) {
+        return createUser(mustChangePassword, UserRole.USER);
+    }
+
+    private String createUser(boolean mustChangePassword, UserRole role) {
         String loginId = "cs" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
-        UserInsertParam param = new UserInsertParam(loginId, passwordEncoder.encode(PASSWORD), "CSRF테스트", UserRole.USER,
+        UserInsertParam param = new UserInsertParam(loginId, passwordEncoder.encode(PASSWORD), "CSRF테스트", role,
                 mustChangePassword, null, null);
         userMapper.insert(param);
         redisKeys.add("auth:user-sessions:" + param.getUserId());
