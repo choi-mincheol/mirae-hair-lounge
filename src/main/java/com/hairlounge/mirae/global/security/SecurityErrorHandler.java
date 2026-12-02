@@ -66,7 +66,8 @@ public class SecurityErrorHandler implements AuthenticationEntryPoint, AccessDen
         }
     }
 
-    private void writeProblem(HttpServletRequest request, HttpServletResponse response, ErrorCode errorCode)
+    /** ProblemDetail 응답을 쓴다 (PasswordChangeRequiredFilter 도 사용, T01-06) */
+    public void writeProblem(HttpServletRequest request, HttpServletResponse response, ErrorCode errorCode)
             throws IOException {
         ProblemDetail body = ProblemDetailFactory.of(errorCode, request.getRequestURI());
         response.setStatus(errorCode.getStatus().value());

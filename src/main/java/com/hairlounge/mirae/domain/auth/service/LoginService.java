@@ -120,11 +120,12 @@ public class LoginService {
         String sessionId = SecureTokens.newToken();
         String refreshToken = SecureTokens.newRefreshToken(sessionId);
         List<String> evicted = sessionStore.create(new LoginSession(sessionId, user.userId(), user.role(), user.userName(),
-                SecureTokens.sha256(refreshToken), now.toInstant(), clientIp, userAgent));
+                SecureTokens.sha256(refreshToken), now.toInstant(), clientIp, userAgent, user.mustChangePassword()));
         if (!evicted.isEmpty()) {
             log.info("동시 로그인 한도 초과로 이전 세션 {}개 종료: userId={}", evicted.size(), user.userId());
         }
-        String accessToken = jwtProvider.createAccessToken(user.userId(), user.role(), sessionId, user.userName());
+        String accessToken = jwtProvider.createAccessToken(user.userId(), user.role(), sessionId, user.userName(),
+                user.mustChangePassword());
 
         log.info("로그인 성공: userId={}", user.userId());
         return new LoginResult(

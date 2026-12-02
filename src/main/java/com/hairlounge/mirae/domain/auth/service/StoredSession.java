@@ -14,6 +14,13 @@ import java.time.Instant;
  * @param role      역할
  * @param userName  사용자 이름
  * @param loginAt   최초 로그인 시각 (절대 시간 제한 판단)
+ * @param mustChangePassword 비밀번호 변경 필요 (T01-06)
  */
-public record StoredSession(String sessionId, long userId, UserRole role, String userName, Instant loginAt) {
+public record StoredSession(String sessionId, long userId, UserRole role, String userName, Instant loginAt,
+                            boolean mustChangePassword) {
+
+    /** 비밀번호 변경 필요 없음(false)으로 만든다 — 테스트 등 호환용 */
+    public StoredSession(String sessionId, long userId, UserRole role, String userName, Instant loginAt) {
+        this(sessionId, userId, role, userName, loginAt, false);
+    }
 }

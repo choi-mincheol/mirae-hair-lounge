@@ -63,6 +63,15 @@ public interface UserMapper {
      */
     long countByRole(@Param("role") UserRole role);
 
+    /**
+     * 비밀번호를 바꾼다. (T01-06) 비밀번호 변경 시각 갱신, "비밀번호 변경 필요" 해제.
+     *
+     * @param passwordHash 새 비밀번호 BCrypt 해시
+     * @param updatedBy    변경한 사용자 ID (본인)
+     */
+    int updatePassword(@Param("userId") long userId, @Param("passwordHash") String passwordHash,
+                       @Param("now") OffsetDateTime now, @Param("updatedBy") long updatedBy);
+
     /** 로그인 성공을 기록한다. 실패 횟수 0, 잠금 해제, 최근 로그인 시각 갱신. */
     int recordLoginSuccess(@Param("userId") long userId, @Param("now") OffsetDateTime now);
 }

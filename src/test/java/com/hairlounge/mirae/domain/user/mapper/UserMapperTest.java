@@ -200,6 +200,23 @@ class UserMapperTest {
         return param.getUserId();
     }
 
+    @Test
+    @DisplayName("비밀번호 변경: 새 해시·변경 시각 저장, 변경 필요 해제, 수정자 기록 (T01-06)")
+    void updatePassword() {
+        UserInsertParam param = newUser("pwchange01", UserRole.USER);
+        userMapper.insert(param);
+        OffsetDateTime now = OffsetDateTime.of(2026, 12, 2, 10, 0, 0, 0, ZoneOffset.UTC);
+
+        int updated = userMapper.updatePassword(param.getUserId(), "{bcrypt}new-hash", now, param.getUserId());
+
+        AppUser user = userMapper.findById(param.getUserId()).orElseThrow();
+        assertThat(updated).isEqualTo(1);
+        assertThat(user.passwordHash()).isEqualTo("{bcrypt}new-hash");
+        assertThat(user.mustChangePassword()).isFalse();
+        assertThat(user.passwordChangedAt()).isAtSameInstantAs(now);
+        assertThat(user.updatedBy()).isEqualTo(param.getUserId());
+    }
+
     private static UserInsertParam newUser(String loginId, UserRole role) {
         return new UserInsertParam(loginId, HASH, "테스트", role, true, null, null);
     }

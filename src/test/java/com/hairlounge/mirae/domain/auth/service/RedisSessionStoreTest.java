@@ -205,6 +205,24 @@ class RedisSessionStoreTest {
         assertThat(sessionStore.isBlacklisted(expiredJti)).isFalse();
     }
 
+    @Test
+    @DisplayName("비밀번호 변경 필요 표시: 세션에 저장되어 조회되고, 변경 완료 표시 후 false (T01-06)")
+    void passwordChangeFlag() {
+        long userId = newUserId();
+        String sid = SecureTokens.newToken();
+        key(sid);
+        sessionStore.create(new LoginSession(sid, userId, UserRole.USER, "테스트", "h", Instant.now(), "127.0.0.1", "ua", true));
+
+        assertThat(sessionStore.find(sid).orElseThrow().mustChangePassword()).isTrue();
+        sessionStore.markPasswordChanged(sid);
+        assertThat(sessionStore.find(sid).orElseThrow().mustChangePassword()).isFalse();
+
+        // 없는 세션에 표시해도 키를 새로 만들지 않는다
+        String missing = "no-such-" + SecureTokens.newToken();
+        sessionStore.markPasswordChanged(missing);
+        assertThat(redis.hasKey(RedisSessionStore.SESSION_KEY_PREFIX + missing)).isFalse();
+    }
+
     /** 고유한 가짜 사용자 ID (다른 테스트·개발 데이터와 겹치지 않게) */
     private long newUserId() {
         long userId = 9_000_000_000L + (long) (Math.random() * 1_000_000_000L);

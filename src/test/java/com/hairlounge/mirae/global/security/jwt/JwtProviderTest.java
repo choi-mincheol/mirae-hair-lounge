@@ -58,6 +58,14 @@ class JwtProviderTest {
     }
 
     @Test
+    @DisplayName("비밀번호 변경 필요 표시(pwc)가 토큰에 담기고, 4개 인자 발급·표시 없는 토큰은 false 로 읽힌다 (T01-06)")
+    void passwordChangeClaimRoundTrip() {
+        assertThat(provider.parse(provider.createAccessToken(7L, UserRole.USER, "sid", "최대표", true)).mustChangePassword()).isTrue();
+        assertThat(provider.parse(provider.createAccessToken(7L, UserRole.USER, "sid", "최대표", false)).mustChangePassword()).isFalse();
+        assertThat(provider.parse(provider.createAccessToken(7L, UserRole.USER, "sid", "최대표")).mustChangePassword()).isFalse();
+    }
+
+    @Test
     @DisplayName("토큰마다 고유 ID(jti)가 달라 로그아웃 블랙리스트를 토큰 단위로 걸 수 있다")
     void tokenIdIsUnique() {
         String first = provider.createAccessToken(1L, UserRole.USER, "sid", "최대표");

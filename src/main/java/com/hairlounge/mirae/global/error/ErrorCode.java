@@ -26,11 +26,26 @@ public enum ErrorCode {
     /** 입력 검증 실패, JSON 형식 오류, 파라미터 타입 불일치·누락 등 요청 자체가 잘못된 경우 */
     INVALID_INPUT(HttpStatus.BAD_REQUEST, "입력값 오류", "입력값을 확인해 주세요."),
 
+    // ===== 400 (비밀번호 변경, T01-06) =====
+    /** 새 비밀번호가 작성 규칙에 맞지 않음 — 위반 항목은 errors[] (ISMS A-2) */
+    PASSWORD_POLICY_VIOLATION(HttpStatus.BAD_REQUEST, "비밀번호 규칙 위반", "새 비밀번호가 비밀번호 규칙에 맞지 않습니다."),
+    /** 새 비밀번호와 확인 입력이 다름 */
+    PASSWORD_CONFIRM_MISMATCH(HttpStatus.BAD_REQUEST, "비밀번호 확인 불일치", "새 비밀번호와 확인 입력이 같지 않습니다."),
+    /**
+     * 현재 비밀번호가 틀림. 설계(M01)는 401 이지만 400 으로 둔다 —
+     * 화면 공통 JS(api.js)는 401 을 "로그인 필요"로 보고 로그인 화면으로 보내므로, 입력 실수에 로그아웃되는 것을 막기 위함 (T01-06)
+     */
+    CURRENT_PASSWORD_MISMATCH(HttpStatus.BAD_REQUEST, "현재 비밀번호 불일치", "현재 비밀번호가 올바르지 않습니다."),
+    /** 현재 비밀번호 또는 최근 사용한 비밀번호(직전 2개)를 다시 쓰려 함 (ISMS A-7) */
+    PASSWORD_REUSED(HttpStatus.BAD_REQUEST, "사용할 수 없는 비밀번호", "현재 비밀번호나 최근에 사용한 비밀번호는 다시 쓸 수 없습니다."),
+
     // ===== 401 / 403 =====
     /** 로그인하지 않았거나 인증 정보가 만료된 경우 (실제 응답은 T01-04 의 인증 진입점에서 사용) */
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "인증 필요", "로그인이 필요합니다."),
     /** 로그인은 했으나 해당 기능의 권한이 없는 경우 */
     ACCESS_DENIED(HttpStatus.FORBIDDEN, "권한 없음", "해당 기능을 사용할 권한이 없습니다."),
+    /** 첫 로그인·비밀번호 초기화 후 비밀번호를 바꾸기 전에는 다른 기능을 쓸 수 없음 (ISMS A-6, T01-06) */
+    PASSWORD_CHANGE_REQUIRED(HttpStatus.FORBIDDEN, "비밀번호 변경 필요", "비밀번호를 먼저 변경해 주세요."),
 
     // ===== 401 (인증 · 로그인, T01-03) =====
     /**

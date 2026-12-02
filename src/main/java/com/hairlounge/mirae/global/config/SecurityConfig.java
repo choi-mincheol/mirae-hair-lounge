@@ -5,6 +5,7 @@ import com.hairlounge.mirae.domain.auth.service.AuthProperties;
 import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
 import com.hairlounge.mirae.global.security.JwtAuthenticationFilter;
 import com.hairlounge.mirae.global.security.LoginUser;
+import com.hairlounge.mirae.global.security.PasswordChangeRequiredFilter;
 import com.hairlounge.mirae.global.security.SecurityErrorHandler;
 import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
@@ -46,6 +47,8 @@ import java.util.Map;
  *
  * <p><b>CSRF (ISMS W-3)</b>: 켜 둔다. 서버 세션이 없으므로 토큰은 쿠키({@code XSRF-TOKEN}, HttpOnly·SameSite=Strict)에 저장하고,
  * 화면은 레이아웃의 {@code <meta name="_csrf">} 로 받아 {@code api.js} 가 헤더에 붙인다. (토큰은 요청마다 마스킹되어 전달)</p>
+ *
+ * <p><b>비밀번호 변경 강제 (T01-06)</b>: {@link PasswordChangeRequiredFilter} — 첫 로그인·초기화 후 변경 전에는 변경 화면·API 만 허용.</p>
  *
  * <p><b>실패 응답</b>: {@link SecurityErrorHandler} — API 는 401/403 ProblemDetail, 화면은 로그인 화면 이동 / 403 오류 페이지.</p>
  *
@@ -102,6 +105,8 @@ public class SecurityConfig {
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .addFilterBefore(new JwtAuthenticationFilter(authSessionService, cookieWriter), LogoutFilter.class)
+                // 비밀번호 변경이 필요한 사용자는 변경 화면·API 외 차단 (T01-06, ISMS A-6) — 인증 필터 다음
+                .addFilterAfter(new PasswordChangeRequiredFilter(errorHandler), JwtAuthenticationFilter.class)
 
                 // ===== 접근 규칙 =====
                 .authorizeHttpRequests(authorize -> authorize

@@ -62,6 +62,8 @@ public class JwtProvider {
     static final String CLAIM_SESSION_ID = "sid";
     /** 사용자 이름 클레임 이름 (T01-04) */
     static final String CLAIM_NAME = "name";
+    /** 비밀번호 변경 필요 클레임 이름 (T01-06) — 없으면 false 로 본다 */
+    static final String CLAIM_PASSWORD_CHANGE = "pwc";
 
     private final JwtProperties properties;
     private final Clock clock;
@@ -94,6 +96,15 @@ public class JwtProvider {
      * @throws IllegalArgumentException 인자가 비어 있을 때 (프로그래밍 오류)
      */
     public String createAccessToken(long userId, UserRole role, String sessionId, String userName) {
+        return createAccessToken(userId, role, sessionId, userName, false);
+    }
+
+    /**
+     * Access Token 을 발급한다. (T01-06 — 비밀번호 변경 필요 여부 포함)
+     *
+     * @param mustChangePassword true 면 비밀번호 변경 전까지 다른 기능 사용 불가 (PasswordChangeRequiredFilter)
+     */
+    public String createAccessToken(long userId, UserRole role, String sessionId, String userName, boolean mustChangePassword) {
         if (role == null || sessionId == null || sessionId.isBlank() || userName == null || userName.isBlank()) {
             throw new IllegalArgumentException("역할·세션 ID·사용자 이름은 필수입니다.");
         }
@@ -108,6 +119,7 @@ public class JwtProvider {
                 .claim(CLAIM_ROLE, role.name())
                 .claim(CLAIM_SESSION_ID, sessionId)
                 .claim(CLAIM_NAME, userName)
+                .claim(CLAIM_PASSWORD_CHANGE, mustChangePassword)
                 .build();
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).type("JWT").build();
         return encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
@@ -148,7 +160,8 @@ public class JwtProvider {
                 requireText(jwt.getClaimAsString(CLAIM_NAME), CLAIM_NAME),
                 requireText(jwt.getId(), "jti"),
                 issuedAt,
-                expiresAt);
+                expiresAt,
+                Boolean.TRUE.equals(jwt.getClaimAsBoolean(CLAIM_PASSWORD_CHANGE)));
     }
 
     private static long parseUserId(String subject) {

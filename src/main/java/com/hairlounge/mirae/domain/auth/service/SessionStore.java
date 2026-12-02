@@ -55,6 +55,9 @@ public interface SessionStore {
      */
     int deleteAllForUser(long userId, String keepSessionId);
 
+    /** 비밀번호를 바꾼 세션의 "비밀번호 변경 필요" 표시를 지운다 — 이후 재발급되는 토큰에도 반영 (T01-06) */
+    void markPasswordChanged(String sessionId);
+
     /** Access Token 을 남은 유효시간 동안 블랙리스트에 올린다 (로그아웃 즉시 무효화). 남은 시간이 0 이하면 아무것도 하지 않는다. */
     void blacklist(String tokenId, Duration remaining);
 

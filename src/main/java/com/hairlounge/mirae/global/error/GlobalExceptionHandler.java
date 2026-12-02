@@ -65,7 +65,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         } else {
             log.debug("업무 예외: code={}, uri={}", errorCode, path);
         }
-        ProblemDetail body = ProblemDetailFactory.of(errorCode, ex.getMessage(), path, List.of());
+        ProblemDetail body = ProblemDetailFactory.of(errorCode, ex.getMessage(), path, ex.getErrors());
         return ResponseEntity.status(errorCode.getStatus()).body(body);
     }
 

@@ -12,8 +12,8 @@
 | A-3 | 비밀번호 안전한 저장 | BCrypt(12) 일방향 해시 `{bcrypt}$2a$12$...`, 평문(`{noop}`) 미허용, 평문 로그/응답 금지(`AppUser.toString()` 해시 가림) — `SecurityConfig#passwordEncoder` (`PasswordEncoderTest`) | T01-01 | ✅ |
 | A-4 | 로그인 실패 제한 | 5회 연속 실패 시 30분 잠금, 관리자 해제, 접속기록 저장(T01-08) — 잠금·자동 해제 T01-03 구현(`recordLoginFailure` 한 문장 원자 처리, 실패 기록은 롤백 안 함 `LoginFlowIntegrationTest`), 관리자 해제 T02-02 | T01-03 | ✅ |
 | A-5 | 실패 메시지 일원화 | "아이디 또는 비밀번호가 올바르지 않습니다" (계정 존재 여부 노출 금지) — 없는 아이디·비밀번호 불일치·비활성·요청 과다 모두 `LOGIN_FAILED`, 없는 아이디도 가짜 해시 비교로 응답 시간 맞춤, 실패 횟수 미표시 | T01-03 | ✅ |
-| A-6 | 최초/초기화 비밀번호 변경 강제 | `must_change_password` → 변경 전 다른 기능 403 | T01-06 | ⬜ |
-| A-7 | 비밀번호 주기적 변경 | 90일 경과 시 로그인 후 변경 안내(권고), 직전 비밀번호 재사용 금지 | T01-06 | ⬜ |
+| A-6 | 최초/초기화 비밀번호 변경 강제 | `must_change_password` → 변경 전 다른 기능 403 — T01-06: AT `pwc` 클레임·세션 표시, `PasswordChangeRequiredFilter`(API 403 `PASSWORD_CHANGE_REQUIRED`, 화면 `/my/password` 이동) | T01-06 | ✅ |
+| A-7 | 비밀번호 주기적 변경 | 90일 경과 시 로그인 후 변경 안내(권고), 직전 비밀번호 재사용 금지 — T01-06: 내 정보 `passwordExpired` 로 변경 화면에 권고 문구, 현재+최근 2개 재사용 금지(`password_history` 2개 유지), 변경 시 다른 세션 종료 | T01-06 | ✅ |
 | A-8 | 세션 타임아웃 | 유휴 30분 자동 로그아웃(Redis TTL), 절대 12시간 — T01-05: 요청마다 세션 TTL 30분 연장(`touch`), 로그인 후 12시간이면 세션 삭제(`AuthSessionService`, `TokenLifecycleIntegrationTest`) | T01-05 | ✅ |
 | A-9 | 동시 접속 제한 | 사용자당 최대 2세션, 초과 시 오래된 세션 종료 — T01-05: 로그인 시 Lua 로 사용자 목록 등록·한도 초과분 종료(`RedisSessionStore`) | T01-05 | ✅ |
 | A-10 | 최소 권한 | ADMIN/USER 권한 매트릭스, API 단위 `@PreAuthorize` + URL 규칙 — T01-04: URL 규칙(관리자 화면·사용자 관리 API = ADMIN, 내 정보 = 로그인 사용자) + `@EnableMethodSecurity`, 기능별 `@PreAuthorize` 는 각 API task 에서 (`SecurityRulesIntegrationTest`) | T01-04 | ✅ |

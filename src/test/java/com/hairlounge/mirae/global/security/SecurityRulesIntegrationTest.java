@@ -168,9 +168,22 @@ class SecurityRulesIntegrationTest {
     @Test
     @DisplayName("일반 사용자도 내 정보 API(/api/v1/users/me)는 권한 통과 (관리자 전용 규칙보다 우선)")
     void userCanAccessOwnInfo() throws Exception {
-        mockMvc.perform(get("/api/v1/users/me").cookie(tokenFor(UserRole.USER)))
-                .andExpect(status().is(not(403)))
-                .andExpect(status().is(not(401)));
+        // T01-06 에서 실제 API 가 생겨 DB 에 있는 계정으로 확인한다 (가짜 사용자 ID 면 서비스가 401 "계정 없음" 응답)
+        String loginId = "me" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        UserInsertParam param = new UserInsertParam(loginId, passwordEncoder.encode("Mirae#2026Erp"), "내정보테스트",
+                UserRole.USER, false, null, null);
+        userMapper.insert(param);
+        String sid = "sec-" + UUID.randomUUID();
+        sessionStore.create(new LoginSession(sid, param.getUserId(), UserRole.USER, "내정보테스트", "rt-hash", Instant.now(),
+                "127.0.0.1", "test"));
+        redisKeys.add("auth:session:" + sid);
+        redisKeys.add("auth:user-sessions:" + param.getUserId());
+        Cookie at = new Cookie(AuthCookieWriter.ACCESS_TOKEN_COOKIE,
+                jwtProvider.createAccessToken(param.getUserId(), UserRole.USER, sid, "내정보테스트"));
+
+        mockMvc.perform(get("/api/v1/users/me").cookie(at))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.loginId").value(loginId));
     }
 
     // ===== CSRF (ISMS W-3) =====

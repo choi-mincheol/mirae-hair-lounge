@@ -87,7 +87,11 @@
 
     <p class="nav-section">내 정보</p>
     <ul class="nav">
-        <li><span class="nav-link is-disabled" aria-disabled="true">비밀번호 변경 <span class="badge">준비 중</span></span></li>
+        <li>
+            <a class="nav-link" th:classappend="${active == 'my-password'} ? 'is-active'"
+               th:attr="aria-current=${active == 'my-password'} ? 'page' : null"
+               th:href="@{/my/password}" href="/my/password">비밀번호 변경</a>
+        </li>
     </ul>
 </nav>
 

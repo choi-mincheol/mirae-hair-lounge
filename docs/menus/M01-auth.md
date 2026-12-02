@@ -74,9 +74,16 @@ Set-Cookie: MIRAE_RT=...; HttpOnly; SameSite=Strict; Path=/
 ```json
 { "currentPassword": "...", "newPassword": "...", "newPasswordConfirm": "..." }
 ```
-→ 204 / 400 `PASSWORD_POLICY_VIOLATION`, 400 `PASSWORD_CONFIRM_MISMATCH`, 401 `CURRENT_PASSWORD_MISMATCH`
+→ 204 + 새 `MIRAE_AT` 쿠키(변경 필요 표시 해제) / 400 `PASSWORD_POLICY_VIOLATION`(위반 항목 `errors[]`), 400 `PASSWORD_CONFIRM_MISMATCH`, 400 `CURRENT_PASSWORD_MISMATCH`, 400 `PASSWORD_REUSED`(현재·최근 2개)
+- **T01-06 변경**: `CURRENT_PASSWORD_MISMATCH` 는 401 → **400**. 화면 공통 JS(api.js)가 401 을 "로그인 필요"로 보고 로그인 화면으로 보내기 때문에, 현재 비밀번호를 잘못 입력했다고 로그아웃되지 않게 함
+- 성공 시 지금 쓰는 세션을 뺀 **다른 세션은 모두 종료**
 
-### GET `/api/v1/users/me` — 내 정보 → 200 `{userId, loginId, userName, role, passwordExpired}`
+### GET `/api/v1/users/me` — 내 정보 → 200 `{userId, loginId, userName, role, mustChangePassword, passwordExpired}`
+- `passwordExpired`: 마지막 변경 후 90일 경과(또는 변경 이력 없음) → 변경 권고 문구 (강제 아님)
+
+### 비밀번호 변경 강제 (F-AUTH-06, T01-06)
+- `must_change_password` 를 Access Token(`pwc` 클레임)과 Redis 세션에 담는다 → 재발급돼도 유지, 변경하면 해제
+- 변경 전에는 비밀번호 변경 화면·API, 내 정보, 로그아웃, 정적 파일만 허용 — 그 밖의 API 는 403 `PASSWORD_CHANGE_REQUIRED`, 화면은 `/my/password` 로 이동 (`PasswordChangeRequiredFilter`)
 
 ## 4. 테스트 시나리오
 

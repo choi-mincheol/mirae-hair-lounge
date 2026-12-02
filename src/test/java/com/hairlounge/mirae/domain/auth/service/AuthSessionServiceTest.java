@@ -120,7 +120,7 @@ class AuthSessionServiceTest {
         assertThat(outcome.user()).isNotNull();
         assertThat(outcome.newAccessToken()).isEqualTo("new-at");
         assertThat(outcome.newRefreshToken()).startsWith(SID + ".").isNotEqualTo(RT);
-        verify(jwtProvider).createAccessToken(7L, UserRole.USER, SID, "김직원");
+        verify(jwtProvider).createAccessToken(7L, UserRole.USER, SID, "김직원", false);
     }
 
     @Test
@@ -208,12 +208,28 @@ class AuthSessionServiceTest {
         verify(sessionStore).blacklist("jti-1", Duration.ofMinutes(5));
     }
 
+    @Test
+    @DisplayName("비밀번호 변경이 필요한 세션은 재발급된 Access Token 에도 변경 필요 표시가 유지된다 (T01-06)")
+    void refreshKeepsPasswordChangeFlag() {
+        givenExpiredAccessToken();
+        given(sessionStore.find(SID)).willReturn(Optional.of(new StoredSession(SID, 7L, UserRole.USER, "김직원",
+                NOW.minusSeconds(60), true)));
+        given(sessionStore.rotate(eq(SID), anyString(), anyString(), any(), any())).willReturn(RotationResult.ROTATED);
+        given(jwtProvider.createAccessToken(7L, UserRole.USER, SID, "김직원", true)).willReturn("new-at");
+        given(jwtProvider.parse("new-at")).willReturn(claims("jti-new"));
+
+        AuthOutcome outcome = service.authenticate("expired", RT);
+
+        assertThat(outcome.newAccessToken()).isEqualTo("new-at");
+        verify(jwtProvider).createAccessToken(7L, UserRole.USER, SID, "김직원", true);
+    }
+
     private void givenExpiredAccessToken() {
         given(jwtProvider.parse("expired")).willThrow(new TokenValidationException(TokenValidationException.Reason.EXPIRED, "x"));
     }
 
     private void givenNewAccessToken() {
-        given(jwtProvider.createAccessToken(7L, UserRole.USER, SID, "김직원")).willReturn("new-at");
+        given(jwtProvider.createAccessToken(7L, UserRole.USER, SID, "김직원", false)).willReturn("new-at");
         given(jwtProvider.parse("new-at")).willReturn(claims("jti-new"));
     }
 

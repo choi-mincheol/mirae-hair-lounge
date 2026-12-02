@@ -20,7 +20,7 @@ import java.util.Optional;
  *   <caption>키</caption>
  *   <tr><th>키</th><th>자료형</th><th>TTL</th><th>내용</th></tr>
  *   <tr><td>{@code auth:session:{sid}}</td><td>Hash</td><td>30분 (요청마다 연장)</td>
- *       <td>userId, role, name, rtHash, prevRtHash, rotatedAt, loginAt, ip, ua</td></tr>
+ *       <td>userId, role, name, pwc(비밀번호 변경 필요), rtHash, prevRtHash, rotatedAt, loginAt, ip, ua</td></tr>
  *   <tr><td>{@code auth:user-sessions:{userId}}</td><td>Sorted Set</td><td>12시간</td><td>세션 ID (점수 = 로그인 시각) — 동시 세션 제한</td></tr>
  *   <tr><td>{@code auth:blacklist:{jti}}</td><td>String</td><td>Access Token 남은 시간</td><td>로그아웃된 Access Token</td></tr>
  * </table>
@@ -134,7 +134,8 @@ public class RedisSessionStore implements SessionStore {
                 "rtHash", session.refreshTokenHash(),
                 "loginAt", session.loginAt().toString(),
                 "ip", session.clientIp(),
-                "ua", truncate(session.userAgent()));
+                "ua", truncate(session.userAgent()),
+                "pwc", String.valueOf(session.mustChangePassword()));
         fields.forEach((field, value) -> {
             args.add(field);
             args.add(value);
@@ -160,7 +161,8 @@ public class RedisSessionStore implements SessionStore {
                     Long.parseLong((String) fields.get("userId")),
                     UserRole.valueOf((String) fields.get("role")),
                     (String) fields.getOrDefault("name", ""),
-                    Instant.parse((String) fields.get("loginAt"))));
+                    Instant.parse((String) fields.get("loginAt")),
+                    "true".equals(fields.get("pwc"))));
         } catch (RuntimeException e) {
             // 형식이 깨진 세션은 신뢰하지 않는다
             return Optional.empty();
@@ -191,6 +193,14 @@ public class RedisSessionStore implements SessionStore {
         Long count = redis.execute(DELETE_USER_SESSIONS_SCRIPT, List.of(userSessionsKey(userId)),
                 SESSION_KEY_PREFIX, keepSessionId == null ? "" : keepSessionId);
         return count == null ? 0 : count.intValue();
+    }
+
+    @Override
+    public void markPasswordChanged(String sessionId) {
+        String key = sessionKey(sessionId);
+        if (Boolean.TRUE.equals(redis.hasKey(key))) {
+            redis.opsForHash().put(key, "pwc", "false");
+        }
     }
 
     @Override

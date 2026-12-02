@@ -24,6 +24,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -68,7 +69,7 @@ class LoginServiceTest {
     void loginSuccess() {
         givenUser(user(UserStatus.ACTIVE, 2, null));
         given(passwordEncoder.matches("Right#pw1", HASH)).willReturn(true);
-        given(jwtProvider.createAccessToken(eq(1L), eq(UserRole.ADMIN), anyString(), eq("최대표"))).willReturn("jwt-token");
+        given(jwtProvider.createAccessToken(eq(1L), eq(UserRole.ADMIN), anyString(), eq("최대표"), eq(true))).willReturn("jwt-token");
 
         LoginResult result = service.login(new LoginRequest("admin01", "Right#pw1"), IP, "Chrome");
 
@@ -86,7 +87,9 @@ class LoginServiceTest {
         assertThat(session.getValue().role()).isEqualTo(UserRole.ADMIN);
         assertThat(session.getValue().userName()).isEqualTo("최대표");
         // Access Token 의 sid = 세션 ID
-        verify(jwtProvider).createAccessToken(1L, UserRole.ADMIN, session.getValue().sessionId(), "최대표");
+        verify(jwtProvider).createAccessToken(1L, UserRole.ADMIN, session.getValue().sessionId(), "최대표", true);
+        // 비밀번호 변경 필요 표시가 세션에도 저장된다 (재발급 시 유지, T01-06)
+        assertThat(session.getValue().mustChangePassword()).isTrue();
 
         assertThat(result.accessToken()).isEqualTo("jwt-token");
         assertThat(result.response().userId()).isEqualTo(1L);
@@ -134,7 +137,7 @@ class LoginServiceTest {
     void expiredLockIsReleased() {
         givenUser(user(UserStatus.LOCKED, 5, NOW_ODT.minusSeconds(1)));
         given(passwordEncoder.matches("Right#pw1", HASH)).willReturn(true);
-        given(jwtProvider.createAccessToken(anyLong(), any(), anyString(), anyString())).willReturn("jwt");
+        given(jwtProvider.createAccessToken(anyLong(), any(), anyString(), anyString(), anyBoolean())).willReturn("jwt");
 
         service.login(new LoginRequest("admin01", "Right#pw1"), IP, "ua");
 

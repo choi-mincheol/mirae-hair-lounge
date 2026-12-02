@@ -18,6 +18,7 @@ import java.time.Instant;
  * @param loginAt          최초 로그인 시각 (절대 12시간 제한 계산용)
  * @param clientIp         접속 IP
  * @param userAgent        브라우저 정보 (300자까지)
+ * @param mustChangePassword 비밀번호 변경 필요 (재발급 시 새 토큰에도 유지, T01-06)
  */
 public record LoginSession(
         String sessionId,
@@ -27,5 +28,12 @@ public record LoginSession(
         String refreshTokenHash,
         Instant loginAt,
         String clientIp,
-        String userAgent) {
+        String userAgent,
+        boolean mustChangePassword) {
+
+    /** 비밀번호 변경 필요 없음(false)으로 만든다 — 테스트 등 호환용 */
+    public LoginSession(String sessionId, long userId, UserRole role, String userName, String refreshTokenHash,
+                        Instant loginAt, String clientIp, String userAgent) {
+        this(sessionId, userId, role, userName, refreshTokenHash, loginAt, clientIp, userAgent, false);
+    }
 }

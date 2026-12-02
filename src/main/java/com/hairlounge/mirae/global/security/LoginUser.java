@@ -23,14 +23,21 @@ import java.util.List;
  * @param sessionId 로그인 세션 ID (Redis)
  * @param tokenId   Access Token ID (jti) — 로그아웃 블랙리스트용 (T01-05)
  * @param expiresAt Access Token 만료 시각
+ * @param mustChangePassword 비밀번호 변경 필요 — true 면 비밀번호 변경 외 기능 차단 (T01-06, ISMS A-6)
  */
-public record LoginUser(long userId, String userName, UserRole role, String sessionId, String tokenId, Instant expiresAt)
+public record LoginUser(long userId, String userName, UserRole role, String sessionId, String tokenId, Instant expiresAt,
+                        boolean mustChangePassword)
         implements AuthenticatedPrincipal {
+
+    /** 비밀번호 변경 필요 없음(false)으로 만든다 — 테스트 등 호환용 */
+    public LoginUser(long userId, String userName, UserRole role, String sessionId, String tokenId, Instant expiresAt) {
+        this(userId, userName, role, sessionId, tokenId, expiresAt, false);
+    }
 
     /** 검증된 Access Token 클레임으로 만든다 */
     public static LoginUser from(AccessTokenClaims claims) {
         return new LoginUser(claims.userId(), claims.userName(), claims.role(), claims.sessionId(), claims.tokenId(),
-                claims.expiresAt());
+                claims.expiresAt(), claims.mustChangePassword());
     }
 
     /** Spring Security 권한 (ROLE_ 접두어 — {@code hasRole('ADMIN')} 규칙과 짝) */

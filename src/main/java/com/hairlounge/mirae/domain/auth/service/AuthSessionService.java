@@ -146,6 +146,7 @@ public class AuthSessionService {
 
     /** 세션 정보(DB 조회 없이)로 새 Access Token 을 만든다 */
     private String newAccessToken(StoredSession session) {
-        return jwtProvider.createAccessToken(session.userId(), session.role(), session.sessionId(), session.userName());
+        return jwtProvider.createAccessToken(session.userId(), session.role(), session.sessionId(), session.userName(),
+                session.mustChangePassword());
     }
 }

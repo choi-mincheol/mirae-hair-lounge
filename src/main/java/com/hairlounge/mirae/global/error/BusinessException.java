@@ -1,5 +1,6 @@
 package com.hairlounge.mirae.global.error;
 
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -21,6 +22,9 @@ public class BusinessException extends RuntimeException {
 
     private final ErrorCode errorCode;
 
+    /** 필드별 오류 사유 (ProblemDetail errors[]) — 비밀번호 규칙 위반처럼 여러 사유를 함께 알려줄 때 (T01-06) */
+    private final List<FieldErrorDetail> errors;
+
     /**
      * 오류 코드의 기본 안내 문구로 예외를 만든다.
      *
@@ -37,8 +41,17 @@ public class BusinessException extends RuntimeException {
      * @param detail    사용자에게 보여줄 상세 문구 (ProblemDetail detail). null 이면 오류 코드의 기본 문구
      */
     public BusinessException(ErrorCode errorCode, String detail) {
+        this(errorCode, detail, List.of());
+    }
+
+    /**
+     * 필드별 오류 사유를 함께 담아 예외를 만든다. (T01-06)
+     * 사유에는 입력값(예: 비밀번호)을 넣지 않는다. ({@link FieldErrorDetail} 규칙)
+     */
+    public BusinessException(ErrorCode errorCode, String detail, List<FieldErrorDetail> errors) {
         super(resolveDetail(errorCode, detail));
         this.errorCode = errorCode;
+        this.errors = errors == null ? List.of() : List.copyOf(errors);
     }
 
     /**
@@ -53,5 +66,10 @@ public class BusinessException extends RuntimeException {
     /** 응답 상태·코드를 결정하는 오류 코드 */
     public ErrorCode getErrorCode() {
         return errorCode;
+    }
+
+    /** 필드별 오류 사유 (없으면 빈 목록) */
+    public List<FieldErrorDetail> getErrors() {
+        return errors;
     }
 }
