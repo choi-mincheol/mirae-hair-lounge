@@ -28,5 +28,7 @@
 
 ## 개발 방식
 이 프로젝트의 코드는 AI(Claude Code)가 작성하고 사람이 검토합니다.
-작업 규칙은 [CLAUDE.md](CLAUDE.md), 기능 개발 절차는 [SKILL.md](.claude/skills/mirae-task/SKILL.md) 에 정의되어 있으며,
+작업 규칙은 [CLAUDE.md](CLAUDE.md), 기능 개발 절차는 [SKILL.md](.claude/skills/dev-task/SKILL.md) 에 정의되어 있으며,
 모든 작업은 Task 단위로 계획 승인 → 구현 → 테스트 → 작업 기록(`docs/tasks/`) → 커밋 순서로 진행됩니다.
+
+AI 개발 하네스는 3층으로 구성됩니다 — [범용](.claude/harness/README.md)(다른 프로젝트에 재사용) · [스택 공통](.claude/stacks/spring-boot4-mybatis-pg/README.md)(Spring Boot 4·MyBatis·PostgreSQL) · [이 프로젝트](.claude/project/README.md).

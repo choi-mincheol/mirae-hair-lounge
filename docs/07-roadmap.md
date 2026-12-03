@@ -28,6 +28,9 @@
 | T00-04 | PostgreSQL 연결 + Flyway V1(스키마) + MyBatis 설정 + Mapper 테스트 기반 (개발 DB: embedded PostgreSQL 자동 기동) | 🔐 의존성/스키마 | 완료 | 4589515, a2f999a | ✅ |
 | T00-05 | Redis 연결 설정 + 연결 테스트 (로컬 Redis 15번 DB 통합 테스트) | 🔐 의존성 | 완료 | faaec00 | ✅ |
 | T00-06 | 공통 레이아웃(프래그먼트), 공통 CSS, `api.js`(fetch/CSRF/ProblemDetail), 보안 헤더 | 🔐 보안 | 완료 | 16c5bff, 89cec5b | ✅ |
+| T00-07 | AI 개발 하네스 — 개발 지침 `.claude/guides/`(하네스 지도·불변 규칙 자동 로드, 구조·공통 부품·테스트·레시피, 문제 해결 모음 `troubleshooting/`), CLAUDE.md 작업 유형별 필수 지침·SKILL.md 연결 (2026-12-02 사용자 지시) | | 완료 | 6a3564e, 2e63fa9 | |
+| T00-08 | AI 개발 하네스 3층 구조 — `.claude/harness/`(범용 원칙·유지보수·템플릿) · `.claude/stacks/spring-boot4-mybatis-pg/`(스택 패턴·함정 S-) · `.claude/project/`(이 프로젝트), 범용 절차 스킬 `dev-task`, CLAUDE.md 프로젝트 설정 (2026-12-02 사용자 지시 — 회사 프로젝트 재사용) | | 완료 | feac5ae | |
+| T00-09 | 하네스 문서 검사 테스트 `HarnessDocsTest` — 지침의 링크·`@` 자동 로드·파일/클래스/메서드 이름·함정 번호·범용 층 프로젝트 정보·자동 로드 길이를 빌드로 검사, 프로젝트 값은 `.claude/project/harness-check.properties`, 스택 팩 복사용 원본 `tools/` (2026-12-02 사용자 지시 — 계속 재사용) | | 완료 | 2b117b0 | |
 
 > ✅ **Phase 0 완료** (2026-12-01) — 태그 `v0.0.0`
 
