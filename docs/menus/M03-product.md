@@ -90,7 +90,7 @@ PUT /api/v1/product-categories/9
 | active | 필수(수정만) |
 - `productCount`: 삭제되지 않은 상품 수 (화면에서 삭제 가능 여부 안내용)
 
-### 3.2 상품 (T03-02: 목록·상세·등록 구현 / T03-03: 수정·판매상태·삭제·옵션)
+### 3.2 상품 (T03-02: 목록·상세·등록 / T03-03: 수정·판매상태·삭제·옵션 — 구현)
 
 | 메서드 | URI | 동작 | 성공 |
 |---|---|---|---|
@@ -143,6 +143,23 @@ PUT /api/v1/product-categories/9
 - 비운 매입가·안전재고는 0, 빈 브랜드·규격·메모는 null
 - 옵션별 재고 행(0개) 생성은 재고 테이블이 생기는 **T05-01** 에서 등록 처리에 붙인다
 
+#### 수정 · 판매상태 · 삭제 · 옵션 (T03-03 확정)
+```json
+PUT /api/v1/products/15            { "categoryId": 2, "productName": "OO 염모제", "brand": "OO", "spec": "80g", "unit": "EA", "memo": null }
+PATCH /api/v1/products/15          { "status": "STOPPED" }      // 모든 옵션 (재개는 "ON_SALE")
+POST /api/v1/products/15/skus      { "skuCode": null, "optionName": "9N", "purchasePrice": 6000, "salePrice": 9000, "safetyStock": 5 }
+PUT /api/v1/products/15/skus/31    { "optionName": "6N", "purchasePrice": 6000, "salePrice": 9500, "safetyStock": 5, "sortOrder": 0 }
+PATCH /api/v1/products/15/skus/31  { "status": "STOPPED" }
+```
+- 변경 API 는 모두 **갱신된 상품 상세**(옵션 포함)를 돌려준다 (삭제는 204). 옵션 추가는 `201` + `Location: /api/v1/products/15/skus/{skuId}`
+- PUT 은 전체 수정 — 옵션 수정은 매입가·판매가·안전재고·정렬 순서 모두 필수, 옵션명만 비울 수 있다(상품의 유일한 옵션일 때)
+- 상품코드·옵션 코드는 바뀌지 않는다. 사용 안 함 카테고리로 **옮길** 수는 없다(지금 카테고리가 사용 안 함이어도 그대로 두고 수정 가능)
+- 옵션 추가: 옵션명 필수(400). 옵션명 없는 기본 옵션이 남아 있으면 409 `PRODUCT_OPTION_NAME_REQUIRED` — 기본 옵션에 이름을 먼저 붙인다. 코드는 `상품코드-(마지막 순번+1)`, 정렬은 맨 뒤
+- 옵션 삭제: 마지막 남은 옵션은 409 `PRODUCT_SKU_REQUIRED`. 삭제된 옵션명은 다시 쓸 수 있고 코드는 다시 쓰이지 않는다
+- 상품 삭제: 상품과 모든 옵션을 논리 삭제, 목록·상세에서 사라짐. 상품코드는 다시 쓰이지 않는다
+- 같은 상품에 대한 변경은 상품 행을 잠그고 처리한다 (동시에 옵션 두 개를 지워도 "옵션 최소 1개" 유지)
+- 재고 있는 상품·옵션 삭제 금지(409 `PRODUCT_HAS_STOCK`)는 **T05-01** 에서 붙인다
+
 | 필드 | 검증 |
 |---|---|
 | productCode | 선택, 영문대문자/숫자/하이픈 3~16자 |
@@ -158,7 +175,7 @@ PUT /api/v1/product-categories/9
 ### 오류 코드
 `CATEGORY_NOT_FOUND`(404), `CATEGORY_CODE_DUPLICATED`(409), `CATEGORY_NAME_DUPLICATED`(409), `CATEGORY_IN_USE`(409) — T03-01
 `PRODUCT_NOT_FOUND`(404), `PRODUCT_CODE_DUPLICATED`(409), `PRODUCT_OPTION_DUPLICATED`(409) — T03-02
-`PRODUCT_SKU_NOT_FOUND`(404), `PRODUCT_SKU_REQUIRED`(409) — T03-03 / `PRODUCT_HAS_STOCK`(409) — 재고 테이블이 생기는 T05-01
+`PRODUCT_SKU_NOT_FOUND`(404), `PRODUCT_SKU_REQUIRED`(409), `PRODUCT_OPTION_NAME_REQUIRED`(409) — T03-03 / `PRODUCT_HAS_STOCK`(409) — 재고 테이블이 생기는 T05-01
 
 ## 4. 테스트 시나리오
 | # | 시나리오 | 기대 |
@@ -174,7 +191,9 @@ PUT /api/v1/product-categories/9
 | 5 | 판매가 음수 | 400, `errors[].field=skus[0].salePrice` |
 | 6 | USER 상품 조회 | 응답에 purchasePrice 없음 |
 | 7 | 키워드 `7N` 검색 | 옵션명 일치 상품 포함, 삭제 상품 제외 |
-| 8 | 재고 있는 옵션·상품 삭제 | 409 |
+| 8 | 재고 있는 옵션·상품 삭제 | 409 (T05-01 — 재고 테이블 생성 후) |
 | 9 | 정렬 파라미터에 허용되지 않은 컬럼 | 400 (SQL Injection 방지) |
 | 10 | 같은 상품에 옵션명 `7N`/`7n` | 409 `PRODUCT_OPTION_DUPLICATED` |
 | 11 | 마지막 옵션만 삭제 | 409 `PRODUCT_SKU_REQUIRED` |
+| 12 | 옵션명 없는 기본 옵션이 있는 상품에 옵션 추가 | 409 `PRODUCT_OPTION_NAME_REQUIRED` → 기본 옵션에 이름 붙인 뒤 추가 201 |
+| 13 | 상품 삭제 후 같은 카테고리에 새 상품 | 삭제된 코드 다음 번호 (재사용 안 함) |

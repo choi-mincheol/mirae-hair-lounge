@@ -66,6 +66,8 @@ public enum ErrorCode {
     CATEGORY_NOT_FOUND(HttpStatus.NOT_FOUND, "카테고리 없음", "요청한 카테고리를 찾을 수 없습니다."),
     /** 없는(또는 삭제된) 상품 (T03-02) */
     PRODUCT_NOT_FOUND(HttpStatus.NOT_FOUND, "상품 없음", "요청한 상품을 찾을 수 없습니다."),
+    /** 없는(또는 삭제된, 또는 다른 상품의) 옵션 (T03-03) */
+    PRODUCT_SKU_NOT_FOUND(HttpStatus.NOT_FOUND, "옵션 없음", "요청한 옵션을 찾을 수 없습니다."),
     /** URL 은 있으나 지원하지 않는 HTTP 메서드로 요청한 경우 (예: 조회 전용 URL 에 DELETE) */
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "지원하지 않는 요청 방식", "지원하지 않는 요청 방식입니다."),
     /** 지원하지 않는 Content-Type 으로 본문을 보낸 경우 (예: JSON API 에 form 데이터 전송) */
@@ -97,6 +99,12 @@ public enum ErrorCode {
     PRODUCT_CODE_DUPLICATED(HttpStatus.CONFLICT, "상품코드 중복", "이미 사용 중인 상품코드 또는 옵션 코드입니다."),
     /** 한 상품 안에서 옵션명 중복 (T03-02) — 대소문자를 구분하지 않는다 (7N/7n) */
     PRODUCT_OPTION_DUPLICATED(HttpStatus.CONFLICT, "옵션명 중복", "이 상품에 같은 이름의 옵션이 이미 있습니다."),
+    /** 상품의 마지막 옵션만 삭제 (T03-03) — 상품에는 옵션(재고 단위)이 최소 1개 있어야 한다 */
+    PRODUCT_SKU_REQUIRED(HttpStatus.CONFLICT, "마지막 옵션",
+            "상품에는 옵션이 1개 이상 있어야 합니다. 상품을 없애려면 상품을 삭제해 주세요."),
+    /** 옵션명 없는 기본 옵션이 있는 상품에 옵션 추가 (T03-03) — 옵션이 2개 이상이면 모두 옵션명이 있어야 한다 */
+    PRODUCT_OPTION_NAME_REQUIRED(HttpStatus.CONFLICT, "옵션명 필요",
+            "옵션명이 없는 기존 옵션이 있습니다. 기존 옵션에 옵션명을 먼저 붙인 뒤 옵션을 추가해 주세요."),
 
     // ===== 500 =====
     /** 예상하지 못한 서버 오류. 원인은 서버 로그에만 남기고 사용자에게는 일반 문구만 보여준다. (ISMS W-6) */

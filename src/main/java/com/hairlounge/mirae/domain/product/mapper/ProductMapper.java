@@ -2,9 +2,11 @@ package com.hairlounge.mirae.domain.product.mapper;
 
 import com.hairlounge.mirae.domain.product.domain.ProductSortColumn;
 import com.hairlounge.mirae.global.common.Sort;
+import com.hairlounge.mirae.domain.product.domain.ProductUnit;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -35,4 +37,29 @@ public interface ProductMapper {
      * @throws org.springframework.dao.DuplicateKeyException 상품코드가 이미 있을 때 (동시 등록)
      */
     int insert(ProductInsertParam param);
+
+    /**
+     * 삭제되지 않은 상품 행을 잠그고(FOR UPDATE) 상품코드를 돌려준다 (T03-03).
+     *
+     * <p>상품·옵션 변경은 먼저 이것을 부른다 — 같은 상품의 옵션 추가·삭제가 동시에 와도 하나씩 처리되어
+     * "옵션 최소 1개"·"옵션명 중복 금지" 같은 판단이 깨지지 않는다 (S-019).</p>
+     *
+     * @return 상품코드. 없거나 삭제됐으면 빈 Optional
+     */
+    Optional<String> lockForUpdate(long productId);
+
+    /** 공통 정보 수정 (상품코드·채번 번호는 바꾸지 않는다) */
+    int update(@Param("productId") long productId, @Param("categoryId") long categoryId,
+               @Param("productName") String productName, @Param("brand") String brand, @Param("spec") String spec,
+               @Param("unit") ProductUnit unit, @Param("memo") String memo,
+               @Param("now") OffsetDateTime now, @Param("updatedBy") long updatedBy);
+
+    /** 논리 삭제 (옵션은 {@link ProductSkuMapper#softDeleteByProduct} 로 함께) */
+    int softDelete(@Param("productId") long productId, @Param("now") OffsetDateTime now, @Param("deletedBy") long deletedBy);
+
+    /**
+     * 옵션 코드 순번 채번 — 상품의 마지막 순번을 1 올리고 올린 값을 돌려준다 (T03-03, 옵션 추가).
+     * 같은 트랜잭션에서 여러 번 부를 수 있어 XML 에서 1차 캐시를 끈다 (S-043).
+     */
+    Integer nextSkuSeq(long productId);
 }

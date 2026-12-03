@@ -29,7 +29,7 @@ com.hairlounge.mirae
    │   domain/ AppUser · UserRole · UserStatus · UserSortColumn     dto/ 요청·응답 record
    ├─ product/   상품 메뉴 (M03) — 상품 + 옵션(SKU) 2단 구조, 재고 단위는 옵션 (docs/menus/M03-product.md 0장)
    │   api/ ProductCategoryApiController(/api/v1/product-categories) · ProductApiController(/api/v1/products) — 조회 로그인, 변경 ADMIN
-   │   service/ ProductCategoryQueryService · ProductCategoryCommandService · ProductQueryService · ProductCommandService(등록·자동 채번)
+   │   service/ ProductCategoryQueryService · ProductCategoryCommandService · ProductQueryService · ProductCommandService(등록·채번·수정·삭제·옵션) · ProductSkuCreated
    │   mapper/ ProductCategoryMapper · ProductMapper · ProductSkuMapper · *InsertParam · ProductRow · ProductSkuRow · ProductSearchCondition
    │   domain/ ProductUnit · SkuStatus · ProductSortColumn     dto/ 요청·응답 record (ProductCategoryResponse 는 Mapper 가 바로 매핑, SkuResponse 매입가는 관리자만)
    └─ dashboard/ web/DashboardController

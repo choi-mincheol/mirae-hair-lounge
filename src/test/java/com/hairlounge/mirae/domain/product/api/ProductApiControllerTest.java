@@ -6,10 +6,14 @@ import com.hairlounge.mirae.domain.product.domain.ProductUnit;
 import com.hairlounge.mirae.domain.product.domain.SkuStatus;
 import com.hairlounge.mirae.domain.product.dto.ProductCreateRequest;
 import com.hairlounge.mirae.domain.product.dto.ProductResponse;
+import com.hairlounge.mirae.domain.product.dto.ProductUpdateRequest;
 import com.hairlounge.mirae.domain.product.dto.SkuCreateRequest;
 import com.hairlounge.mirae.domain.product.dto.SkuResponse;
+import com.hairlounge.mirae.domain.product.dto.SkuStatusRequest;
+import com.hairlounge.mirae.domain.product.dto.SkuUpdateRequest;
 import com.hairlounge.mirae.domain.product.service.ProductCommandService;
 import com.hairlounge.mirae.domain.product.service.ProductQueryService;
+import com.hairlounge.mirae.domain.product.service.ProductSkuCreated;
 import com.hairlounge.mirae.domain.user.domain.UserRole;
 import com.hairlounge.mirae.global.common.PageRequest;
 import com.hairlounge.mirae.global.common.PageResponse;
@@ -40,19 +44,26 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * {@link ProductApiController} 테스트 — 목록·상세·등록, 권한, 입력 검증, 매입가 노출. (T03-02, {@code @WebMvcTest} + 실제 SecurityConfig)
+ * {@link ProductApiController} 테스트 — 목록·상세·등록(T03-02), 수정·판매상태·삭제·옵션(T03-03), 권한, 입력 검증, 매입가 노출.
+ * ({@code @WebMvcTest} + 실제 SecurityConfig — 서비스는 Mock)
  */
 @WebMvcTest(ProductApiController.class)
 @Import({SecurityConfig.class, AuthConfig.class, AuthCookieWriter.class})
@@ -62,6 +73,10 @@ class ProductApiControllerTest {
     private static final String SKU = "{\"optionName\":\"6N\",\"purchasePrice\":6000,\"salePrice\":9000,\"safetyStock\":5}";
     private static final String CREATE_BODY = "{\"categoryId\":2,\"productName\":\"OO 염모제\",\"brand\":\"OO\",\"spec\":\"80g\","
             + "\"unit\":\"EA\",\"skus\":[" + SKU + "]}";
+    private static final String UPDATE_BODY = "{\"categoryId\":2,\"productName\":\"새 이름\",\"spec\":\"1L\",\"unit\":\"BOX\"}";
+    private static final String SKU_UPDATE_BODY =
+            "{\"optionName\":\"7N\",\"purchasePrice\":6500,\"salePrice\":9900,\"safetyStock\":3,\"sortOrder\":8}";
+    private static final String STOP = "{\"status\":\"STOPPED\"}";
 
     @Autowired
     private MockMvc mockMvc;
@@ -210,6 +225,124 @@ class ProductApiControllerTest {
                 .contentType(MediaType.APPLICATION_JSON).content(CREATE_BODY)).andExpect(status().isUnauthorized());
         mockMvc.perform(post("/api/v1/products").with(authentication(as(UserRole.ADMIN)))
                 .contentType(MediaType.APPLICATION_JSON).content(CREATE_BODY)).andExpect(status().isForbidden());
+        verifyNoInteractions(commandService);
+    }
+
+    // ===== 수정 · 판매상태 · 삭제 (T03-03) =====
+
+    @Test
+    @DisplayName("상품 수정 200 + 상세 / 판매중지 200 / 삭제 204 본문 없음 — 수정자 = 로그인한 관리자, 요청 값 그대로")
+    void updateStatusDelete() throws Exception {
+        given(commandService.update(eq(1L), eq(15L), any())).willReturn(product(BigDecimal.ONE));
+        given(commandService.changeStatus(eq(1L), eq(15L), any())).willReturn(product(BigDecimal.ONE));
+
+        mockMvc.perform(put("/api/v1/products/15").with(csrf()).with(authentication(as(UserRole.ADMIN)))
+                        .contentType(MediaType.APPLICATION_JSON).content(UPDATE_BODY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.productId").value(15));
+        mockMvc.perform(patch("/api/v1/products/15").with(csrf()).with(authentication(as(UserRole.ADMIN)))
+                        .contentType(MediaType.APPLICATION_JSON).content(STOP))
+                .andExpect(status().isOk());
+        mockMvc.perform(delete("/api/v1/products/15").with(csrf()).with(authentication(as(UserRole.ADMIN))))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+
+        verify(commandService).update(1L, 15L, new ProductUpdateRequest(2L, "새 이름", null, "1L", ProductUnit.BOX, null));
+        verify(commandService).changeStatus(1L, 15L, new SkuStatusRequest(SkuStatus.STOPPED));
+        verify(commandService).delete(1L, 15L);
+    }
+
+    @Test
+    @DisplayName("옵션 추가 201 + Location(새 옵션) + 상품 상세 / 옵션 수정 200 / 판매재개 200 / 옵션 삭제 204")
+    void skuEndpoints() throws Exception {
+        given(commandService.addSku(eq(1L), eq(15L), any())).willReturn(new ProductSkuCreated(77L, product(BigDecimal.ONE)));
+        given(commandService.updateSku(eq(1L), eq(15L), eq(31L), any())).willReturn(product(BigDecimal.ONE));
+        given(commandService.changeSkuStatus(eq(1L), eq(15L), eq(31L), any())).willReturn(product(BigDecimal.ONE));
+
+        mockMvc.perform(post("/api/v1/products/15/skus").with(csrf()).with(authentication(as(UserRole.ADMIN)))
+                        .contentType(MediaType.APPLICATION_JSON).content(SKU))
+                .andExpect(status().isCreated())
+                .andExpect(header().string(HttpHeaders.LOCATION, "/api/v1/products/15/skus/77"))
+                .andExpect(jsonPath("$.productId").value(15));
+        mockMvc.perform(put("/api/v1/products/15/skus/31").with(csrf()).with(authentication(as(UserRole.ADMIN)))
+                        .contentType(MediaType.APPLICATION_JSON).content(SKU_UPDATE_BODY))
+                .andExpect(status().isOk());
+        mockMvc.perform(patch("/api/v1/products/15/skus/31").with(csrf()).with(authentication(as(UserRole.ADMIN)))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"ON_SALE\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(delete("/api/v1/products/15/skus/31").with(csrf()).with(authentication(as(UserRole.ADMIN))))
+                .andExpect(status().isNoContent());
+
+        verify(commandService).addSku(1L, 15L, new SkuCreateRequest(null, "6N", new BigDecimal("6000"), new BigDecimal("9000"), 5));
+        verify(commandService).updateSku(1L, 15L, 31L,
+                new SkuUpdateRequest("7N", new BigDecimal("6500"), new BigDecimal("9900"), 3, 8));
+        verify(commandService).changeSkuStatus(1L, 15L, 31L, new SkuStatusRequest(SkuStatus.ON_SALE));
+        verify(commandService).deleteSku(1L, 15L, 31L);
+    }
+
+    @Test
+    @DisplayName("수정·옵션 입력 오류 400 + errors[].field: 빈 상품명·단위 없음, 상태 없음·잘못된 상태, 옵션 판매가 음수·정렬 없음·매입가 없음 — 서비스 호출 안 함")
+    void updateValidation() throws Exception {
+        Object[][] cases = {
+                {put("/api/v1/products/15"), "{\"categoryId\":2,\"productName\":\"\",\"unit\":\"EA\"}", "productName"},
+                {put("/api/v1/products/15"), "{\"categoryId\":2,\"productName\":\"A\"}", "unit"},
+                {patch("/api/v1/products/15"), "{}", "status"},
+                {patch("/api/v1/products/15/skus/31"), "{}", "status"},
+                {post("/api/v1/products/15/skus"), "{\"optionName\":\"8N\",\"salePrice\":-1}", "salePrice"},
+                {put("/api/v1/products/15/skus/31"), "{\"purchasePrice\":1,\"salePrice\":1,\"safetyStock\":0}", "sortOrder"},
+                {put("/api/v1/products/15/skus/31"), "{\"salePrice\":1,\"safetyStock\":0,\"sortOrder\":0}", "purchasePrice"},
+        };
+        for (Object[] c : cases) {
+            mockMvc.perform(((org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder) c[0])
+                            .with(csrf()).with(authentication(as(UserRole.ADMIN)))
+                            .contentType(MediaType.APPLICATION_JSON).content((String) c[1]))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                    .andExpect(jsonPath("$.errors[*].field", hasItem(c[2])));
+        }
+        mockMvc.perform(patch("/api/v1/products/15").with(csrf()).with(authentication(as(UserRole.ADMIN)))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"SOLD_OUT\"}"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(commandService);
+    }
+
+    @Test
+    @DisplayName("업무 오류 ProblemDetail: 마지막 옵션 삭제 409 PRODUCT_SKU_REQUIRED, 없는 옵션 404, 기본 옵션 이름 없음 409")
+    void skuBusinessErrors() throws Exception {
+        willThrow(new BusinessException(ErrorCode.PRODUCT_SKU_REQUIRED)).given(commandService).deleteSku(1L, 15L, 31L);
+        given(commandService.changeSkuStatus(eq(1L), eq(15L), eq(99L), any()))
+                .willThrow(new BusinessException(ErrorCode.PRODUCT_SKU_NOT_FOUND));
+        given(commandService.addSku(eq(1L), eq(16L), any())).willThrow(new BusinessException(ErrorCode.PRODUCT_OPTION_NAME_REQUIRED));
+
+        mockMvc.perform(delete("/api/v1/products/15/skus/31").with(csrf()).with(authentication(as(UserRole.ADMIN))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PRODUCT_SKU_REQUIRED"));
+        mockMvc.perform(patch("/api/v1/products/15/skus/99").with(csrf()).with(authentication(as(UserRole.ADMIN)))
+                        .contentType(MediaType.APPLICATION_JSON).content(STOP))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("PRODUCT_SKU_NOT_FOUND"));
+        mockMvc.perform(post("/api/v1/products/16/skus").with(csrf()).with(authentication(as(UserRole.ADMIN)))
+                        .contentType(MediaType.APPLICATION_JSON).content(SKU))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PRODUCT_OPTION_NAME_REQUIRED"));
+    }
+
+    @Test
+    @DisplayName("변경 권한: 일반 사용자의 수정·판매상태·삭제·옵션 변경 모두 403 — 서비스 호출 안 함")
+    void writesRequireAdmin() throws Exception {
+        Object[][] writes = {
+                {put("/api/v1/products/15"), UPDATE_BODY}, {patch("/api/v1/products/15"), STOP}, {delete("/api/v1/products/15"), null},
+                {post("/api/v1/products/15/skus"), SKU}, {put("/api/v1/products/15/skus/31"), SKU_UPDATE_BODY},
+                {patch("/api/v1/products/15/skus/31"), STOP}, {delete("/api/v1/products/15/skus/31"), null},
+        };
+        for (Object[] w : writes) {
+            var request = ((org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder) w[0])
+                    .with(csrf()).with(authentication(as(UserRole.USER)));
+            if (w[1] != null) {
+                request.contentType(MediaType.APPLICATION_JSON).content((String) w[1]);
+            }
+            mockMvc.perform(request).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        }
         verifyNoInteractions(commandService);
     }
 

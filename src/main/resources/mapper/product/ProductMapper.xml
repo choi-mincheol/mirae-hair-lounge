@@ -93,4 +93,51 @@
         VALUES (#{productCode}, #{categoryId}, #{productName}, #{brand}, #{spec}, #{unit}, #{memo}, #{lastSkuSeq},
                 #{createdBy}, #{createdBy})
     </insert>
+
+    <!--
+        상품 행 잠금 (T03-03): 상품·옵션 변경 전에 불러, 같은 상품에 대한 동시 변경을 한 줄로 세운다.
+        잠근 트랜잭션이 끝날 때까지 다른 트랜잭션의 같은 잠금은 기다린다.
+    -->
+    <select id="lockForUpdate" resultType="string">
+        SELECT product_code
+          FROM product
+         WHERE product_id = #{productId}
+           AND is_deleted = FALSE
+           FOR UPDATE
+    </select>
+
+    <!-- 공통 정보 수정: 상품코드·채번 번호·삭제 정보는 바꾸지 않는다 -->
+    <update id="update">
+        UPDATE product
+           SET category_id  = #{categoryId},
+               product_name = #{productName},
+               brand        = #{brand},
+               spec         = #{spec},
+               unit         = #{unit},
+               memo         = #{memo},
+               updated_at   = #{now},
+               updated_by   = #{updatedBy}
+         WHERE product_id = #{productId}
+           AND is_deleted = FALSE
+    </update>
+
+    <!-- 논리 삭제: 코드는 남겨 재사용을 막는다 (uk_product_code) -->
+    <update id="softDelete">
+        UPDATE product
+           SET is_deleted = TRUE,
+               deleted_at = #{now},
+               deleted_by = #{deletedBy},
+               updated_at = #{now},
+               updated_by = #{deletedBy}
+         WHERE product_id = #{productId}
+           AND is_deleted = FALSE
+    </update>
+
+    <!-- 옵션 코드 순번 채번 (S-043 — 같은 트랜잭션 반복 호출 대비 1차 캐시 끔) -->
+    <select id="nextSkuSeq" resultType="java.lang.Integer" flushCache="true" useCache="false">
+        UPDATE product
+           SET last_sku_seq = last_sku_seq + 1
+         WHERE product_id = #{productId}
+        RETURNING last_sku_seq
+    </select>
 </mapper>

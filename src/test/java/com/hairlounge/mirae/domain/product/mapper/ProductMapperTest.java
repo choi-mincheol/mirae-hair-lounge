@@ -13,16 +13,21 @@ import org.junit.jupiter.api.Test;
 import org.mybatis.spring.boot.test.autoconfigure.MybatisTest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * {@link ProductMapper}·{@link ProductSkuMapper}·{@link ProductCategoryMapper#nextProductSeq} 테스트 — 실제 PostgreSQL. (T03-02)
+ * {@link ProductMapper}·{@link ProductSkuMapper}·{@link ProductCategoryMapper#nextProductSeq} 테스트 — 실제 PostgreSQL.
+ * (T03-02 등록·조회, T03-03 잠금·수정·판매상태·논리 삭제·옵션 순번)
  *
  * <p>DB 는 테스트 클래스 간 공유된다 — 테스트마다 무작위 카테고리를 만들어 그 카테고리로만 조회한다 (S-033). 각 테스트는 롤백된다.</p>
  */
@@ -32,6 +37,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ProductMapperTest {
 
     private static final Sort<ProductSortColumn> BY_CODE = new Sort<>(ProductSortColumn.PRODUCT_CODE, SortDirection.ASC);
+    private static final OffsetDateTime NOW = OffsetDateTime.of(2026, 12, 3, 10, 0, 0, 0, ZoneOffset.UTC);
 
     @Autowired
     private ProductMapper productMapper;
@@ -174,7 +180,115 @@ class ProductMapperTest {
         assertThat(skuMapper.existsByCode(productCode + "-99")).isFalse();
     }
 
+    // ===== T03-03 =====
+
+    @Test
+    @DisplayName("상품 잠금: 삭제되지 않은 상품이면 상품코드, 삭제됐거나 없으면 빈 Optional")
+    void lockForUpdate() {
+        long productId = product("잠금", null);
+        long deleted = product("삭제", null);
+        productMapper.softDelete(deleted, NOW, 1L);
+
+        assertThat(productMapper.lockForUpdate(productId)).contains(categoryCode + "-0001");
+        assertThat(productMapper.lockForUpdate(deleted)).isEmpty();
+        assertThat(productMapper.lockForUpdate(-1L)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("상품 수정: 카테고리·이름·브랜드·규격·단위·메모·수정자만 바뀌고 상품코드·채번 순번은 그대로, 삭제된 상품은 0건")
+    void updateProduct() {
+        long productId = product("수정전", "브랜드");
+        long other = insertCategory();
+
+        assertThat(productMapper.update(productId, other, "수정후", null, "1L", ProductUnit.BOX, "메모", NOW, 2L)).isEqualTo(1);
+        ProductRow row = productMapper.findById(productId).orElseThrow();
+
+        assertThat(row.productCode()).isEqualTo(categoryCode + "-0001");
+        assertThat(row.categoryId()).isEqualTo(other);
+        assertThat(row.productName()).isEqualTo("수정후");
+        assertThat(row.brand()).isNull();
+        assertThat(row.unit()).isEqualTo(ProductUnit.BOX);
+        assertThat(row.memo()).isEqualTo("메모");
+        assertThat(row.updatedAt()).isAtSameInstantAs(NOW);
+        assertThat(jdbc.queryForObject("SELECT last_sku_seq FROM product WHERE product_id = ?", Integer.class, productId)).isEqualTo(2);
+
+        productMapper.softDelete(productId, NOW, 2L);
+        assertThat(productMapper.update(productId, other, "또수정", null, null, ProductUnit.EA, null, NOW, 2L)).isZero();
+    }
+
+    @Test
+    @DisplayName("상품·옵션 논리 삭제: 삭제 표시·일시·삭제자 기록, 이미 삭제된 행은 다시 건드리지 않는다(0건)")
+    void softDelete() {
+        long productId = product("삭제대상", null);
+        long a = sku(productId, code("-01"), "6N", 0);
+        long b = sku(productId, code("-02"), "7N", 1);
+        skuMapper.softDelete(a, NOW, 3L);
+
+        assertThat(skuMapper.softDeleteByProduct(productId, NOW.plusHours(1), 4L)).isEqualTo(1);
+        assertThat(productMapper.softDelete(productId, NOW.plusHours(1), 4L)).isEqualTo(1);
+        assertThat(productMapper.softDelete(productId, NOW.plusHours(2), 5L)).isZero();
+
+        assertThat(jdbc.queryForObject("SELECT deleted_by FROM product_sku WHERE sku_id = ?", Long.class, a)).isEqualTo(3L);
+        assertThat(jdbc.queryForObject("SELECT deleted_by FROM product_sku WHERE sku_id = ?", Long.class, b)).isEqualTo(4L);
+        assertThat(jdbc.queryForObject("SELECT deleted_by FROM product WHERE product_id = ?", Long.class, productId)).isEqualTo(4L);
+        assertThat(jdbc.queryForObject("SELECT is_deleted FROM product WHERE product_id = ?", Boolean.class, productId)).isTrue();
+    }
+
+    @Test
+    @DisplayName("옵션 순번 채번: 마지막 순번(등록 시 2)에서 3, 4 로 이어진다 — 한 트랜잭션 연속 호출 (S-043)")
+    void nextSkuSeq() {
+        long productId = product("순번", null);
+
+        assertThat(productMapper.nextSkuSeq(productId)).isEqualTo(3);
+        assertThat(productMapper.nextSkuSeq(productId)).isEqualTo(4);
+        assertThat(productMapper.nextSkuSeq(-1L)).isNull();
+    }
+
+    @Test
+    @DisplayName("옵션 수정·판매상태: 옵션명·가격·안전재고·정렬이 바뀌고 코드는 그대로, 상품 단위 상태 변경은 삭제된 옵션을 건드리지 않는다")
+    void updateSkuAndStatus() {
+        long productId = product("옵션수정", null);
+        long a = sku(productId, code("-01"), "6N", 0);
+        long b = sku(productId, code("-02"), "7N", 1);
+        long gone = sku(productId, code("-03"), "8N", 2);
+        skuMapper.softDelete(gone, NOW, 1L);
+
+        assertThat(skuMapper.update(a, "6N 대용량", new BigDecimal("7000"), new BigDecimal("12000"), 9, 5, NOW, 2L)).isEqualTo(1);
+        assertThat(skuMapper.updateStatus(b, SkuStatus.STOPPED, NOW, 2L)).isEqualTo(1);
+        List<ProductSkuRow> skus = skuMapper.findByProductIds(List.of(productId));
+
+        assertThat(skus).extracting(ProductSkuRow::skuId).containsExactly(b, a); // 정렬 순서 1 → 5
+        ProductSkuRow updated = skus.get(1);
+        assertThat(updated.skuCode()).isEqualTo(categoryCode + "-0001-01");
+        assertThat(updated.optionName()).isEqualTo("6N 대용량");
+        assertThat(updated.salePrice()).isEqualByComparingTo("12000");
+        assertThat(updated.safetyStock()).isEqualTo(9);
+        assertThat(skus.get(0).status()).isEqualTo(SkuStatus.STOPPED);
+
+        assertThat(skuMapper.updateStatusByProduct(productId, SkuStatus.STOPPED, NOW, 2L)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT status FROM product_sku WHERE sku_id = ?", String.class, gone)).isEqualTo("ON_SALE");
+    }
+
+    @Test
+    @DisplayName("옵션 수정으로 같은 상품의 다른 옵션명(대소문자 무시)과 겹치면 DuplicateKeyException — 메시지에 uk_product_sku_option")
+    void updateSkuDuplicateName() {
+        long productId = product("중복", null);
+        sku(productId, code("-01"), "7N", 0);
+        long b = sku(productId, code("-02"), "8N", 1);
+
+        assertThatThrownBy(() -> skuMapper.update(b, "7n", BigDecimal.ONE, BigDecimal.ONE, 0, 1, NOW, 1L))
+                .isInstanceOf(DuplicateKeyException.class)
+                .satisfies(e -> assertThat(((DuplicateKeyException) e).getMostSpecificCause().getMessage())
+                        .contains("uk_product_sku_option"));
+    }
+
     // ===== 도우미 =====
+
+    private long insertCategory() {
+        ProductCategoryInsertParam param = new ProductCategoryInsertParam(ProductSchemaTest.randomCode(), "다른" + UUID.randomUUID(), 0, null);
+        categoryMapper.insert(param);
+        return param.getCategoryId();
+    }
 
     /** 이 테스트 카테고리에 상품을 만든다 — 코드는 채번(카테고리코드-0001, -0002 …) */
     private long product(String name, String brand) {

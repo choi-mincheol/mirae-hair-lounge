@@ -206,8 +206,7 @@ class SecurityRulesIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content").isArray());
 
-        // 옵션 API 는 아직 컨트롤러가 없다(T03-03) → 403 이면 컨트롤러가 아니라 URL 규칙이 막은 것 (통과했다면 404).
-        // 빈 본문 '{}' 은 입력 검증에 걸리므로, @PreAuthorize 만 있었다면 400 이 나온다 (S-042)
+        // 빈 본문 '{}' 은 입력 검증에 걸린다 → 403 이면 URL 규칙이 막은 것. @PreAuthorize 만 있었다면 400 이 나온다 (S-042)
         Object[][] writes = {
                 {HttpMethod.POST, "/api/v1/product-categories"}, {HttpMethod.PUT, "/api/v1/product-categories/1"},
                 {HttpMethod.DELETE, "/api/v1/product-categories/1"},
@@ -224,7 +223,7 @@ class SecurityRulesIntegrationTest {
     }
 
     @Test
-    @DisplayName("상품 메뉴: 관리자 변경 요청은 URL 규칙 통과 — 상품 등록은 입력 검증 400, 아직 없는 옵션 API 는 404 (T03-03 에서 갱신)")
+    @DisplayName("상품 메뉴: 관리자 변경 요청은 URL 규칙 통과 — 빈 본문이라 입력 검증 400 (등록·옵션 판매상태)")
     void adminPassesProductMenuRule() throws Exception {
         Cookie admin = tokenFor(UserRole.ADMIN);
 
@@ -233,7 +232,9 @@ class SecurityRulesIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
         mockMvc.perform(request(HttpMethod.PATCH, "/api/v1/products/1/skus/2").with(csrf()).cookie(admin)
-                .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isNotFound());
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("status"));
     }
 
     // ===== CSRF (ISMS W-3) =====

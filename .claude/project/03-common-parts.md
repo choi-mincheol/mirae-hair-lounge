@@ -43,6 +43,7 @@
 - `<if test>` 안에서 record 값은 **메서드 호출 형태** `cond.role() != null` → S-012
 - 생성 키가 필요한 INSERT 는 setter 있는 Param 클래스 (`UserInsertParam`, `useGeneratedKeys`)
 - 동시성이 걸린 불변 조건(예: "관리자 최소 1명")은 `SELECT … ORDER BY pk FOR UPDATE` 로 잠근 뒤 판단 (본보기: `UserMapper#lockActiveAdmins`)
+- **부모-자식 변경의 동시성**(옵션 최소 1개·이름 중복 금지 등): 자식을 바꾸기 전에 부모 행을 `SELECT … FOR UPDATE` 로 잠그고 자식 목록을 읽어 판단 (본보기: `ProductMapper#lockForUpdate`, `ProductCommandService.deleteSku`)
 - **코드 자동 채번**: 부모 행의 번호 칼럼을 `UPDATE … SET n = n + 1 … RETURNING n` 한 문장으로 올린다 (동시 요청에도 안 겹침). `<select flushCache="true" useCache="false">` 필수 → S-043. 이미 쓰인 코드면 다음 번호로 건너뛴다 (본보기: `ProductCategoryMapper#nextProductSeq`, `ProductCommandService.nextProductCode`)
 - 마스터 데이터는 물리 삭제 대신 상태값/`is_deleted`
 

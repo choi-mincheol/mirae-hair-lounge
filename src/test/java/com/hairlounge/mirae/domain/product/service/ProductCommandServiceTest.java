@@ -1,15 +1,21 @@
 package com.hairlounge.mirae.domain.product.service;
 
 import com.hairlounge.mirae.domain.product.domain.ProductUnit;
+import com.hairlounge.mirae.domain.product.domain.SkuStatus;
 import com.hairlounge.mirae.domain.product.dto.ProductCategoryResponse;
 import com.hairlounge.mirae.domain.product.dto.ProductCreateRequest;
 import com.hairlounge.mirae.domain.product.dto.ProductResponse;
+import com.hairlounge.mirae.domain.product.dto.ProductUpdateRequest;
 import com.hairlounge.mirae.domain.product.dto.SkuCreateRequest;
+import com.hairlounge.mirae.domain.product.dto.SkuStatusRequest;
+import com.hairlounge.mirae.domain.product.dto.SkuUpdateRequest;
 import com.hairlounge.mirae.domain.product.mapper.ProductCategoryMapper;
 import com.hairlounge.mirae.domain.product.mapper.ProductInsertParam;
 import com.hairlounge.mirae.domain.product.mapper.ProductMapper;
+import com.hairlounge.mirae.domain.product.mapper.ProductRow;
 import com.hairlounge.mirae.domain.product.mapper.ProductSkuInsertParam;
 import com.hairlounge.mirae.domain.product.mapper.ProductSkuMapper;
+import com.hairlounge.mirae.domain.product.mapper.ProductSkuRow;
 import com.hairlounge.mirae.global.error.BusinessException;
 import com.hairlounge.mirae.global.error.ErrorCode;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -30,7 +36,10 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.BDDMockito.willThrow;
@@ -40,7 +49,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 /**
- * {@link ProductCommandService} 단위 테스트 — 상품 등록 (T03-02, Mapper·조회 서비스는 Mock).
+ * {@link ProductCommandService} 단위 테스트 — 상품 등록(T03-02), 수정·판매상태·삭제·옵션(T03-03). Mapper·조회 서비스는 Mock, 고정 시계.
  */
 class ProductCommandServiceTest {
 
@@ -51,7 +60,8 @@ class ProductCommandServiceTest {
     private final ProductSkuMapper skuMapper = mock(ProductSkuMapper.class);
     private final ProductCategoryMapper categoryMapper = mock(ProductCategoryMapper.class);
     private final ProductQueryService queryService = mock(ProductQueryService.class);
-    private final ProductCommandService service = new ProductCommandService(productMapper, skuMapper, categoryMapper, queryService);
+    private final ProductCommandService service = new ProductCommandService(productMapper, skuMapper, categoryMapper, queryService,
+            java.time.Clock.fixed(T.toInstant(), ZoneOffset.UTC));
 
     @BeforeEach
     void defaults() {
@@ -61,6 +71,10 @@ class ProductCommandServiceTest {
             inv.<ProductInsertParam>getArgument(0).setProductId(15L);
             return 1;
         }).given(productMapper).insert(any());
+        willAnswer(inv -> {
+            inv.<ProductSkuInsertParam>getArgument(0).setSkuId(70L);
+            return 1;
+        }).given(skuMapper).insert(any());
         given(queryService.detail(15L, true)).willReturn(mock(ProductResponse.class));
     }
 
@@ -245,7 +259,233 @@ class ProductCommandServiceTest {
         expect(() -> service.create(ACTOR, request("P-003", sku(null, "A"))), ErrorCode.PRODUCT_CODE_DUPLICATED);
     }
 
+    // ===== 상품 수정 · 판매상태 · 삭제 (T03-03) =====
+
+    @Test
+    @DisplayName("상품 수정: 잠근 뒤 수정 — 같은 카테고리면(사용 안 함이어도) 카테고리 조회 없이, 이름·빈 값 정리, 수정 시각·수정자, 상세 반환")
+    void updateProduct() {
+        lockAs(15L, "CLR-0001");
+        given(productMapper.findById(15L)).willReturn(Optional.of(productRow(15L, 2L)));
+
+        ProductResponse result = service.update(ACTOR, 15L,
+                new ProductUpdateRequest(2L, " 새 이름 ", " ", "1L", ProductUnit.BOX, null));
+
+        verify(productMapper).update(15L, 2L, "새 이름", null, "1L", ProductUnit.BOX, null, T, ACTOR);
+        verify(categoryMapper, never()).findById(anyLong());
+        assertThat(result).isSameAs(queryService.detail(15L, true));
+    }
+
+    @Test
+    @DisplayName("상품 수정: 다른 카테고리로 이동 — 사용 안 함이면 400(categoryId), 없으면 404, 사용 중이면 이동")
+    void updateMovesCategory() {
+        lockAs(15L, "CLR-0001");
+        given(productMapper.findById(15L)).willReturn(Optional.of(productRow(15L, 2L)));
+        given(categoryMapper.findById(3L)).willReturn(Optional.of(new ProductCategoryResponse(3L, "OLD", "옛것", 0, false, 0, T, T)));
+        given(categoryMapper.findById(9L)).willReturn(Optional.empty());
+        given(categoryMapper.findById(4L)).willReturn(Optional.of(new ProductCategoryResponse(4L, "DRY", "드라이", 0, true, 0, T, T)));
+
+        assertThatThrownBy(() -> service.update(ACTOR, 15L, updateIn(3L)))
+                .isInstanceOfSatisfying(BusinessException.class, e ->
+                        assertThat(e.getErrors()).extracting(f -> f.field()).containsExactly("categoryId"));
+        expect(() -> service.update(ACTOR, 15L, updateIn(9L)), ErrorCode.CATEGORY_NOT_FOUND);
+        service.update(ACTOR, 15L, updateIn(4L));
+        verify(productMapper, times(1)).update(eq(15L), eq(4L), anyString(), any(), any(), any(), any(), any(), anyLong());
+    }
+
+    @Test
+    @DisplayName("없거나 삭제된 상품의 수정·판매상태·삭제·옵션 변경 → 404 PRODUCT_NOT_FOUND, 아무것도 바꾸지 않음")
+    void missingProduct() {
+        given(productMapper.lockForUpdate(99L)).willReturn(Optional.empty());
+
+        expect(() -> service.update(ACTOR, 99L, updateIn(2L)), ErrorCode.PRODUCT_NOT_FOUND);
+        expect(() -> service.changeStatus(ACTOR, 99L, new SkuStatusRequest(SkuStatus.STOPPED)), ErrorCode.PRODUCT_NOT_FOUND);
+        expect(() -> service.delete(ACTOR, 99L), ErrorCode.PRODUCT_NOT_FOUND);
+        expect(() -> service.addSku(ACTOR, 99L, sku(null, "A")), ErrorCode.PRODUCT_NOT_FOUND);
+        expect(() -> service.updateSku(ACTOR, 99L, 1L, skuUpdate("A")), ErrorCode.PRODUCT_NOT_FOUND);
+        expect(() -> service.deleteSku(ACTOR, 99L, 1L), ErrorCode.PRODUCT_NOT_FOUND);
+        verify(productMapper, never()).update(anyLong(), anyLong(), any(), any(), any(), any(), any(), any(), anyLong());
+        verify(skuMapper, never()).updateStatusByProduct(anyLong(), any(), any(), anyLong());
+        verify(productMapper, never()).softDelete(anyLong(), any(), anyLong());
+        verify(skuMapper, never()).insert(any());
+    }
+
+    @Test
+    @DisplayName("상품 판매중지: 모든 옵션에 같은 상태·시각·수정자 / 상품 삭제: 옵션과 상품을 같은 시각으로 논리 삭제")
+    void changeStatusAndDelete() {
+        lockAs(15L, "CLR-0001");
+
+        service.changeStatus(ACTOR, 15L, new SkuStatusRequest(SkuStatus.STOPPED));
+        service.delete(ACTOR, 15L);
+
+        verify(skuMapper).updateStatusByProduct(15L, SkuStatus.STOPPED, T, ACTOR);
+        verify(skuMapper).softDeleteByProduct(15L, T, ACTOR);
+        verify(productMapper).softDelete(15L, T, ACTOR);
+    }
+
+    // ===== 옵션 (T03-03) =====
+
+    @Test
+    @DisplayName("옵션 추가: 코드 = 상품코드-(상품 순번+1), 이미 쓰인 코드는 건너뜀, 정렬은 맨 뒤, 빈 매입가·안전재고 0, 새 옵션 ID + 상세 반환")
+    void addSku() {
+        lockAs(15L, "CLR-0001");
+        given(skuMapper.findByProductIds(List.of(15L))).willReturn(List.of(skuRow(1L, "6N", 0), skuRow(2L, "7N", 4)));
+        given(productMapper.nextSkuSeq(15L)).willReturn(3, 4);
+        given(skuMapper.existsByCode("CLR-0001-03")).willReturn(true);
+        willAnswer(inv -> {
+            inv.<ProductSkuInsertParam>getArgument(0).setSkuId(77L);
+            return 1;
+        }).given(skuMapper).insert(any());
+
+        ProductSkuCreated created = service.addSku(ACTOR, 15L, new SkuCreateRequest(null, " 8N ", null, new BigDecimal("9500"), null));
+
+        ProductSkuInsertParam param = capturedSkus(1).getFirst();
+        assertThat(param.getSkuCode()).isEqualTo("CLR-0001-04");
+        assertThat(param.getOptionName()).isEqualTo("8N");
+        assertThat(param.getSortOrder()).isEqualTo(5);
+        assertThat(param.getPurchasePrice()).isEqualByComparingTo("0");
+        assertThat(param.getSafetyStock()).isZero();
+        assertThat(created.skuId()).isEqualTo(77L);
+        assertThat(created.product()).isSameAs(queryService.detail(15L, true));
+    }
+
+    @Test
+    @DisplayName("옵션 추가: 직접 입력한 코드는 그대로(순번 안 씀), 이미 쓰였으면 409 PRODUCT_CODE_DUPLICATED")
+    void addSkuManualCode() {
+        lockAs(15L, "CLR-0001");
+        given(skuMapper.findByProductIds(List.of(15L))).willReturn(List.of(skuRow(1L, "6N", 0)));
+        given(skuMapper.existsByCode("USED-1")).willReturn(true);
+
+        service.addSku(ACTOR, 15L, sku("MY-SKU", "7N"));
+        expect(() -> service.addSku(ACTOR, 15L, sku("USED-1", "8N")), ErrorCode.PRODUCT_CODE_DUPLICATED);
+
+        assertThat(capturedSkus(1).getFirst().getSkuCode()).isEqualTo("MY-SKU");
+        verify(productMapper, never()).nextSkuSeq(anyLong());
+    }
+
+    @Test
+    @DisplayName("옵션 추가 거부: 옵션명 없음 400(optionName) / 기본 옵션(옵션명 없음)이 남아 있음 409 PRODUCT_OPTION_NAME_REQUIRED / 옵션명 대소문자 중복 409")
+    void addSkuRejected() {
+        lockAs(15L, "CLR-0001");
+        lockAs(16L, "CLR-0002");
+        given(skuMapper.findByProductIds(List.of(15L))).willReturn(List.of(skuRow(1L, "7N", 0)));
+        given(skuMapper.findByProductIds(List.of(16L))).willReturn(List.of(skuRow(2L, null, 0)));
+
+        assertThatThrownBy(() -> service.addSku(ACTOR, 15L, sku(null, "  ")))
+                .isInstanceOfSatisfying(BusinessException.class, e ->
+                        assertThat(e.getErrors()).extracting(f -> f.field()).containsExactly("optionName"));
+        expect(() -> service.addSku(ACTOR, 16L, sku(null, "A")), ErrorCode.PRODUCT_OPTION_NAME_REQUIRED);
+        expect(() -> service.addSku(ACTOR, 15L, sku(null, "7n")), ErrorCode.PRODUCT_OPTION_DUPLICATED);
+        verify(skuMapper, never()).insert(any());
+    }
+
+    @Test
+    @DisplayName("옵션 추가: 채번 코드가 20자를 넘으면 400(skuCode) / 동시 추가 경쟁의 옵션명 인덱스 위반 → PRODUCT_OPTION_DUPLICATED")
+    void addSkuCodeTooLongAndRace() {
+        lockAs(15L, "ABCDEFGHIJKLMNOP");
+        lockAs(16L, "CLR-0002");
+        given(skuMapper.findByProductIds(List.of(15L))).willReturn(List.of(skuRow(1L, "A", 0)));
+        given(skuMapper.findByProductIds(List.of(16L))).willReturn(List.of(skuRow(2L, "A", 0)));
+        given(productMapper.nextSkuSeq(15L)).willReturn(1000);
+        given(productMapper.nextSkuSeq(16L)).willReturn(2);
+        willThrow(duplicate("duplicate key value violates unique constraint \"uk_product_sku_option\"")).given(skuMapper).insert(any());
+
+        assertThatThrownBy(() -> service.addSku(ACTOR, 15L, sku(null, "B")))
+                .isInstanceOfSatisfying(BusinessException.class, e ->
+                        assertThat(e.getErrors()).extracting(f -> f.field()).containsExactly("skuCode"));
+        expect(() -> service.addSku(ACTOR, 16L, sku(null, "B")), ErrorCode.PRODUCT_OPTION_DUPLICATED);
+    }
+
+    @Test
+    @DisplayName("옵션 수정: 값·시각·수정자를 넘기고, 자기 옵션명의 대소문자만 바꾸는 것은 허용(7n → 7N)")
+    void updateSku() {
+        lockAs(15L, "CLR-0001");
+        given(skuMapper.findByProductIds(List.of(15L))).willReturn(List.of(skuRow(1L, "6N", 0), skuRow(2L, "7n", 1)));
+
+        service.updateSku(ACTOR, 15L, 2L, new SkuUpdateRequest(" 7N ", new BigDecimal("6500"), new BigDecimal("9900"), 3, 8));
+
+        verify(skuMapper).update(2L, "7N", new BigDecimal("6500"), new BigDecimal("9900"), 3, 8, T, ACTOR);
+    }
+
+    @Test
+    @DisplayName("옵션 수정 거부: 다른 옵션과 이름 중복 409 / 옵션이 2개 이상인데 옵션명 비움 400 / 다른 상품의(없는) 옵션 404 / 경쟁 → 409")
+    void updateSkuRejected() {
+        lockAs(15L, "CLR-0001");
+        given(skuMapper.findByProductIds(List.of(15L))).willReturn(List.of(skuRow(1L, "6N", 0), skuRow(2L, "7N", 1)));
+
+        expect(() -> service.updateSku(ACTOR, 15L, 2L, skuUpdate("6n")), ErrorCode.PRODUCT_OPTION_DUPLICATED);
+        assertThatThrownBy(() -> service.updateSku(ACTOR, 15L, 2L, skuUpdate(" ")))
+                .isInstanceOfSatisfying(BusinessException.class, e ->
+                        assertThat(e.getErrors()).extracting(f -> f.field()).containsExactly("optionName"));
+        expect(() -> service.updateSku(ACTOR, 15L, 999L, skuUpdate("8N")), ErrorCode.PRODUCT_SKU_NOT_FOUND);
+        verify(skuMapper, never()).update(anyLong(), any(), any(), any(), anyInt(), anyInt(), any(), anyLong());
+
+        willThrow(duplicate("uk_product_sku_option")).given(skuMapper)
+                .update(anyLong(), any(), any(), any(), anyInt(), anyInt(), any(), anyLong());
+        expect(() -> service.updateSku(ACTOR, 15L, 2L, skuUpdate("8N")), ErrorCode.PRODUCT_OPTION_DUPLICATED);
+    }
+
+    @Test
+    @DisplayName("옵션 수정: 상품의 유일한 옵션은 옵션명을 비울 수 있다 (기본 옵션으로)")
+    void updateOnlySkuToDefault() {
+        lockAs(15L, "CLR-0001");
+        given(skuMapper.findByProductIds(List.of(15L))).willReturn(List.of(skuRow(1L, "6N", 0)));
+
+        service.updateSku(ACTOR, 15L, 1L, skuUpdate(""));
+
+        verify(skuMapper).update(eq(1L), org.mockito.ArgumentMatchers.isNull(), any(), any(), anyInt(), anyInt(), any(), anyLong());
+    }
+
+    @Test
+    @DisplayName("옵션 판매상태: 그 옵션만 변경 / 없는 옵션 404")
+    void changeSkuStatus() {
+        lockAs(15L, "CLR-0001");
+        given(skuMapper.findByProductIds(List.of(15L))).willReturn(List.of(skuRow(1L, "6N", 0)));
+
+        service.changeSkuStatus(ACTOR, 15L, 1L, new SkuStatusRequest(SkuStatus.STOPPED));
+        expect(() -> service.changeSkuStatus(ACTOR, 15L, 2L, new SkuStatusRequest(SkuStatus.ON_SALE)), ErrorCode.PRODUCT_SKU_NOT_FOUND);
+
+        verify(skuMapper).updateStatus(1L, SkuStatus.STOPPED, T, ACTOR);
+        verify(skuMapper, times(1)).updateStatus(anyLong(), any(), any(), anyLong());
+    }
+
+    @Test
+    @DisplayName("옵션 삭제: 옵션이 2개 이상이면 논리 삭제 / 마지막 옵션 409 PRODUCT_SKU_REQUIRED (시나리오 11) / 없는 옵션 404")
+    void deleteSku() {
+        lockAs(15L, "CLR-0001");
+        lockAs(16L, "CLR-0002");
+        given(skuMapper.findByProductIds(List.of(15L))).willReturn(List.of(skuRow(1L, "6N", 0), skuRow(2L, "7N", 1)));
+        given(skuMapper.findByProductIds(List.of(16L))).willReturn(List.of(skuRow(3L, null, 0)));
+
+        service.deleteSku(ACTOR, 15L, 2L);
+        expect(() -> service.deleteSku(ACTOR, 16L, 3L), ErrorCode.PRODUCT_SKU_REQUIRED);
+        expect(() -> service.deleteSku(ACTOR, 15L, 3L), ErrorCode.PRODUCT_SKU_NOT_FOUND);
+
+        verify(skuMapper).softDelete(2L, T, ACTOR);
+        verify(skuMapper, times(1)).softDelete(anyLong(), any(), anyLong());
+    }
+
     // ===== 도우미 =====
+
+    private void lockAs(long productId, String productCode) {
+        given(productMapper.lockForUpdate(productId)).willReturn(Optional.of(productCode));
+        given(queryService.detail(productId, true)).willReturn(mock(ProductResponse.class));
+    }
+
+    private static ProductRow productRow(long productId, long categoryId) {
+        return new ProductRow(productId, "CLR-0001", categoryId, "CLR", "염모제", "상품", null, null, ProductUnit.EA, null, T, T);
+    }
+
+    private static ProductSkuRow skuRow(long skuId, String optionName, int sortOrder) {
+        return new ProductSkuRow(skuId, 15L, "CODE-" + skuId, optionName, BigDecimal.ONE, BigDecimal.TEN, 0, SkuStatus.ON_SALE, sortOrder);
+    }
+
+    private static ProductUpdateRequest updateIn(long categoryId) {
+        return new ProductUpdateRequest(categoryId, "상품", null, null, ProductUnit.EA, null);
+    }
+
+    private static SkuUpdateRequest skuUpdate(String optionName) {
+        return new SkuUpdateRequest(optionName, BigDecimal.ONE, BigDecimal.TEN, 0, 0);
+    }
 
     private ProductInsertParam capturedProduct() {
         ArgumentCaptor<ProductInsertParam> captor = ArgumentCaptor.forClass(ProductInsertParam.class);

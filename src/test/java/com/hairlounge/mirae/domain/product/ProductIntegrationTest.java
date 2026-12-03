@@ -32,13 +32,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 상품 통합 테스트 — 실제 로그인한 관리자의 등록(자동 채번)과 일반 사용자의 조회. (T03-02, docs/menus/M03-product.md 시나리오 1~7·10)
+ * 상품 통합 테스트 — 실제 로그인한 관리자의 등록(자동 채번)·수정·판매상태·삭제·옵션 관리와 일반 사용자의 조회.
+ * (T03-02~03, docs/menus/M03-product.md 시나리오 1~8·10·11)
  *
  * <p>실제 앱 + embedded PostgreSQL + 로컬 Redis(15번 DB). 이 테스트는 데이터를 커밋하므로 테스트마다 <b>전용 카테고리</b>를 만들어
  * 그 안에서만 등록·조회하고(채번 결과를 정확히 확인), 끝나면 옵션·상품·카테고리와 Redis 키를 지운다.</p>
@@ -163,7 +167,100 @@ class ProductIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM product WHERE category_id = ?", Long.class, categoryId)).isEqualTo(1);
     }
 
+    @Test
+    @DisplayName("수명 주기: 옵션 추가(-03) → 옵션명 중복 409 → 옵션 판매중지 → 상태 필터 → 전체 중지 → 옵션 삭제 → 마지막 옵션 409 → 상품 삭제 → 404·목록 제외·코드 재사용 안 함")
+    void lifecycle() throws Exception {
+        long id = idOf(createProduct(dye("수명주기")).andExpect(status().isCreated()).andReturn());
+        String code = categoryCode + "-0001";
+
+        MvcResult added = mockMvc.perform(post("/api/v1/products/" + id + "/skus").with(csrf()).cookie(admin)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"optionName\":\"8N\",\"salePrice\":9500}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.skus[*].skuCode", contains(code + "-01", code + "-02", code + "-03")))
+                .andReturn();
+        long sku8 = ((Number) JsonPath.read(added.getResponse().getContentAsString(), "$.skus[2].skuId")).longValue();
+        long sku7 = ((Number) JsonPath.read(added.getResponse().getContentAsString(), "$.skus[1].skuId")).longValue();
+        assertThat(added.getResponse().getHeader("Location")).isEqualTo("/api/v1/products/" + id + "/skus/" + sku8);
+
+        mockMvc.perform(put("/api/v1/products/" + id + "/skus/" + sku8).with(csrf()).cookie(admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"optionName\":\"7n\",\"purchasePrice\":0,\"salePrice\":1,\"safetyStock\":0,\"sortOrder\":2}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PRODUCT_OPTION_DUPLICATED"));
+
+        mockMvc.perform(patch("/api/v1/products/" + id + "/skus/" + sku7).with(csrf()).cookie(admin)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"STOPPED\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.skus[1].status").value("STOPPED"));
+        listByStatus("ON_SALE").andExpect(jsonPath("$.totalElements").value(1));
+        listByStatus("STOPPED").andExpect(jsonPath("$.totalElements").value(0));
+
+        mockMvc.perform(patch("/api/v1/products/" + id).with(csrf()).cookie(admin)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"STOPPED\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.skus[*].status", contains("STOPPED", "STOPPED", "STOPPED")));
+        listByStatus("STOPPED").andExpect(jsonPath("$.totalElements").value(1));
+
+        MvcResult detail = mockMvc.perform(get("/api/v1/products/" + id).cookie(admin)).andReturn();
+        List<Integer> skuIds = JsonPath.read(detail.getResponse().getContentAsString(), "$.skus[*].skuId");
+        mockMvc.perform(delete("/api/v1/products/" + id + "/skus/" + skuIds.get(0)).with(csrf()).cookie(admin))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(delete("/api/v1/products/" + id + "/skus/" + skuIds.get(1)).with(csrf()).cookie(admin))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(delete("/api/v1/products/" + id + "/skus/" + skuIds.get(2)).with(csrf()).cookie(admin))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PRODUCT_SKU_REQUIRED"));
+
+        mockMvc.perform(delete("/api/v1/products/" + id).with(csrf()).cookie(admin)).andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/v1/products/" + id).cookie(user))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("PRODUCT_NOT_FOUND"));
+        mockMvc.perform(get("/api/v1/products").param("categoryId", String.valueOf(categoryId)).cookie(user))
+                .andExpect(jsonPath("$.totalElements").value(0));
+        createProduct(dye("다음 상품")).andExpect(jsonPath("$.productCode").value(categoryCode + "-0002"));
+    }
+
+    @Test
+    @DisplayName("기본 옵션 상품에 옵션 추가: 이름 없는 기본 옵션이 있으면 409 → 기본 옵션에 이름을 붙이면 추가됨, 상품 수정은 코드 그대로")
+    void defaultSkuThenOptions() throws Exception {
+        MvcResult created = createProduct("""
+                {"categoryId":%d,"productName":"롯드","unit":"SET","skus":[{"salePrice":3000}]}""".formatted(categoryId))
+                .andExpect(status().isCreated()).andReturn();
+        long id = idOf(created);
+        long defaultSku = ((Number) JsonPath.read(created.getResponse().getContentAsString(), "$.skus[0].skuId")).longValue();
+
+        mockMvc.perform(post("/api/v1/products/" + id + "/skus").with(csrf()).cookie(admin)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"optionName\":\"대\",\"salePrice\":3500}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PRODUCT_OPTION_NAME_REQUIRED"));
+        mockMvc.perform(put("/api/v1/products/" + id + "/skus/" + defaultSku).with(csrf()).cookie(admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"optionName\":\"중\",\"purchasePrice\":0,\"salePrice\":3000,\"safetyStock\":0,\"sortOrder\":0}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/products/" + id + "/skus").with(csrf()).cookie(admin)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"optionName\":\"대\",\"salePrice\":3500}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.skus[*].skuCode", contains(categoryCode + "-0001", categoryCode + "-0001-01")));
+
+        mockMvc.perform(put("/api/v1/products/" + id).with(csrf()).cookie(admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"categoryId\":%d,\"productName\":\"롯드 세트\",\"spec\":\"10개입\",\"unit\":\"BOX\"}".formatted(categoryId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.productCode").value(categoryCode + "-0001"))
+                .andExpect(jsonPath("$.productName").value("롯드 세트"))
+                .andExpect(jsonPath("$.unit").value("BOX"));
+    }
+
     // ===== 도우미 =====
+
+    private static long idOf(MvcResult result) throws Exception {
+        return ((Number) JsonPath.read(result.getResponse().getContentAsString(), "$.productId")).longValue();
+    }
+
+    private ResultActions listByStatus(String status) throws Exception {
+        return mockMvc.perform(get("/api/v1/products").param("categoryId", String.valueOf(categoryId)).param("status", status)
+                .cookie(user));
+    }
 
     private String dye(String name) {
         return """

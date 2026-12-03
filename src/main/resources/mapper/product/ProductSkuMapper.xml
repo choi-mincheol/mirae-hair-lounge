@@ -33,4 +33,47 @@
         VALUES (#{productId}, #{skuCode}, #{optionName}, #{purchasePrice}, #{salePrice}, #{safetyStock}, #{sortOrder},
                 #{createdBy}, #{createdBy})
     </insert>
+
+    <!-- 옵션 수정 (T03-03): 옵션 코드·판매 상태는 그대로 -->
+    <update id="update">
+        UPDATE product_sku
+           SET option_name    = #{optionName},
+               purchase_price = #{purchasePrice},
+               sale_price     = #{salePrice},
+               safety_stock   = #{safetyStock},
+               sort_order     = #{sortOrder},
+               updated_at     = #{now},
+               updated_by     = #{updatedBy}
+         WHERE sku_id = #{skuId}
+           AND is_deleted = FALSE
+    </update>
+
+    <update id="updateStatus">
+        UPDATE product_sku
+           SET status = #{status}, updated_at = #{now}, updated_by = #{updatedBy}
+         WHERE sku_id = #{skuId}
+           AND is_deleted = FALSE
+    </update>
+
+    <update id="updateStatusByProduct">
+        UPDATE product_sku
+           SET status = #{status}, updated_at = #{now}, updated_by = #{updatedBy}
+         WHERE product_id = #{productId}
+           AND is_deleted = FALSE
+    </update>
+
+    <!-- 논리 삭제: 코드는 남겨 재사용을 막고(uk_product_sku_code), 옵션명은 유일 인덱스에서 빠져 다시 쓸 수 있다 -->
+    <update id="softDelete">
+        UPDATE product_sku
+           SET is_deleted = TRUE, deleted_at = #{now}, deleted_by = #{deletedBy}, updated_at = #{now}, updated_by = #{deletedBy}
+         WHERE sku_id = #{skuId}
+           AND is_deleted = FALSE
+    </update>
+
+    <update id="softDeleteByProduct">
+        UPDATE product_sku
+           SET is_deleted = TRUE, deleted_at = #{now}, deleted_by = #{deletedBy}, updated_at = #{now}, updated_by = #{deletedBy}
+         WHERE product_id = #{productId}
+           AND is_deleted = FALSE
+    </update>
 </mapper>
