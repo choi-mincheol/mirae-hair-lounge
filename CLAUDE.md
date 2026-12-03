@@ -38,6 +38,7 @@ AI의 역할: 15년차 기획/개발자 관점으로 **효율적인 개발·운�
 4. 사용자의 명시적인 지시 없이는 **Spring Boot 버전과 Java 버전을 변경하지 않는다.**
 5. 작업 마무리는 **빌드 성공 확인**(`./gradlew clean build`)까지 하고, **AI 는 서버를 직접 띄우지 않는다.** 사용자가 **IntelliJ 에서 `MiraeApplication` 을 실행해** 화면/응답을 직접 눈으로 확인할 수 있도록 확인 방법을 안내한다. (2026-12-01 사용자 지시로 정정 — 이전: AI 가 bootRun 으로 기동 후 켜 둔 채 보고)
    - 안내 내용: IntelliJ 에서 `MiraeApplication` 실행(local 프로파일, `127.0.0.1:8080`) → 콘솔에서 확인할 로그 → 접속 URL·확인할 화면/동작과 기대 결과 → 로그인 정보 위치 → 종료 방법(IntelliJ Stop 한 번)
+   - **확인은 화면에서 할 수 있는 것만 안내한다** (2026-12-03 사용자 지시): 개발자 도구 콘솔에서 API 를 직접 호출하거나 API 주소를 주소창에 여는 방식으로 확인하게 하지 않는다. 화면이 아직 없는 task(API·스키마만)는 "직접 확인: 해당 없음 — 화면 task({TaskID}) 완료 후 화면에서 안내" 로 보고하고, 화면 task 를 마칠 때 그 메뉴 전체(앞선 API task 기능 포함)를 화면에서 확인하는 방법을 안내한다
    - 앱은 개발용 embedded PostgreSQL 18 을 스스로 띄운다 (PostgreSQL 미설치 가능, `global/config/devdb/LocalDevDatabaseConfig`). Redis 는 `brew services` 로 실행 중이어야 한다
    - 서버 종료는 IntelliJ Stop(한 번)·Ctrl+C·SIGTERM — embedded PostgreSQL 도 함께 종료된다. (Stop 연타·`kill -9` 금지: DB 프로세스가 남음)
    - AI 의 동작 검증은 자동 테스트(`@SpringBootTest` 랜덤 포트 통합 테스트 포함)로 한다. `bootRun` 으로 개발 서버를 띄워 확인하지 않는다
@@ -229,7 +230,7 @@ type: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`, `build`
 2. **실행한 빌드/테스트 명령과 결과** — 테스트 실행 기록 HTML `docs/test-reports/{TaskID}.html` 포함 (2026-12-01 사용자 지시)
 3. **검토자가 특히 확인해야 할 부분**
 4. **확인하지 못했거나 남은 문제**
-5. **직접 확인 방법** — IntelliJ 에서 `MiraeApplication` 실행 → 콘솔 확인 로그, 접속 URL, 확인할 화면/동작과 기대 결과, 로그인 정보 위치, 종료 방법
+5. **직접 확인 방법** — IntelliJ 에서 `MiraeApplication` 실행 → 콘솔 확인 로그, 접속 URL, 확인할 화면/동작과 기대 결과, 로그인 정보 위치, 종료 방법 (화면에서 확인 가능한 것만 — 화면이 없는 task 는 "해당 없음, 화면 task 에서 안내", 2026-12-03 사용자 지시)
 
 ---
 
@@ -274,7 +275,7 @@ type: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`, `build`
 | 작업 기록 위치 | `docs/tasks/{TaskID}.md` (템플릿 `.claude/harness/templates/task-record.md`), 목록 `docs/README.md` |
 | 테이블 문서 규칙 | 신규·변경 테이블은 `docs/tables/{테이블명}.md` 명세 + DDL (양식 예: `docs/tables/app_user.md`) + `docs/tables/README.md` 목록 — `TableDocsCoverageTest` 가 강제 |
 | AI 의 서버 기동 | **금지** (2026-12-01 사용자 지시) — 검증은 자동 테스트(필요하면 RANDOM_PORT 실제 서버 테스트) |
-| 사람의 직접 확인 방법 | ① IntelliJ 에서 `MiraeApplication` 실행 (local 프로파일, `127.0.0.1:8080`, 개발 DB 자동 기동) ② 콘솔 로그 확인 (`Started MiraeApplication`, Redis 연결 확인) ③ 접속 URL·확인할 화면/동작과 기대 결과 ④ 로그인: 초기 관리자 `admin`(비밀번호는 사용자가 정함 — **대화에 쓰지 않는다**) ⑤ 종료: IntelliJ Stop 한 번 (연타·`kill -9` 금지) |
+| 사람의 직접 확인 방법 | ① IntelliJ 에서 `MiraeApplication` 실행 (local 프로파일, `127.0.0.1:8080`, 개발 DB 자동 기동) ② 콘솔 로그 확인 (`Started MiraeApplication`, Redis 연결 확인) ③ 접속 URL·확인할 화면/동작과 기대 결과 (**화면 조작으로만** — 콘솔 API 호출·API 주소 직접 열기 금지, 화면 없는 task 는 화면 task 에서 안내) ④ 로그인: 초기 관리자 `admin`(비밀번호는 사용자가 정함 — **대화에 쓰지 않는다**) ⑤ 종료: IntelliJ Stop 한 번 (연타·`kill -9` 금지) |
 | 비밀 값 점검 대상 | `~/.mirae/mirae.env` 의 `MIRAE_JWT_SECRET`·`MIRAE_REDIS_PASSWORD` 값, 개발 비밀번호 — staged diff 에서 0건 (값을 출력하지 않고 개수만 확인) |
 | 운영 실행·배포 | prod 프로파일 기동·jar 배포는 명시적 지시가 있을 때만 |
 
