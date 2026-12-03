@@ -162,6 +162,7 @@ src/main/resources
 - T01-02 의존성 (2026-12-01 사용자 승인): spring-security-oauth2-jose (JWT, Boot 관리 버전) — 최초 계획의 jjwt 대신 (Jackson 2 의존·버전 직접 관리 회피). JWT 시크릿 `MIRAE_JWT_SECRET` 필수(없거나 256bit 미만이면 기동 실패)
 - 비밀 값 주입(local): 앱이 저장소 밖 `~/.mirae/mirae.env` 를 `spring.config.import` 로 직접 읽음 (2026-12-01 사용자 승인) — IntelliJ 환경변수 설정 불필요
 - embedded-postgres 사용 범위: 테스트 + **로컬 개발 실행** (2026-12-01 사용자 승인) — 의존성 범위 `testAndDevelopmentOnly`(+ `compileOnly`): IntelliJ 실행·`bootRun`·테스트에는 포함, 운영 jar(bootJar)는 자동 제외. 운영 소스의 개발 DB 설정은 `@Profile("local")` + `@ConditionalOnClass` + `mirae.dev-db.enabled` 로 운영에서 비활성
+- T03-01 (2026-12-03 사용자 승인): **DB 스키마 V3** — `product_category`·`product`·`product_sku`(상품 + 옵션 2단 구조, 옵션 = 재고 단위, 옵션 코드 `상품코드-순번`) + 기본 카테고리 8개 / **보안 설정** — M03 변경 요청(POST·PUT·PATCH·DELETE `/api/v1/product-categories/**`, `/api/v1/products/**`)을 `SecurityConfig` URL 규칙에서도 ADMIN 으로 제한 (조회는 로그인 사용자)
 - Git 커밋 작성자: 개인 계정 (저장소 로컬 설정, 회사 계정 사용 금지)
 - Lombok: **미사용 확정** (2026-11-27 사용자 승인) — DTO·값 객체는 `record`, 그 외 클래스는 생성자/접근자를 직접 작성
   - 이유: Java 25 `record` 로 대체 가능, javac 내부 API 의존으로 인한 신규 JDK 호환성 위험, 의존성 최소화(공급망), 생성 코드가 숨지 않아 검토 용이, `@Data`/`@ToString` 으로 인한 민감정보 로그 노출 방지(ISMS L-4)

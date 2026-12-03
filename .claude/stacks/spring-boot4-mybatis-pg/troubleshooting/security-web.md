@@ -41,3 +41,8 @@
 ### S-029 Spring Security 6+ 에서 쿠키 값을 그대로 헤더에 보냈더니 CSRF 실패
 - **원인**: 요청 속성의 CSRF 토큰은 요청마다 마스킹(BREACH 방어)
 - **해결**: 서버 렌더링 화면은 `_csrf` 요청 속성을 `<meta>` 로 넘기고 JS 가 그 값을 헤더(`X-XSRF-TOKEN`)로 보낸다 (쿠키는 HttpOnly 로 둬도 됨)
+
+### S-042 권한 없는 사용자가 403 대신 400(입력 검증 오류)을 받는다 (`@PreAuthorize` 만 있는 변경 API)
+- **증상**: 일반 사용자가 관리자 전용 등록 API 에 빈 본문을 보내면 403 이 아니라 400 `errors[]`(필드 검증 메시지)가 온다
+- **원인**: `@Valid @RequestBody` 검증은 컨트롤러 메서드를 부르기 전 인자 해석 단계에서 실행되고, `@PreAuthorize` 는 메서드 호출 시점에 검사한다 → 검증 실패가 권한 검사보다 먼저 응답된다
+- **해결**: 권한이 다른 변경 요청(POST·PUT·PATCH·DELETE)은 보안 필터의 URL 규칙(`requestMatchers(HttpMethod.X, 경로…).hasRole(…)`)으로 먼저 막고, `@PreAuthorize` 는 이중 방어로 둔다. 확인 테스트: 아직 컨트롤러가 없는 경로에 권한 없는 요청 → 403(규칙이 막음) vs 404(규칙 통과)

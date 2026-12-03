@@ -9,6 +9,8 @@
 ### S-011 `current transaction is aborted, commands ignored until end of transaction block` (SQLSTATE 25P02)
 - **원인**: PostgreSQL 은 트랜잭션 안에서 SQL 하나가 실패하면 롤백 전까지 이후 SQL 을 모두 거부
 - **해결**: 롤백 기반 DB 테스트에서 "실패를 기대하는 SQL" 은 테스트당 하나. 업무 코드에서 실패할 수 있는 부가 작업(로그 기록 등)은 별도 트랜잭션(`REQUIRES_NEW`) → S-030
+  - 한 테스트에서 제약 여러 개를 확인하려면 실패할 SQL 을 **세이브포인트** 안에서: `TransactionTemplate` + `PROPAGATION_NESTED` 로 실행하고 `DataAccessException` 의 SQLState 를 돌려주는 도우미 — 실패해도 세이브포인트까지만 롤백돼 테스트 트랜잭션을 계속 쓴다
+  - 업무 코드에서 유일 제약 위반(`DuplicateKeyException`)을 잡은 뒤 "어느 값이 겹쳤나" 를 **다시 조회해 확인할 수 없다** (같은 트랜잭션이 이미 실패 상태). 원인 메시지(`getMostSpecificCause().getMessage()`)의 제약 이름으로 구분한다
 
 ### S-012 `<if test="cond.role != null">` 이 기대대로 동작하지 않음 (record 파라미터)
 - **원인**: record 에는 getter(`getRole()`)가 없어 OGNL 속성 접근이 보장되지 않음

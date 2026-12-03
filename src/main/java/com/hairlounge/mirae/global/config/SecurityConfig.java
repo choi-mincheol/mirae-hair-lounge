@@ -44,6 +44,8 @@ import java.util.Map;
  *   <tr><td>상태 확인(GET /actuator/health)</td><td>누구나 — UP/DOWN 만 보이고 상세는 숨김 (운영 점검 스크립트용)</td></tr>
  *   <tr><td>내 정보(/api/v1/users/me/**)</td><td>로그인 사용자</td></tr>
  *   <tr><td>관리자 화면(/admin/**), 사용자 관리 API(/api/v1/users/**)</td><td>ADMIN</td></tr>
+ *   <tr><td>상품 메뉴(M03) 변경 요청 — POST·PUT·PATCH·DELETE /api/v1/product-categories/**, /api/v1/products/**</td>
+ *       <td>ADMIN (조회 GET 은 로그인 사용자 — T03-01, 2026-12-03 승인)</td></tr>
  *   <tr><td>그 밖의 모든 요청</td><td>로그인 사용자</td></tr>
  * </table>
  * 기능별 세부 권한(예: 상품 등록은 ADMIN)은 각 컨트롤러의 {@code @PreAuthorize} 로 지정한다. ({@code @EnableMethodSecurity})
@@ -79,6 +81,10 @@ public class SecurityConfig {
 
     /** 로그인 API 경로 (인증 없이 허용) */
     static final String LOGIN_API = "/api/v1/auth/sessions";
+
+    /** 상품 메뉴(M03) API 주소 — 변경 요청(POST·PUT·PATCH·DELETE)은 ADMIN 만 (T03-01, 2026-12-03 승인) */
+    static final String[] PRODUCT_MENU_APIS = {
+            "/api/v1/product-categories", "/api/v1/product-categories/**", "/api/v1/products", "/api/v1/products/**"};
 
     /** 사용하지 않는 브라우저 기능 차단 */
     static final String PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(), payment=()";
@@ -122,6 +128,11 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                         .requestMatchers("/api/v1/users/me", "/api/v1/users/me/**").authenticated()
                         .requestMatchers("/admin/**", "/api/v1/users", "/api/v1/users/**").hasRole("ADMIN")
+                        // 상품 메뉴(M03): 조회는 로그인 사용자, 변경은 ADMIN — 컨트롤러 @PreAuthorize 와 이중 방어 (T03-01)
+                        .requestMatchers(HttpMethod.POST, PRODUCT_MENU_APIS).hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, PRODUCT_MENU_APIS).hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, PRODUCT_MENU_APIS).hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, PRODUCT_MENU_APIS).hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(errorHandler)

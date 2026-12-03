@@ -18,7 +18,7 @@
 | S-006 | TS-006 | T02-02 (`TemporaryPasswordGenerator`) | - |
 | S-007 | TS-025 | T00-06 | `SecurityHeadersTest`, `DevLoginPropertiesTest` |
 | S-010 | TS-010 | T01-01 | - |
-| S-011 | TS-011 | T01-01, T01-08 | - |
+| S-011 | TS-011 | T01-01, T01-08, T03-01 | `ProductSchemaTest`(세이브포인트 도우미 `failureState`), `ProductCategoryCommandService`(유일 제약 위반을 제약 이름으로 구분) |
 | S-012 | TS-012 | T02-01 | - |
 | S-013 | TS-013 | T02-01 | - |
 | S-014 | TS-014 | T00-04 | - |
@@ -43,6 +43,7 @@
 | S-039 | TS-041 | T02-03 | - |
 | S-040 | TS-039 | T00-05 | - |
 | S-041 | - | T00-09 | `HarnessDocsTest` (빌드 명령이 `clean build` 라 정식 빌드에서는 해당 없음 — 문서만 고치고 단독 실행할 때 `--rerun`) |
+| S-042 | - | T03-01 (일부러 고장 내기 중 발견) | `SecurityRulesIntegrationTest#productMenuWritesRequireAdmin` |
 | S-050 | TS-050 | T00-03 | - |
 | S-051 | TS-051 | T00-06 | `TemplateSecurityRulesTest` |
 | S-052 | TS-052 | T00-03 | - |

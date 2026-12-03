@@ -1,6 +1,6 @@
 # 02. 현재 코드 구조
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-02, T02-03 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-03, T03-01 완료 시점)
 > **언제 읽나**: 작업 시작 시 — 어디에 무엇이 있는지, 새 파일을 어디에 둘지
 > **언제 고치나**: 새 패키지·주요 파일이 생기거나 옮겨질 때 — 코드와 같은 커밋에서. 목차: [README.md](README.md) · 갱신 규칙: [../harness/maintenance.md](../harness/maintenance.md)
 
@@ -8,7 +8,7 @@
 com.hairlounge.mirae
 ├─ global/
 │  ├─ common/    PageRequest · PageResponse · Sort · SortColumn · SortDirection   (목록 API 공통, T02-01)
-│  ├─ config/    SecurityConfig(필터 체인·권한·CSRF·헤더) · AuthConfig(@ConfigurationProperties 등록)
+│  ├─ config/    SecurityConfig(필터 체인·권한·CSRF·헤더, PRODUCT_MENU_APIS 변경=ADMIN) · AuthConfig(@ConfigurationProperties 등록)
 │  │             ClockConfig(Clock 빈) · JwtConfig · RedisConfig · RedisConnectionChecker
 │  │             devdb/ LocalDevDatabaseConfig·Starter·MiraeDatabaseBootstrap (local 전용 embedded DB)
 │  ├─ error/     ErrorCode · BusinessException · FieldErrorDetail · ProblemDetailFactory
@@ -27,16 +27,21 @@ com.hairlounge.mirae
    │   service/ UserQueryService · UserCommandService · PasswordChangeService · TemporaryPasswordGenerator · InitialAdminBootstrap
    │   mapper/ UserMapper · PasswordHistoryMapper · UserInsertParam · UserSearchCondition
    │   domain/ AppUser · UserRole · UserStatus · UserSortColumn     dto/ 요청·응답 record
+   ├─ product/   상품 메뉴 (M03) — 상품 + 옵션(SKU) 2단 구조, 재고 단위는 옵션 (docs/menus/M03-product.md 0장)
+   │   api/ProductCategoryApiController(/api/v1/product-categories — 조회 로그인, 변경 ADMIN)
+   │   service/ ProductCategoryQueryService · ProductCategoryCommandService
+   │   mapper/ ProductCategoryMapper · ProductCategoryInsertParam     dto/ 요청·응답 record (ProductCategoryResponse 는 Mapper 가 바로 매핑)
+   │   (상품·옵션 API 는 T03-02~03)
    └─ dashboard/ web/DashboardController
 
 src/main/resources
 ├─ application.yml (공통·mirae.* 정책값) / application-local.yml / application-prod.yml
-├─ db/migration/  V1__create_schema.sql · V2__create_app_user_and_login_history.sql
-├─ mapper/{auth,user}/*.xml
+├─ db/migration/  V1__create_schema.sql · V2__create_app_user_and_login_history.sql · V3__create_product_and_category.sql
+├─ mapper/{auth,user,product}/*.xml
 ├─ templates/ fragments/layout.html · auth/login · dashboard/index · user/password · user/admin-users · error/4xx·5xx
 └─ static/ css/app.css(섹션 번호로 구분) · js/common/{api,notify}.js · js/{auth,dashboard,user}/*.js
 ```
 
-**구현된 테이블**: `app_user`, `password_history`, `login_history` (명세: `docs/tables/`). 나머지는 `docs/08-table-spec.md` 의 설계 기준.
+**구현된 테이블**: `app_user`, `password_history`, `login_history`, `product_category`(기본 8개), `product`, `product_sku` (명세: `docs/tables/`). 나머지는 `docs/08-table-spec.md` 의 설계 기준.
 
 ---

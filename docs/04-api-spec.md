@@ -57,16 +57,24 @@ GET /api/v1/products?keyword=파마&categoryId=1&status=ON_SALE&page=0&size=20&s
 ### 상품 (M03)
 | 메서드 | URI | 설명 | 성공 | 권한 |
 |---|---|---|---|---|
-| GET | `/product-categories` | 카테고리 목록 | 200 | 로그인 |
+| GET | `/product-categories` | 카테고리 목록 — **배열**(페이지 없음, 공통 목록 규칙의 예외: 10개 안팎·선택 목록용), `?active=true` | 200 | 로그인 |
+| GET | `/product-categories/{categoryId}` | 카테고리 상세 | 200 | 로그인 |
 | POST | `/product-categories` | 카테고리 등록 | 201 | ADMIN |
 | PUT | `/product-categories/{categoryId}` | 카테고리 수정 | 200 | ADMIN |
 | DELETE | `/product-categories/{categoryId}` | 카테고리 삭제(상품 없을 때) | 204 | ADMIN |
 | GET | `/products` | 상품 목록/검색 | 200 | 로그인 |
 | GET | `/products/{productId}` | 상품 상세 | 200 | 로그인 |
 | POST | `/products` | 상품 등록 | 201 | ADMIN |
-| PUT | `/products/{productId}` | 상품 전체 수정 | 200 | ADMIN |
-| PATCH | `/products/{productId}` | 판매상태 변경(판매중지/재개) | 200 | ADMIN |
-| DELETE | `/products/{productId}` | 상품 삭제(논리) | 204 | ADMIN |
+| PUT | `/products/{productId}` | 상품 공통 정보 수정 | 200 | ADMIN |
+| PATCH | `/products/{productId}` | 모든 옵션 판매상태 변경(판매중지/재개) | 200 | ADMIN |
+| DELETE | `/products/{productId}` | 상품 삭제(논리, 옵션 포함) | 204 | ADMIN |
+| POST | `/products/{productId}/skus` | 옵션 추가 | 201 | ADMIN |
+| PUT | `/products/{productId}/skus/{skuId}` | 옵션 수정 | 200 | ADMIN |
+| PATCH | `/products/{productId}/skus/{skuId}` | 옵션 판매상태 변경 | 200 | ADMIN |
+| DELETE | `/products/{productId}/skus/{skuId}` | 옵션 삭제(논리) | 204 | ADMIN |
+
+> 상품 = 공통 정보, 옵션(SKU) = 재고 단위 (색상·호수·사이즈). 재고·판매는 옵션(`skuId`)을 가리킨다 — `docs/menus/M03-product.md` 0장
+> 권한: 변경 요청(POST·PUT·PATCH·DELETE `/product-categories/**`, `/products/**`)은 URL 규칙에서도 ADMIN (2026-12-03 승인, T03-01)
 
 ### 거래처 (M04)
 | 메서드 | URI | 설명 | 성공 | 권한 |
@@ -93,8 +101,8 @@ GET /api/v1/products?keyword=파마&categoryId=1&status=ON_SALE&page=0&size=20&s
 | 메서드 | URI | 설명 | 성공 | 권한 |
 |---|---|---|---|---|
 | GET | `/inventories` | 재고 현황 (부족 필터 `belowSafety=true`) | 200 | 로그인 |
-| GET | `/inventories/{productId}` | 상품별 재고 | 200 | 로그인 |
-| GET | `/inventory-transactions` | 입출고 이력 (상품/기간/유형) | 200 | 로그인 |
+| GET | `/inventories/{skuId}` | 옵션별 재고 | 200 | 로그인 |
+| GET | `/inventory-transactions` | 입출고 이력 (상품·옵션/기간/유형) | 200 | 로그인 |
 | POST | `/inventory-transactions` | 입고(`INBOUND`) / 조정(`ADJUST_IN`,`ADJUST_OUT`) 등록 | 201 | 입고: 로그인 / 조정: ADMIN |
 
 ### 대시보드 (M07)

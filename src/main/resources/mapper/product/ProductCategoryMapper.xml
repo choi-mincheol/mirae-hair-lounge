@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    상품 카테고리(product_category) SQL — T03-01 (명세: docs/tables/product_category.md)
+    - 바인딩은 #{} 만 사용한다. (${} 금지 — SQL Injection 방지, CLAUDE.md 5.3)
+    - 조회 결과는 ProductCategoryResponse record 의 생성자 인자명에 컬럼 별칭(snake_case → camelCase)으로 매핑된다.
+      is_active 는 그대로면 isActive 가 되므로 active 로 별칭을 붙인다.
+-->
+<mapper namespace="com.hairlounge.mirae.domain.product.mapper.ProductCategoryMapper">
+
+    <!--
+        응답 컬럼 + 삭제되지 않은 상품 수.
+        상품 수는 카테고리 수가 적어(10개 안팎) 상관 서브쿼리로 충분하다. (idx_product_category 부분 인덱스 사용)
+    -->
+    <sql id="responseColumns">
+        c.category_id, c.category_code, c.category_name, c.sort_order, c.is_active AS active,
+        (SELECT count(*) FROM product p WHERE p.category_id = c.category_id AND p.is_deleted = FALSE) AS product_count,
+        c.created_at, c.updated_at
+    </sql>
+
+    <!-- 목록: 정렬 순서 → 이름 → ID (같은 값일 때도 순서 고정) -->
+    <select id="findAll" resultType="com.hairlounge.mirae.domain.product.dto.ProductCategoryResponse">
+        SELECT <include refid="responseColumns"/>
+          FROM product_category c
+        <where>
+            <if test="activeOnly">
+                c.is_active = TRUE
+            </if>
+        </where>
+         ORDER BY c.sort_order ASC, c.category_name ASC, c.category_id ASC
+    </select>
+
+    <select id="findById" resultType="com.hairlounge.mirae.domain.product.dto.ProductCategoryResponse">
+        SELECT <include refid="responseColumns"/>
+          FROM product_category c
+         WHERE c.category_id = #{categoryId}
+    </select>
+
+    <select id="existsByCode" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM product_category WHERE category_code = #{categoryCode})
+    </select>
+
+    <!-- 이름 중복 확인 — 수정할 때는 자기 자신을 뺀다 -->
+    <select id="existsByName" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1
+              FROM product_category
+             WHERE category_name = #{categoryName}
+            <if test="excludeCategoryId != null">
+               AND category_id &lt;&gt; #{excludeCategoryId}
+            </if>
+        )
+    </select>
+
+    <!-- 등록: 사용 여부(TRUE)·채번 번호(0)·일시는 DB 기본값 -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="categoryId" keyColumn="category_id">
+        INSERT INTO product_category (category_code, category_name, sort_order, created_by, updated_by)
+        VALUES (#{categoryCode}, #{categoryName}, #{sortOrder}, #{createdBy}, #{createdBy})
+    </insert>
+
+    <!-- 수정: 코드(category_code)와 채번 번호는 바꾸지 않는다 -->
+    <update id="update">
+        UPDATE product_category
+           SET category_name = #{categoryName},
+               sort_order    = #{sortOrder},
+               is_active     = #{active},
+               updated_at    = #{now},
+               updated_by    = #{updatedBy}
+         WHERE category_id = #{categoryId}
+    </update>
+
+    <!-- 연결된 상품 수 (삭제된 상품 포함 — FK 가 삭제를 막는 기준) -->
+    <select id="countAllProducts" resultType="long">
+        SELECT count(*) FROM product WHERE category_id = #{categoryId}
+    </select>
+
+    <delete id="delete">
+        DELETE FROM product_category WHERE category_id = #{categoryId}
+    </delete>
+</mapper>

@@ -1,6 +1,6 @@
 # 03. 공통 부품 — 새로 만들지 말고 이것을 쓴다
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-02, T02-03 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-03, T03-01 완료 시점)
 > **언제 읽나**: 구현 전 (매 기능 개발) — 같은 기능을 다시 만들지 않기 위해
 > **언제 고치나**: 새 공통 부품·패턴을 만들거나 사용법이 바뀔 때 — 코드와 같은 커밋에서. 목차: [README.md](README.md) · 갱신 규칙: [../harness/maintenance.md](../harness/maintenance.md)
 
@@ -10,6 +10,8 @@
 - 새 코드는 `global/error/ErrorCode` 에 상태별 구역에 추가 (`USER_NOT_FOUND`, `LOGIN_ID_DUPLICATED` 처럼 도메인 접두어). 문구는 사용자에게 보이는 한글
 - `@Valid` 실패·잘못된 파라미터 타입·제약 위반은 자동으로 400 `INVALID_INPUT` + `errors[]`
 - DB 유일 제약 위반(`DuplicateKeyException`)은 공통 409 — 의미 있는 코드가 필요하면 서비스에서 사전 확인 + 잡아서 도메인 코드로 (본보기: `UserCommandService.create`)
+  - 유일 제약이 여러 개면 잡은 뒤 다시 조회하지 말고(트랜잭션이 이미 실패 상태 → S-011) 원인 메시지의 **제약 이름**으로 구분 (본보기: `ProductCategoryCommandService.create`)
+  - 삭제를 막는 외래키 위반(`DataIntegrityViolationException`)도 사전 확인 + 잡아서 도메인 코드로 (본보기: `ProductCategoryCommandService.delete` → `CATEGORY_IN_USE`)
 - **401 은 "로그인 필요"에만** 쓴다. 화면 공통 JS 가 401 을 받으면 로그인 화면으로 보낸다 (예: 현재 비밀번호 틀림은 400) → S-020
 
 ## 2. 목록 API (페이지·정렬)
@@ -19,11 +21,13 @@
 - 응답: `PageResponse.of(content, pageRequest, total)` — 0건이면 목록 조회 생략
 - 검색어 LIKE: 서비스에서 `\ % _` 이스케이프 + XML `ILIKE '%' || #{kw} || '%' ESCAPE '\'` (본보기: `UserQueryService.toLikePattern`)
 - 본보기: `UserAdminApiController.list` → `UserQueryService.search` → `UserMapper.xml#searchWhere·search·count`
+- **예외 — 코드성 작은 목록**(수십 건 이하, 선택 목록용)은 페이지 없이 배열로 (사용자 결정 필요, API 명세에 사유 기록). 본보기: `ProductCategoryApiController.list` (2026-12-03)
 
 ## 3. 로그인 사용자 · 시간 · 권한
 - 컨트롤러에서 로그인 사용자: `@AuthenticationPrincipal LoginUser actor` → `actor.userId()`, `role()`, `sessionId()`
 - 현재 시각은 **`Clock` 빈 주입** (`OffsetDateTime.now(clock)`) — 테스트에서 고정 시계 사용. `now()` 직접 호출 금지
-- 권한: URL 규칙은 `SecurityConfig.authorizeHttpRequests` (관리자 `/admin/**`, `/api/v1/users/**`). 기능별 세부 권한은 컨트롤러 `@PreAuthorize("hasRole('ADMIN')")` (이중 방어)
+- 권한: URL 규칙은 `SecurityConfig.authorizeHttpRequests` (관리자 `/admin/**`, `/api/v1/users/**`, 상품 메뉴 변경 요청 `PRODUCT_MENU_APIS`). 기능별 세부 권한은 컨트롤러 `@PreAuthorize("hasRole('ADMIN')")` (이중 방어)
+  - 조회는 모두, 변경만 ADMIN 인 메뉴는 **URL 규칙(HttpMethod 별)도 꼭** 둔다 — `@PreAuthorize` 만 있으면 권한 없는 사용자가 403 대신 입력 검증 400 을 받는다 (S-042, 보안 설정 변경이라 승인 필요)
 - 등록자·수정자: 테이블의 `created_by`/`updated_by` 에 `actor.userId()`
 
 ## 4. 세션·인증 (건드리기 전 `01-invariants.md` 확인)

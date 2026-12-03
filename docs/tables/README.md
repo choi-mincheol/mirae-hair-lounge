@@ -15,6 +15,9 @@
 | 1 | `app_user` | 사용자 | 인증 | V2 | T01-01 | [app_user.md](app_user.md) |
 | 2 | `password_history` | 비밀번호 이력 | 인증 | V2 | T01-01 | [password_history.md](password_history.md) |
 | 3 | `login_history` | 접속기록 | 로그 | V2 | T01-01 | [login_history.md](login_history.md) |
+| 4 | `product_category` | 상품 카테고리 | 상품 | V3 | T03-01 | [product_category.md](product_category.md) |
+| 5 | `product` | 상품 (공통 정보) | 상품 | V3 | T03-01 | [product.md](product.md) |
+| 6 | `product_sku` | 상품 옵션 (재고 단위) | 상품 | V3 | T03-01 | [product_sku.md](product_sku.md) |
 
 ## 공통 규칙 (상세: `../08-table-spec.md` 0장)
 

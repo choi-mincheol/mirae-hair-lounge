@@ -40,7 +40,7 @@
 
 > `created_by`/`updated_by` 는 FK 를 걸지 않는다. (사용자는 물리 삭제하지 않으므로 무결성 문제 없음, 로그성 컬럼에 FK 를 걸면 잠금 경합만 늘어남)
 
-### 0.4 논리 삭제 컬럼 (마스터 테이블: product, customer)
+### 0.4 논리 삭제 컬럼 (마스터 테이블: product, product_sku, customer)
 | 컬럼 | 타입 | NN | 기본값 | 설명 |
 |---|---|:-:|---|---|
 | is_deleted | BOOLEAN | ✅ | `FALSE` | 삭제 여부 |
@@ -67,7 +67,8 @@
 | 2 | `password_history` | 비밀번호 이력 | 인증 | V2 | T01-01 |
 | 3 | `login_history` | 접속 기록 | 로그 | V2 | T01-01 |
 | 4 | `product_category` | 상품 카테고리 | 상품 | V3 | T03-01 |
-| 5 | `product` | 상품 | 상품 | V3 | T03-01 |
+| 5 | `product` | 상품 (공통 정보) | 상품 | V3 | T03-01 |
+| 5-1 | `product_sku` | 상품 옵션 (재고 단위) | 상품 | V3 | T03-01 |
 | 6 | `customer` | 거래처(미용실) | 거래처 | V4 | T04-01 |
 | 7 | `inventory` | 현재고 | 재고 | V5 | T05-01 |
 | 8 | `inventory_transaction` | 재고 변동 이력 | 재고 | V5 | T05-01 |
@@ -177,32 +178,64 @@ ISMS 2.9.4 접속기록. **1년 이상 보관**, 앱 계정은 SELECT/INSERT만 
 
 ---
 
-## 5. product — 상품
+## 5. product — 상품 (공통 정보)
 
-(F-PRD-02~06) 판매 이력이 있는 상품은 삭제 대신 `STOPPED` 권장. 상품코드는 삭제 후에도 재사용하지 않는다(이력 추적).
+(F-PRD-02~06) **상품 + 옵션 2단 구조** (2026-12-03 사용자 결정, T03-01): 상품은 카테고리·이름·브랜드처럼 옵션들이 함께 쓰는 정보만 갖고,
+가격·안전재고·판매 상태·재고는 옵션(`product_sku`, 5-1장)이 갖는다. 같은 염모제의 호수(6N·7N…), 가위 사이즈처럼 **재고를 따로 세야 하는 단위가 옵션**이다.
+옵션이 없는 상품도 **기본 옵션 1개**(옵션명 NULL)를 가진다 — 재고·판매는 항상 옵션만 가리키면 된다.
+판매 이력이 있는 상품은 삭제 대신 옵션을 `STOPPED` 로 권장. 상품코드는 삭제 후에도 재사용하지 않는다(이력 추적).
 
 | # | 컬럼 | 타입 | NN | 기본값 | 키/제약 | 설명 |
 |---|---|---|:-:|---|---|---|
 | 1 | product_id | BIGINT | ✅ | IDENTITY | PK | |
-| 2 | product_code | VARCHAR(20) | ✅ | | UK, CK `^[A-Z0-9-]{3,20}$` | 상품코드 (미입력 시 `PRM-0001` 형식 자동 채번) |
+| 2 | product_code | VARCHAR(16) | ✅ | | UK, CK `^[A-Z0-9-]{3,16}$` | 상품코드 — 미입력 시 `{카테고리코드}-{4자리}`(예: `CLR-0001`) 자동 채번, 직접 입력 가능. 옵션 코드(`-01`)가 붙어도 20자 이내가 되도록 16자 제한 |
 | 3 | category_id | BIGINT | ✅ | | FK → product_category | 카테고리 |
 | 4 | product_name | VARCHAR(100) | ✅ | | | 상품명 |
 | 5 | brand | VARCHAR(50) | | | | 브랜드/제조사 |
-| 6 | spec | VARCHAR(50) | | | | 규격·용량 (예: 1000ml, 6.0inch) |
-| 7 | unit | VARCHAR(10) | ✅ | `'EA'` | CK `EA`,`BOTTLE`,`BOX`,`SET` | 재고·판매 단위 |
-| 8 | purchase_price 🔒 | NUMERIC(12,0) | ✅ | `0` | CK `>= 0` | 매입가 — **ADMIN 만 조회** |
-| 9 | sale_price | NUMERIC(12,0) | ✅ | | CK `>= 0` | 기본 판매가 (부가세 포함) |
-| 10 | safety_stock | INTEGER | ✅ | `0` | CK `0 ~ 99999` | 안전재고 (미만 시 부족 알림) |
-| 11 | status | VARCHAR(20) | ✅ | `'ON_SALE'` | CK `ON_SALE`,`STOPPED` | 판매 상태 |
-| 12 | memo | VARCHAR(500) | | | | 메모 |
-| 13~15 | 논리 삭제 컬럼 | | | | | |
-| 16~19 | 공통 감사 컬럼 | | | | | |
+| 6 | spec | VARCHAR(50) | | | | 공통 규격·용량 (예: 1000ml). 옵션마다 다르면 옵션명에 쓴다 |
+| 7 | unit | VARCHAR(10) | ✅ | `'EA'` | CK `EA`,`BOTTLE`,`BOX`,`SET` | 재고·판매 단위 (모든 옵션 공통 — 포장 단위가 다르면 별도 상품) |
+| 8 | memo | VARCHAR(500) | | | | 메모 |
+| 9 | last_sku_seq | INTEGER | ✅ | `0` | CK `>= 0` | 옵션 코드 순번(`-01`, `-02`…) 마지막 번호 (`UPDATE ... SET last_sku_seq = last_sku_seq + 1 RETURNING` 으로 원자적 증가) |
+| 10~12 | 논리 삭제 컬럼 | | | | | |
+| 13~16 | 공통 감사 컬럼 | | | | | |
 
 | 인덱스 | 컬럼 | 용도 |
 |---|---|---|
 | `uk_product_code` | (product_code) | 코드 조회, 중복 방지 |
-| `idx_product_category_status` | (category_id, status) WHERE is_deleted = FALSE | 목록 필터 (부분 인덱스) |
+| `idx_product_category` | (category_id) WHERE is_deleted = FALSE | 카테고리 필터 (부분 인덱스), 카테고리 삭제 가능 여부 확인 |
 | `idx_product_name` | (product_name) | 이름 정렬/접두 검색 (부분일치 검색 성능 필요 시 pg_trgm 별도 승인) |
+
+**앱이 지키는 규칙** (DB 제약으로 표현하기 어려워 서비스에서 강제)
+- 삭제되지 않은 상품은 삭제되지 않은 옵션을 **1개 이상** 가진다
+- 기본 옵션(옵션명 NULL)이 있으면 그 상품의 유일한 옵션이다 — 옵션을 추가하려면 기본 옵션에 먼저 이름을 붙인다
+- 상품을 삭제하면 옵션도 모두 논리 삭제 (재고가 남은 옵션이 있으면 409)
+
+---
+
+## 5-1. product_sku — 상품 옵션 (재고 단위)
+
+(F-PRD-02~06) 재고·판매·특별 단가가 가리키는 **실제 재고 단위(SKU)**. 화면에서는 "옵션" 으로 부른다.
+
+| # | 컬럼 | 타입 | NN | 기본값 | 키/제약 | 설명 |
+|---|---|---|:-:|---|---|---|
+| 1 | sku_id | BIGINT | ✅ | IDENTITY | PK | |
+| 2 | product_id | BIGINT | ✅ | | FK → product | 상품 |
+| 3 | sku_code | VARCHAR(20) | ✅ | | UK, CK `^[A-Z0-9-]{3,20}$` | 옵션 코드 — 옵션이 있으면 `{상품코드}-{2자리}`(예: `CLR-0001-01`, 99 초과 시 3자리), 기본 옵션은 상품코드와 같음(`SCS-0001`). 직접 입력(제조사 코드) 가능. 삭제 후에도 재사용하지 않는다 |
+| 4 | option_name | VARCHAR(50) | | | CK 빈 문자열 금지 | 옵션명 (예: `7N 자연갈색`, `6.0inch`, `1000ml`). **NULL = 기본 옵션** (옵션 없는 상품) |
+| 5 | purchase_price 🔒 | NUMERIC(12,0) | ✅ | `0` | CK `>= 0` | 매입가 — **ADMIN 만 조회** |
+| 6 | sale_price | NUMERIC(12,0) | ✅ | | CK `>= 0` | 기본 판매가 (부가세 포함) |
+| 7 | safety_stock | INTEGER | ✅ | `0` | CK `0 ~ 99999` | 안전재고 (미만 시 부족 알림) — 옵션마다 (많이 나가는 호수는 높게) |
+| 8 | status | VARCHAR(20) | ✅ | `'ON_SALE'` | CK `ON_SALE`,`STOPPED` | 판매 상태 (`STOPPED` 는 판매 등록 자동완성에서 제외) |
+| 9 | sort_order | INTEGER | ✅ | `0` | | 상품 안에서 옵션 표시 순서 |
+| 10~12 | 논리 삭제 컬럼 | | | | | |
+| 13~16 | 공통 감사 컬럼 | | | | | |
+
+| 인덱스 | 컬럼 | 용도 |
+|---|---|---|
+| `uk_product_sku_code` | (sku_code) | 코드 조회, 중복 방지 (삭제된 옵션 포함 — 재사용 금지) |
+| `uk_product_sku_option` | (product_id, lower(COALESCE(option_name, ''))) WHERE is_deleted = FALSE | 한 상품 안에서 옵션명 중복 방지 (대소문자 무시 — `7N`/`7n`), 상품별 옵션 조회 |
+
+- 옵션 코드와 상품코드는 같은 이름 공간처럼 다룬다: 상품코드를 정할 때 이미 있는 옵션 코드와 겹치지 않는지도 확인한다 (예: 다른 상품의 `CLR-0001-01`)
 
 ---
 
@@ -241,18 +274,18 @@ ISMS 2.9.4 접속기록. **1년 이상 보관**, 앱 계정은 SELECT/INSERT만 
 
 ## 7. inventory — 현재고
 
-상품당 1행. **현재고의 단일 원천**. 상품 등록 시 같은 트랜잭션에서 수량 0으로 생성한다. (F-INV-01)
+**옵션(SKU)당 1행**. **현재고의 단일 원천**. 옵션 생성 시 같은 트랜잭션에서 수량 0으로 생성한다. (F-INV-01)
 
 | # | 컬럼 | 타입 | NN | 기본값 | 키/제약 | 설명 |
 |---|---|---|:-:|---|---|---|
-| 1 | product_id | BIGINT | ✅ | | PK, FK → product | 상품 |
+| 1 | sku_id | BIGINT | ✅ | | PK, FK → product_sku | 옵션 (재고 단위) |
 | 2 | quantity | INTEGER | ✅ | `0` | CK `>= 0` | 현재고 (DB 차원 음수 차단) |
 | 3 | last_inbound_at | TIMESTAMPTZ | | | | 최근 입고 일시 (화면 표시용) |
 | 4 | updated_at | TIMESTAMPTZ | ✅ | `now()` | | 최근 변동 일시 |
 | 5 | updated_by | BIGINT | | | | 최근 변동자 |
 
-- 변경 절차: `SELECT quantity FROM inventory WHERE product_id = ? FOR UPDATE` → 검증 → `UPDATE` + `inventory_transaction INSERT` (한 트랜잭션)
-- 여러 상품을 한 번에 바꿀 때(판매 확정)는 **product_id 오름차순**으로 잠가 교착(deadlock)을 막는다.
+- 변경 절차: `SELECT quantity FROM inventory WHERE sku_id = ? FOR UPDATE` → 검증 → `UPDATE` + `inventory_transaction INSERT` (한 트랜잭션)
+- 여러 옵션을 한 번에 바꿀 때(판매 확정)는 **sku_id 오름차순**으로 잠가 교착(deadlock)을 막는다.
 
 ---
 
@@ -263,7 +296,7 @@ ISMS 2.9.4 접속기록. **1년 이상 보관**, 앱 계정은 SELECT/INSERT만 
 | # | 컬럼 | 타입 | NN | 기본값 | 키/제약 | 설명 |
 |---|---|---|:-:|---|---|---|
 | 1 | txn_id | BIGINT | ✅ | IDENTITY | PK | |
-| 2 | product_id | BIGINT | ✅ | | FK → product | 상품 |
+| 2 | sku_id | BIGINT | ✅ | | FK → product_sku | 옵션 (재고 단위) |
 | 3 | txn_type | VARCHAR(20) | ✅ | | CK `INBOUND`,`SALE_OUT`,`SALE_CANCEL_IN`,`ADJUST_IN`,`ADJUST_OUT` | 변동 유형 |
 | 4 | quantity | INTEGER | ✅ | | CK `1 ~ 99999` | 변동 수량 (항상 양수, 증감 방향은 txn_type 으로 판단) |
 | 5 | quantity_after | INTEGER | ✅ | | CK `>= 0` | 변동 후 재고 |
@@ -288,7 +321,7 @@ CONSTRAINT ck_inv_txn_reason CHECK (
 
 | 인덱스 | 컬럼 | 용도 |
 |---|---|---|
-| `idx_inv_txn_product_created` | (product_id, created_at DESC) | 상품별 이력 |
+| `idx_inv_txn_sku_created` | (sku_id, created_at DESC) | 옵션별 이력 |
 | `idx_inv_txn_created` | (created_at) | 기간 조회 |
 | `idx_inv_txn_ref` | (ref_type, ref_id) | 판매 건 → 재고 이력 추적 |
 
@@ -363,21 +396,22 @@ CONSTRAINT ck_sales_order_cancel   CHECK (status <> 'CANCELED' OR (canceled_at I
 | 1 | item_id | BIGINT | ✅ | IDENTITY | PK | |
 | 2 | order_id | BIGINT | ✅ | | FK → sales_order **ON DELETE CASCADE** | 판매 (DRAFT 삭제 시 품목 함께 삭제) |
 | 3 | line_no | SMALLINT | ✅ | | CK `1 ~ 100`, UK(order_id, line_no) | 행 번호 (화면 순서) |
-| 4 | product_id | BIGINT | ✅ | | FK → product, UK(order_id, product_id) | 상품 (같은 판매에 같은 상품 중복 불가 — 수량 합산) |
-| 5 | product_code_snapshot | VARCHAR(20) | ✅ | | | 판매 시점 상품코드 |
+| 4 | sku_id | BIGINT | ✅ | | FK → product_sku, UK(order_id, sku_id) | 옵션 (같은 판매에 같은 옵션 중복 불가 — 수량 합산) |
+| 5 | sku_code_snapshot | VARCHAR(20) | ✅ | | | 판매 시점 옵션 코드 |
 | 6 | product_name_snapshot | VARCHAR(100) | ✅ | | | 판매 시점 상품명 |
-| 7 | spec_snapshot | VARCHAR(50) | | | | 판매 시점 규격 |
-| 8 | unit_snapshot | VARCHAR(10) | ✅ | | | 판매 시점 단위 |
-| 9 | quantity | INTEGER | ✅ | | CK `1 ~ 99999` | 수량 |
-| 10 | base_price | NUMERIC(12,0) | ✅ | | CK `>= 0` | 적용 기준가 (기본 판매가 또는 특별단가) — 수동 변경 추적용 |
-| 11 | unit_price | NUMERIC(12,0) | ✅ | | CK `>= 0` | 실제 판매 단가 |
-| 12 | amount | NUMERIC(12,0) | ✅ | | CK `amount = quantity * unit_price` | 금액 |
+| 7 | option_name_snapshot | VARCHAR(50) | | | | 판매 시점 옵션명 (기본 옵션이면 NULL) |
+| 8 | spec_snapshot | VARCHAR(50) | | | | 판매 시점 규격 |
+| 9 | unit_snapshot | VARCHAR(10) | ✅ | | | 판매 시점 단위 |
+| 10 | quantity | INTEGER | ✅ | | CK `1 ~ 99999` | 수량 |
+| 11 | base_price | NUMERIC(12,0) | ✅ | | CK `>= 0` | 적용 기준가 (옵션 기본 판매가 또는 특별단가) — 수동 변경 추적용 |
+| 12 | unit_price | NUMERIC(12,0) | ✅ | | CK `>= 0` | 실제 판매 단가 |
+| 13 | amount | NUMERIC(12,0) | ✅ | | CK `amount = quantity * unit_price` | 금액 |
 
 | 인덱스 | 컬럼 | 용도 |
 |---|---|---|
 | `uk_sales_item_line` | (order_id, line_no) | |
-| `uk_sales_item_product` | (order_id, product_id) | 중복 상품 방지 |
-| `idx_sales_item_product` | (product_id) | 상품별 판매 집계 |
+| `uk_sales_item_sku` | (order_id, sku_id) | 중복 옵션 방지 |
+| `idx_sales_item_sku` | (sku_id) | 옵션별 판매 집계 (상품별은 product_sku 조인) |
 
 > 공통 감사 컬럼은 두지 않는다. (상위 sales_order 와 생명주기가 같음)
 
@@ -412,14 +446,14 @@ CONSTRAINT ck_sales_order_cancel   CHECK (status <> 'CANCELED' OR (canceled_at I
 | # | 컬럼 | 타입 | NN | 기본값 | 키/제약 | 설명 |
 |---|---|---|:-:|---|---|---|
 | 1 | customer_id | BIGINT | ✅ | | PK(1), FK → customer | 거래처 |
-| 2 | product_id | BIGINT | ✅ | | PK(2), FK → product | 상품 |
+| 2 | sku_id | BIGINT | ✅ | | PK(2), FK → product_sku | 옵션 (화면에서 "모든 옵션에 적용" 제공) |
 | 3 | unit_price | NUMERIC(12,0) | ✅ | | CK `>= 0` | 특별 단가 (부가세 포함) |
 | 4 | memo | VARCHAR(200) | | | | 사유 (예: 단골 할인) |
 | 5~8 | 공통 감사 컬럼 | | | | | |
 
 | 인덱스 | 컬럼 | 용도 |
 |---|---|---|
-| `idx_cpp_product` | (product_id) | 상품 기준 조회 |
+| `idx_cpp_sku` | (sku_id) | 옵션 기준 조회 |
 
 ---
 
@@ -460,3 +494,4 @@ CONSTRAINT ck_sales_order_cancel   CHECK (status <> 'CANCELED' OR (canceled_at I
 | 일자 | 내용 | Task |
 |---|---|---|
 | 2026-11-27 | 최초 작성 (14개 테이블, DB 계정 분리, 채번 방식 확정) | T00-01 |
+| 2026-12-03 | **상품 + 옵션 2단 구조**: `product` 는 공통 정보(가격·안전재고·상태 → 옵션으로 이동, `last_sku_seq` 추가, 코드 16자), `product_sku`(옵션 = 재고 단위) 신설. `inventory`·`inventory_transaction`·`sales_order_item`·`customer_product_price` 의 `product_id` → `sku_id`, 판매 품목에 옵션명 스냅샷 (사용자 결정 — 색상·호수별 재고 관리) | T03-01 |

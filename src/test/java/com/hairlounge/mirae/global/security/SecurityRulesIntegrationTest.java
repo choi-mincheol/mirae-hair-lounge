@@ -17,6 +17,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
@@ -33,6 +34,7 @@ import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
@@ -188,6 +190,45 @@ class SecurityRulesIntegrationTest {
         mockMvc.perform(get("/api/v1/users/me").cookie(at))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.loginId").value(loginId));
+    }
+
+    // ===== 상품 메뉴 (M03) — 조회는 로그인 사용자, 변경은 ADMIN (T03-01, 2026-12-03 승인) =====
+
+    @Test
+    @DisplayName("상품 메뉴: 일반 사용자도 조회는 통과(카테고리 200, 아직 없는 상품 API 404), 변경 요청은 URL 규칙 단계에서 403")
+    void productMenuWritesRequireAdmin() throws Exception {
+        Cookie user = tokenFor(UserRole.USER);
+
+        mockMvc.perform(get("/api/v1/product-categories").cookie(user))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray());
+        mockMvc.perform(get("/api/v1/products").cookie(user)).andExpect(status().isNotFound());
+
+        // 상품 API 는 아직 컨트롤러가 없다 → 403 이면 컨트롤러가 아니라 URL 규칙이 막은 것 (통과했다면 404)
+        Object[][] writes = {
+                {HttpMethod.POST, "/api/v1/product-categories"}, {HttpMethod.PUT, "/api/v1/product-categories/1"},
+                {HttpMethod.DELETE, "/api/v1/product-categories/1"},
+                {HttpMethod.POST, "/api/v1/products"}, {HttpMethod.PUT, "/api/v1/products/1"},
+                {HttpMethod.PATCH, "/api/v1/products/1"}, {HttpMethod.DELETE, "/api/v1/products/1"},
+                {HttpMethod.POST, "/api/v1/products/1/skus"}, {HttpMethod.PATCH, "/api/v1/products/1/skus/2"},
+        };
+        for (Object[] w : writes) {
+            mockMvc.perform(request((HttpMethod) w[0], (String) w[1]).with(csrf()).cookie(user)
+                            .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        }
+    }
+
+    @Test
+    @DisplayName("상품 메뉴: 관리자 변경 요청은 URL 규칙 통과 — 아직 없는 상품 API 는 404 (T03-02~03 에서 생성되면 갱신)")
+    void adminPassesProductMenuRule() throws Exception {
+        Cookie admin = tokenFor(UserRole.ADMIN);
+
+        mockMvc.perform(post("/api/v1/products").with(csrf()).cookie(admin)
+                .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isNotFound());
+        mockMvc.perform(request(HttpMethod.PATCH, "/api/v1/products/1/skus/2").with(csrf()).cookie(admin)
+                .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isNotFound());
     }
 
     // ===== CSRF (ISMS W-3) =====

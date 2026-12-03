@@ -28,13 +28,14 @@ erDiagram
     app_user ||--o{ login_history : "접속기록"
     app_user ||--o{ audit_log : "행위"
     product_category ||--o{ product : "분류"
-    product ||--|| inventory : "현재고"
-    product ||--o{ inventory_transaction : "입출고 이력"
+    product ||--|{ product_sku : "옵션(재고 단위)"
+    product_sku ||--|| inventory : "현재고"
+    product_sku ||--o{ inventory_transaction : "입출고 이력"
     customer ||--o{ sales_order : "주문"
     sales_order ||--|{ sales_order_item : "품목"
-    product ||--o{ sales_order_item : "판매상품"
+    product_sku ||--o{ sales_order_item : "판매 옵션"
     customer ||--o{ customer_product_price : "특별단가(추천)"
-    product ||--o{ customer_product_price : ""
+    product_sku ||--o{ customer_product_price : ""
     customer ||--o{ receipt : "수금(추천)"
 
     app_user {
@@ -52,18 +53,28 @@ erDiagram
     }
     product_category {
         bigint category_id PK
+        varchar category_code UK "상품코드 접두어"
         varchar category_name UK
         int sort_order
         boolean is_active
+        int last_product_seq
     }
     product {
         bigint product_id PK
-        varchar product_code UK
+        varchar product_code UK "CLR-0001"
         bigint category_id FK
         varchar product_name
         varchar brand
-        varchar spec "규격/용량"
+        varchar spec "공통 규격/용량"
         varchar unit "EA|BOTTLE|BOX|SET"
+        int last_sku_seq
+        boolean is_deleted
+    }
+    product_sku {
+        bigint sku_id PK
+        bigint product_id FK
+        varchar sku_code UK "CLR-0001-01"
+        varchar option_name "NULL=기본 옵션"
         numeric purchase_price "매입가"
         numeric sale_price "기본 판매가"
         int safety_stock "안전재고"
@@ -71,13 +82,13 @@ erDiagram
         boolean is_deleted
     }
     inventory {
-        bigint product_id PK,FK
+        bigint sku_id PK,FK
         int quantity "CHECK >= 0"
         timestamptz last_inbound_at
     }
     inventory_transaction {
         bigint txn_id PK
-        bigint product_id FK
+        bigint sku_id FK
         varchar txn_type "INBOUND|SALE_OUT|SALE_CANCEL_IN|ADJUST_IN|ADJUST_OUT"
         int quantity "CHECK > 0"
         int quantity_after
@@ -112,8 +123,9 @@ erDiagram
     sales_order_item {
         bigint item_id PK
         bigint order_id FK
-        bigint product_id FK
+        bigint sku_id FK
         varchar product_name_snapshot
+        varchar option_name_snapshot
         int quantity
         numeric unit_price
         numeric amount
@@ -139,7 +151,7 @@ erDiagram
     }
     customer_product_price {
         bigint customer_id PK,FK
-        bigint product_id PK,FK
+        bigint sku_id PK,FK
         numeric unit_price
     }
     receipt {
@@ -162,16 +174,18 @@ erDiagram
 - `must_change_password`: 최초 생성/초기화 시 TRUE → 변경 전에는 비밀번호 변경 API 외 접근 차단(403)
 - 직전 비밀번호 재사용 금지를 위해 `password_history` 에 최근 2개 해시 보관
 
-### 3.2 product (상품)
-- `product_code` 유일 (예: `PRM-0001` 파마약, `SCS-0001` 가위). 자동 채번 + 수동 입력 허용
-- 판매 이력이 있는 상품은 삭제 대신 `STOPPED`(판매중지) 권장. 삭제는 논리 삭제
+### 3.2 product / product_sku (상품 + 옵션, 2026-12-03 결정)
+- **상품 = 공통 정보**(카테고리·이름·브랜드·규격·단위), **옵션(SKU) = 재고 단위**(색상·호수·사이즈별 가격·안전재고·판매 상태·재고). 재고·판매·특별 단가는 모두 옵션을 가리킨다
+- 옵션이 없는 상품도 기본 옵션 1개(옵션명 NULL)를 가진다 — 화면에서는 숨긴다
+- 코드: 상품 `{카테고리코드}-{4자리}`(예: `CLR-0001`, `category.last_product_seq`), 옵션 `{상품코드}-{2자리}`(예: `CLR-0001-01`, `product.last_sku_seq`), 기본 옵션은 상품코드 그대로. 자동 채번 + 수동 입력 허용, 삭제 후에도 재사용 안 함
+- 판매 이력이 있으면 삭제 대신 옵션을 `STOPPED`(판매중지) 권장. 삭제는 논리 삭제
 - `purchase_price`(매입가)는 ADMIN만 조회 가능 (API 응답에서 제외)
 
 ### 3.3 inventory / inventory_transaction (재고)
 - **현재고는 `inventory.quantity` 한 곳**에서 관리, 모든 변동은 `inventory_transaction` 에 이력 1건 이상 남김
 - 재고 변경은 반드시 `SELECT ... FOR UPDATE` 로 행 잠금 후 갱신 → 동시 판매 확정 시 음수 재고 방지
 - `CHECK (quantity >= 0)` 로 DB 차원에서도 음수 차단, 부족 시 409 `INSUFFICIENT_STOCK`
-- 상품 등록 시 `inventory` 행(수량 0)을 함께 생성
+- 옵션 생성 시 `inventory` 행(수량 0)을 함께 생성 (옵션당 1행)
 
 ### 3.4 customer (거래처 = 미용실)
 - `owner_phone`(대표 휴대폰)은 개인정보 → 목록 화면/로그/감사로그에서 마스킹 (`010-****-5678`), 상세 화면에서 권한자만 원문
@@ -181,7 +195,7 @@ erDiagram
 ### 3.5 sales_order / sales_order_item (판매)
 - 상태 전이: `DRAFT → CONFIRMED → CANCELED`, `DRAFT → (삭제)`. 그 외 전이는 409 `INVALID_ORDER_STATUS`
 - `CONFIRMED` 시점에 재고 차감(`SALE_OUT`), `CANCELED` 시 재고 복원(`SALE_CANCEL_IN`)
-- 품목에 `product_name_snapshot`, `unit_price` 를 저장 → 상품명/가격이 바뀌어도 과거 명세서가 변하지 않음
+- 품목에 `sku_id` 와 `product_name_snapshot`·`option_name_snapshot`·`unit_price` 를 저장 → 상품명/옵션명/가격이 바뀌어도 과거 명세서가 변하지 않음
 - `order_no` 채번: `SO-{yyyyMMdd}-{일련번호 4자리}` (`doc_sequence` 테이블 `INSERT ... ON CONFLICT DO UPDATE RETURNING` 으로 원자적 채번)
 - `total_amount` = Σ `amount` (서버에서 계산, 클라이언트 값 신뢰 안 함)
 
@@ -196,11 +210,12 @@ erDiagram
 
 | 테이블 | 인덱스 | 용도 |
 |---|---|---|
-| product | `(status, category_id)`, `product_name` (pg_trgm 검토) | 목록 필터, 이름 검색 |
+| product | `(category_id)` 부분 인덱스, `product_name` (pg_trgm 검토) | 목록 필터, 이름 검색 |
+| product_sku | `(product_id, lower(option_name))` 부분 유일 | 상품 내 옵션명 중복 방지, 상품별 옵션 조회 |
 | customer | `salon_name`, `region` | 검색 |
 | sales_order | `(customer_id, order_date DESC)`, `(order_date, status)` | 거래처 이력, 기간 조회 |
-| sales_order_item | `(product_id)` | 상품별 판매 집계 |
-| inventory_transaction | `(product_id, created_at DESC)` | 재고 이력 |
+| sales_order_item | `(sku_id)` | 옵션별 판매 집계 |
+| inventory_transaction | `(sku_id, created_at DESC)` | 재고 이력 |
 | login_history | `(created_at)`, `(user_id, created_at)` | 접속기록 조회/정리 |
 | audit_log | `(created_at)`, `(target_type, target_id)` | 감사 조회 |
 
@@ -214,7 +229,7 @@ erDiagram
 |---|---|---|
 | V1 | `V1__create_schema.sql` (스키마 권한 설정 — `mirae` 스키마 자체는 Flyway 가 `spring.flyway.schemas` 로 생성) | T00-04 ✅ |
 | V2 | `V2__create_app_user_and_login_history.sql` (password_history 포함) | T01-01 |
-| V3 | `V3__create_product_and_category.sql` | T03-01 |
+| V3 | `V3__create_product_and_category.sql` (product_category·product·product_sku) | T03-01 |
 | V4 | `V4__create_customer.sql` | T04-01 |
 | V5 | `V5__create_inventory.sql` | T05-01 |
 | V6 | `V6__create_sales_order.sql` (doc_sequence 포함) | T06-01 |
