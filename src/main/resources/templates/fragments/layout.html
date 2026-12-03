@@ -77,7 +77,11 @@
                th:attr="aria-current=${active == 'products'} ? 'page' : null"
                th:href="@{/products}" href="/products">상품 관리</a>
         </li>
-        <li><span class="nav-link is-disabled" aria-disabled="true">거래처 관리 <span class="badge">준비 중</span></span></li>
+        <li>
+            <a class="nav-link" th:classappend="${active == 'customers'} ? 'is-active'"
+               th:attr="aria-current=${active == 'customers'} ? 'page' : null"
+               th:href="@{/customers}" href="/customers">거래처 관리</a>
+        </li>
     </ul>
 
     <div sec:authorize="hasRole('ADMIN')">

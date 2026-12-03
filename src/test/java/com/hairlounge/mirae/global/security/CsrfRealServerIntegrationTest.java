@@ -72,6 +72,9 @@ class CsrfRealServerIntegrationTest {
     /** 상품 화면 흐름 테스트가 만든 카테고리 코드 (끝나면 옵션·상품·카테고리를 지운다) */
     private final List<String> categoryCodes = new ArrayList<>();
 
+    /** 거래처 화면 흐름 테스트가 쓴 지역명 (끝나면 그 지역의 거래처를 지운다) */
+    private final List<String> customerRegions = new ArrayList<>();
+
     /** 로그인 흐름 테스트가 만든 Redis 키 (세션·사용자 세션 목록·블랙리스트) */
     private final List<String> redisKeys = new ArrayList<>();
 
@@ -85,6 +88,9 @@ class CsrfRealServerIntegrationTest {
                     + "JOIN product_category c ON c.category_id = p.category_id WHERE c.category_code = ?)", code);
             jdbc.update("DELETE FROM product WHERE category_id IN (SELECT category_id FROM product_category WHERE category_code = ?)", code);
             jdbc.update("DELETE FROM product_category WHERE category_code = ?", code);
+        }
+        for (String region : customerRegions) {
+            jdbc.update("DELETE FROM customer WHERE region = ?", region);
         }
     }
 
@@ -285,6 +291,45 @@ class CsrfRealServerIntegrationTest {
                 .isEqualTo(200);
         assertThat(browser.send("DELETE", productPath, "application/json", "", metaToken).statusCode()).isEqualTo(204);
         assertThat(browser.get(productPath).statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    @DisplayName("거래처 화면(T04-03): 일반 사용자 화면 → 목록 → 등록 201 → 상세·원문 조회 → 수정 200 / 관리자 화면 → 비활성 200 → 삭제 204 (각 화면의 토큰 하나로)")
+    void customerPageFlow() throws Exception {
+        String region = "화면" + UUID.randomUUID().toString().substring(0, 8);
+        customerRegions.add(region);
+
+        // 일반 사용자: 거래처 화면 → customers.js 가 여는 목록 조회 → 등록 대화상자 → 상세 [보기] → 수정 대화상자
+        Browser user = loggedInBrowser(false, UserRole.USER);
+        HttpResponse<String> page = user.get("/customers");
+        assertThat(page.statusCode()).isEqualTo(200);
+        String metaToken = find(META_TOKEN, page.body());
+        assertThat(user.get("/api/v1/customers?status=ACTIVE&page=0&size=20").statusCode()).isEqualTo(200);
+        HttpResponse<String> created = user.send("POST", "/api/v1/customers", "application/json", """
+                {"salonName":"화면 미용실","ownerName":"김민희","ownerPhone":"010-1234-5678","salonTel":"","businessNo":"",
+                 "zipCode":"","address":"","addressDetail":"","region":"%s","memo":""}""".formatted(region), metaToken);
+        assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+        String path = created.headers().firstValue("Location").orElseThrow().replaceAll("^https?://[^/]+", "");
+        assertThat(user.get(path).body()).contains("010-****-5678");
+        assertThat(user.get(path + "?unmask=true").body()).contains("010-1234-5678");
+        HttpResponse<String> updated = user.send("PUT", path, "application/json", """
+                {"salonName":"화면 미용실 2호점","ownerName":"김민희","ownerPhone":"010-1234-5678","salonTel":"031-123-4567",
+                 "businessNo":"","zipCode":"","address":"","addressDetail":"","region":"%s","memo":""}""".formatted(region), metaToken);
+        assertThat(updated.statusCode()).as(updated.body()).isEqualTo(200);
+        // 일반 사용자는 비활성 불가 (URL 규칙)
+        assertThat(user.send("PATCH", path, "application/json", "{\"status\":\"INACTIVE\"}", metaToken).statusCode()).isEqualTo(403);
+
+        // 관리자: 거래처 화면 → 목록 → 비활성 → 거래 재개 → 삭제
+        Browser admin = loggedInBrowser(false, UserRole.ADMIN);
+        HttpResponse<String> adminPage = admin.get("/customers");
+        assertThat(adminPage.body()).contains("id=\"customer-admin-mode\"");
+        String adminToken = find(META_TOKEN, adminPage.body());
+        assertThat(admin.get("/api/v1/customers?region=" + java.net.URLEncoder.encode(region, StandardCharsets.UTF_8)).statusCode())
+                .isEqualTo(200);
+        assertThat(admin.send("PATCH", path, "application/json", "{\"status\":\"INACTIVE\"}", adminToken).statusCode()).isEqualTo(200);
+        assertThat(admin.send("PATCH", path, "application/json", "{\"status\":\"ACTIVE\"}", adminToken).statusCode()).isEqualTo(200);
+        assertThat(admin.send("DELETE", path, "application/json", "", adminToken).statusCode()).isEqualTo(204);
+        assertThat(admin.get(path).statusCode()).isEqualTo(404);
     }
 
     /** 영문 대문자 5자 카테고리 코드 (기본 카테고리는 3자라 겹치지 않음) */

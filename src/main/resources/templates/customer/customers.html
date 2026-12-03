@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<!--/*
+  거래처(미용실) 관리 화면 — T04-03 (설계: docs/menus/M04-customer.md 1·4장, F-CUS-01~04)
+  - "거래처" = 물건을 판매하는 상대인 미용실(고객). 물건을 사 오는 매입처는 이 메뉴에서 관리하지 않는다
+  - 서버는 골격만 그린다. 목록·상세·등록·수정·비활성·삭제는 static/js/customer/customers.js 가 REST API 로 처리한다
+  - 대표자명·휴대폰은 API 가 마스킹해 보낸다. 원문은 상세의 [보기]·수정 대화상자를 열 때만 따로 요청한다 (서버가 조회를 기록)
+  - 등록·수정은 로그인 사용자 모두. 비활성·삭제는 관리자에게만 그린다(sec:authorize) — 실제 통제는 서버 API 권한 검사
+  - 최근 거래일·이번달 매출 칸은 판매 기능(T06) 이후에 추가한다
+*/-->
+<html lang="ko" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments/layout :: head('거래처 관리')}"></head>
+<body class="app">
+<header th:replace="~{fragments/layout :: topbar}"></header>
+<div class="app-body">
+    <nav th:replace="~{fragments/layout :: sidebar('customers')}"></nav>
+
+    <main class="app-main">
+        <!--/* 관리자 표시 — customers.js 가 비활성·삭제 버튼을 그릴지 정한다 (관리자에게만 렌더링) */-->
+        <span id="customer-admin-mode" hidden sec:authorize="hasRole('ADMIN')"></span>
+
+        <div class="page-header page-header-row">
+            <div>
+                <h1 class="page-title">거래처 관리</h1>
+                <p class="page-desc">물건을 판매하는 미용실(고객)을 관리합니다. 대표자 이름·휴대폰은 개인정보라 가려서 보여 줍니다.</p>
+            </div>
+            <div class="page-header-actions">
+                <button type="button" class="btn btn-primary" id="customer-create-open">+ 거래처 등록</button>
+            </div>
+        </div>
+
+        <form id="customer-search" class="toolbar card" novalidate>
+            <div class="form-field">
+                <label for="search-keyword">검색</label>
+                <input id="search-keyword" class="input" type="search" maxlength="50" placeholder="상호·대표자·코드">
+            </div>
+            <div class="form-field">
+                <label for="search-region">지역</label>
+                <input id="search-region" class="input" type="search" maxlength="30" placeholder="예: 수원 (정확히 일치)">
+            </div>
+            <div class="form-field">
+                <label for="search-status">상태</label>
+                <select id="search-status" class="input">
+                    <option value="ACTIVE" selected>거래중</option>
+                    <option value="INACTIVE">비활성</option>
+                    <option value="">전체</option>
+                </select>
+            </div>
+            <div class="toolbar-actions">
+                <button type="submit" class="btn btn-primary">조회</button>
+                <button type="button" class="btn btn-ghost" id="search-reset">초기화</button>
+            </div>
+        </form>
+
+        <section class="card table-card">
+            <table class="table customer-table" aria-describedby="customer-page-info">
+                <thead>
+                <tr>
+                    <th scope="col">코드</th>
+                    <th scope="col">상호</th>
+                    <th scope="col">대표자</th>
+                    <th scope="col">대표자 휴대폰</th>
+                    <th scope="col">매장 전화</th>
+                    <th scope="col">지역</th>
+                    <th scope="col">상태</th>
+                    <th scope="col" class="col-actions-head">관리</th>
+                </tr>
+                </thead>
+                <tbody id="customer-rows">
+                <tr><td colspan="8" class="table-empty">불러오는 중…</td></tr>
+                </tbody>
+            </table>
+            <div class="pagination">
+                <button type="button" class="btn btn-secondary btn-sm" id="page-prev">이전</button>
+                <span id="customer-page-info" class="pagination-info"></span>
+                <button type="button" class="btn btn-secondary btn-sm" id="page-next">다음</button>
+            </div>
+        </section>
+    </main>
+</div>
+
+<!--/* ===== 거래처 상세 ===== */-->
+<dialog id="customer-detail-dialog" class="dialog dialog-wide" aria-labelledby="detail-title">
+    <div class="form">
+        <h2 id="detail-title" class="dialog-title">거래처 상세</h2>
+        <dl class="detail-list">
+            <dt>거래처 코드</dt><dd id="detail-code"></dd>
+            <dt>상호</dt><dd id="detail-salon-name"></dd>
+            <dt>상태</dt><dd id="detail-status"></dd>
+            <dt>대표자</dt><dd id="detail-owner-name"></dd>
+            <dt>대표자 휴대폰</dt>
+            <dd>
+                <span id="detail-owner-phone"></span>
+                <button type="button" class="btn btn-secondary btn-sm" id="detail-unmask" hidden>보기</button>
+                <span class="form-hint" id="detail-unmask-hint" hidden>원문을 보면 조회 기록이 남습니다.</span>
+            </dd>
+            <dt>매장 전화</dt><dd id="detail-salon-tel"></dd>
+            <dt>사업자등록번호</dt><dd id="detail-business-no"></dd>
+            <dt>주소</dt><dd id="detail-address"></dd>
+            <dt>지역</dt><dd id="detail-region"></dd>
+            <dt>메모</dt><dd id="detail-memo" class="detail-memo"></dd>
+            <dt>등록 / 수정</dt><dd id="detail-dates"></dd>
+        </dl>
+        <div class="dialog-actions">
+            <button type="button" class="btn btn-ghost" data-dialog-close>닫기</button>
+            <button type="button" class="btn btn-primary" id="detail-edit">수정</button>
+        </div>
+    </div>
+</dialog>
+
+<!--/* ===== 거래처 등록 / 수정 ===== */-->
+<dialog id="customer-dialog" class="dialog dialog-wide" aria-labelledby="customer-dialog-title">
+    <form id="customer-form" class="form" method="dialog" novalidate>
+        <h2 id="customer-dialog-title" class="dialog-title">거래처 등록</h2>
+        <p class="form-hint" id="customer-code-view" hidden>거래처 코드: <strong id="customer-code-text"></strong></p>
+        <p class="form-hint" id="customer-code-auto">거래처 코드는 등록하면 자동으로 정해집니다 (예: C-0001).</p>
+
+        <div class="form-grid">
+            <div class="form-field form-grid-full">
+                <label for="customer-salon-name">상호</label>
+                <input id="customer-salon-name" class="input" type="text" maxlength="100" autocomplete="off" required>
+            </div>
+            <div class="form-field">
+                <label for="customer-owner-name">대표자명 <span class="form-optional">(선택)</span></label>
+                <input id="customer-owner-name" class="input" type="text" maxlength="50" autocomplete="off">
+            </div>
+            <div class="form-field">
+                <label for="customer-owner-phone">대표자 휴대폰 <span class="form-optional">(선택)</span></label>
+                <input id="customer-owner-phone" class="input" type="tel" maxlength="13" autocomplete="off" placeholder="010-1234-5678">
+            </div>
+            <div class="form-field">
+                <label for="customer-salon-tel">매장 전화 <span class="form-optional">(선택)</span></label>
+                <input id="customer-salon-tel" class="input" type="tel" maxlength="13" autocomplete="off" placeholder="031-123-4567">
+            </div>
+            <div class="form-field">
+                <label for="customer-business-no">사업자등록번호 <span class="form-optional">(선택)</span></label>
+                <input id="customer-business-no" class="input" type="text" maxlength="12" autocomplete="off" inputmode="numeric"
+                       placeholder="123-45-67890">
+            </div>
+            <p class="form-hint form-grid-full">연락은 가능하면 <strong>매장 전화</strong>를 주로 쓰세요. 대표자 휴대폰은 개인정보라 목록에서 가려집니다.</p>
+            <div class="form-field">
+                <label for="customer-zip-code">우편번호 <span class="form-optional">(선택)</span></label>
+                <input id="customer-zip-code" class="input" type="text" maxlength="5" autocomplete="off" inputmode="numeric">
+            </div>
+            <div class="form-field">
+                <label for="customer-region">지역 <span class="form-optional">(선택)</span></label>
+                <input id="customer-region" class="input" type="text" maxlength="30" autocomplete="off" placeholder="예: 수원, 화성 동탄">
+            </div>
+            <div class="form-field form-grid-full">
+                <label for="customer-address">주소 <span class="form-optional">(선택)</span></label>
+                <input id="customer-address" class="input" type="text" maxlength="200" autocomplete="off" placeholder="배송지 주소">
+            </div>
+            <div class="form-field form-grid-full">
+                <label for="customer-address-detail">상세 주소 <span class="form-optional">(선택)</span></label>
+                <input id="customer-address-detail" class="input" type="text" maxlength="100" autocomplete="off">
+            </div>
+            <div class="form-field form-grid-full">
+                <label for="customer-memo">메모 <span class="form-optional">(선택)</span></label>
+                <textarea id="customer-memo" class="input" maxlength="1000" rows="3"></textarea>
+                <p class="form-warning">주민등록번호·계좌번호·생년월일 같은 개인정보는 메모에 적지 마세요.</p>
+            </div>
+        </div>
+
+        <div id="customer-error" class="form-error" role="alert" hidden></div>
+        <div class="dialog-actions">
+            <button type="button" class="btn btn-ghost" data-dialog-close>취소</button>
+            <button type="submit" class="btn btn-primary" id="customer-submit">등록</button>
+        </div>
+    </form>
+</dialog>
+
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:src="@{/js/customer/customers.js}" src="/js/customer/customers.js" defer></script>
+</body>
+</html>

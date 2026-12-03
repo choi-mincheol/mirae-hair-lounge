@@ -577,3 +577,20 @@ textarea.input { resize: vertical; }
 .option-table th, .option-table td { padding: var(--space-1) var(--space-2); }
 .option-table .input { min-width: 90px; padding: var(--space-1) var(--space-2); }
 .option-table tbody tr:hover { background: transparent; }
+
+
+/* ---------- 16. 거래처 관리: 상세 정보 목록·비활성 행 — T04-03 ---------- */
+/* 상세 대화상자의 "항목명 : 값" 목록 (2열 격자) */
+.detail-list {
+    display: grid;
+    grid-template-columns: 9em 1fr;
+    gap: var(--space-2) var(--space-3);
+    margin: 0;
+}
+.detail-list dt { color: var(--color-text-muted); font-size: 13px; }
+.detail-list dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+/* 메모는 줄바꿈을 그대로 보여 준다 */
+.detail-list .detail-memo { white-space: pre-wrap; word-break: break-word; }
+
+/* 비활성 거래처 행은 흐리게 */
+.customer-row.is-inactive td { color: var(--color-text-muted); }

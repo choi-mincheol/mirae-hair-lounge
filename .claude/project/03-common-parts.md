@@ -1,6 +1,6 @@
 # 03. 공통 부품 — 새로 만들지 말고 이것을 쓴다
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-03, T04-01 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-03, T04-03 완료 시점)
 > **언제 읽나**: 구현 전 (매 기능 개발) — 같은 기능을 다시 만들지 않기 위해
 > **언제 고치나**: 새 공통 부품·패턴을 만들거나 사용법이 바뀔 때 — 코드와 같은 커밋에서. 목차: [README.md](README.md) · 갱신 규칙: [../harness/maintenance.md](../harness/maintenance.md)
 
@@ -54,6 +54,8 @@
 ## 6. 화면 (Thymeleaf + JS)
 - 골격: `templates/{도메인}/*.html` — `fragments/layout :: head('제목')`, `topbar`, `sidebar('메뉴키')`, `scripts` 조립 (본보기: 관리자 전용 `templates/user/admin-users.html`, 조회는 모두·변경은 관리자 `templates/product/products.html`)
 - **역할별 화면**(조회는 모두·변경은 관리자): 등록 버튼·관리 칸·대화상자를 `sec:authorize="hasRole('ADMIN')"` 로 감싸 일반 사용자 HTML 에 아예 내려보내지 않고, JS 는 대화상자 존재로 관리자 여부를 판단(`const isAdmin = !!$('…-dialog')`)해 이벤트 연결을 건너뛴다. 화면 숨김은 편의 — 실제 통제는 API 권한 (본보기: `products.html`, `products.js`)
+  - 대화상자가 모두에게 필요한 화면(등록·수정은 모두, 일부 동작만 관리자)은 관리자에게만 그리는 표시 요소 `<span id="…-admin-mode" hidden sec:authorize="hasRole('ADMIN')">` 로 판단 (본보기: `customers.html`, `customers.js`)
+- **개인정보 원문을 다루는 화면**: 목록·상세는 API 의 마스킹 값을 그대로 보여 주고, 원문은 [보기] 버튼·수정 대화상자를 열 때만 `?unmask=true` 로 요청(서버 기록). 대화상자 `close` 이벤트에서 화면에 남은 원문을 지운다 (본보기: `customers.js` `clearDetail`·`clearForm`)
 - 사이드바 메뉴 활성화: `layout.html` 의 "준비 중" `<span>` 을 `<a class="nav-link" th:classappend="${active == '키'} ? 'is-active'" …>` 로 교체
 - 데이터: `static/js/{도메인}/*.js` 에서 `window.api.get/post/put/patch/delete(url, body, { query, silent })`
   - CSRF 헤더 자동, 401 → 로그인 화면, 403 `PASSWORD_CHANGE_REQUIRED` → 비밀번호 변경 화면, 그 외 오류는 공통 알림 (`silent: true` 면 화면에서 직접 표시)

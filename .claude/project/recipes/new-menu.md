@@ -1,6 +1,6 @@
 # 레시피 — 메뉴 하나(CRUD) 추가하기
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-03, T04-01 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-03, T04-03 완료 시점)
 > **언제 읽나**: 새 메뉴·화면·API 를 만들 때 (계획 단계에서 변경 대상 파일을 이 표로 잡는다)
 > **언제 고치나**: 레시피 순서·본보기가 바뀔 때 — 코드와 같은 커밋에서. 목차: [../README.md](../README.md) · 갱신 규칙: [../../harness/maintenance.md](../../harness/maintenance.md)
 
@@ -18,7 +18,7 @@
 | 6 | 오류 코드 | `global/error/ErrorCode` | `USER_NOT_FOUND`, `LOGIN_ID_DUPLICATED` |
 | 7 | REST 컨트롤러 — 201+Location / 200 / 204, `@Valid`, `@PreAuthorize` | `domain/{d}/api/` | `UserAdminApiController` |
 | 8 | (권한 규칙이 새로 필요하면 · **승인 필요**) URL 규칙 — 조회는 모두·변경만 ADMIN 이면 HttpMethod 별 규칙 필수 (S-042) | `global/config/SecurityConfig` | `PRODUCT_MENU_APIS`(변경 전부 ADMIN), `CUSTOMER_MENU_APIS`(PATCH·DELETE 만 ADMIN) |
-| 9 | 화면 컨트롤러 + 템플릿 + JS + 메뉴 링크 + CSS | `domain/{d}/web/`, `templates/{d}/`, `static/js/{d}/`, `layout.html`, `app.css` | `ProductPageController`, `products.html`, `products.js` (공통 도우미 `ui.js`, 역할별 노출) · 관리자 전용 화면은 `UserAdminPageController`, `admin-users.html` |
+| 9 | 화면 컨트롤러 + 템플릿 + JS + 메뉴 링크 + CSS | `domain/{d}/web/`, `templates/{d}/`, `static/js/{d}/`, `layout.html`, `app.css` | `ProductPageController`, `products.html`, `products.js` (공통 도우미 `ui.js`, 역할별 노출) · 관리자 전용 화면은 `UserAdminPageController`, `admin-users.html` · 등록·수정은 모두·일부만 관리자 + 개인정보 원문은 `CustomerPageController`, `customers.html`, `customers.js` |
 | 10 | 테스트 (`../04-testing.md` 표대로) | `src/test/...` | 같은 이름의 `*Test` |
 | 11 | 문서: 메뉴 문서(구현 규칙), `04-api-spec`, `05`(해당 ISMS 항목), 로드맵, 작업 기록, 테스트 기록 | `docs/...` | `docs/tasks/T02-02.md` |
 
