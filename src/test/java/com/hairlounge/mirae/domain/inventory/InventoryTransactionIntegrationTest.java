@@ -29,6 +29,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -52,7 +54,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 입고·조정 통합 테스트 — 실제 로그인·DB 로 입고/조정 등록, 권한, 재고 부족, 삭제 연동, <b>동시 입고·감소</b>. (T05-02, M06 시나리오 1~5)
+ * 입고·조정 통합 테스트 — 실제 로그인·DB 로 입고/조정 등록, 권한, 재고 부족, 삭제 연동, <b>동시 입고·감소</b> (T05-02, M06 시나리오 1~5),
+ * 이력 조회 — 등록 응답의 Location 따라가기, 목록 최신순·기간·삭제 옵션 이력 (T05-03).
  *
  * <p>실제 앱 + embedded PostgreSQL + 로컬 Redis(15번 DB). 재고 이력은 앱 계정이 지울 수 없으므로(V5),
  * 이력이 걸린 상품·옵션도 지울 수 없다(FK) → 테스트마다 <b>전용 카테고리·고유 코드</b>로 격리하고 DB 데이터는 남긴다
@@ -223,6 +226,46 @@ class InventoryTransactionIntegrationTest {
         assertThat(results).filteredOn(r -> r instanceof BusinessException be && be.getErrorCode() == ErrorCode.INSUFFICIENT_STOCK).hasSize(5);
         assertThat(quantity(skuId)).isZero();
         assertRunningTotalMatches(skuId, 6);
+    }
+
+    @Test
+    @DisplayName("이력 조회(T05-03): 등록 응답의 Location 으로 한 건 200 → 옵션 이력 최신순(부호·처리자 이름) → 기간(오늘 포함/어제까지 0건) → 옵션 삭제 후에도 이력 남음(skuDeleted) / 1년 초과 400")
+    void history() throws Exception {
+        long skuId = createProduct(1).get(0);
+        String location = record(user, inbound(skuId, 7)).andExpect(status().isCreated()).andReturn().getResponse().getHeader("Location");
+        record(admin, "{\"skuId\":%d,\"txnType\":\"ADJUST_OUT\",\"quantity\":7,\"reasonCode\":\"SAMPLE\"}".formatted(skuId))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get(location).cookie(user))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.skuId").value(skuId))
+                .andExpect(jsonPath("$.txnType").value("INBOUND"))
+                .andExpect(jsonPath("$.signedQuantity").value(7))
+                .andExpect(jsonPath("$.createdByName").value("입고테스트"));
+
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
+        mockMvc.perform(get(URL).param("skuId", String.valueOf(skuId)).cookie(user))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.content[0].txnType").value("ADJUST_OUT"))
+                .andExpect(jsonPath("$.content[0].signedQuantity").value(-7))
+                .andExpect(jsonPath("$.content[0].quantityAfter").value(0))
+                .andExpect(jsonPath("$.content[0].reasonCode").value("SAMPLE"))
+                .andExpect(jsonPath("$.content[1].txnType").value("INBOUND"));
+        mockMvc.perform(get(URL).param("skuId", String.valueOf(skuId)).param("from", today.minusDays(1).toString())
+                        .param("to", today.plusDays(1).toString()).cookie(user))
+                .andExpect(jsonPath("$.totalElements").value(2));
+        mockMvc.perform(get(URL).param("skuId", String.valueOf(skuId)).param("to", today.minusDays(1).toString()).cookie(user))
+                .andExpect(jsonPath("$.totalElements").value(0));
+        mockMvc.perform(get(URL).param("from", "2025-01-01").param("to", "2026-01-02").cookie(user))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("to"));
+
+        mockMvc.perform(delete("/api/v1/products/" + productIdOf(skuId)).with(csrf()).cookie(admin))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get(URL).param("skuId", String.valueOf(skuId)).cookie(user))
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.content[0].skuDeleted").value(true));
     }
 
     // ===== 도우미 =====

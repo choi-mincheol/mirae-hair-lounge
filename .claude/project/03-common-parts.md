@@ -27,6 +27,7 @@
 ## 3. 로그인 사용자 · 시간 · 권한
 - 컨트롤러에서 로그인 사용자: `@AuthenticationPrincipal LoginUser actor` → `actor.userId()`, `role()`, `sessionId()`
 - 현재 시각은 **`Clock` 빈 주입** (`OffsetDateTime.now(clock)`) — 테스트에서 고정 시계 사용. `now()` 직접 호출 금지
+- **날짜 기간 조회**(이력·매출 등): 요청은 `yyyy-MM-dd` 날짜(`@DateTimeFormat(iso = DATE) LocalDate`), 서비스가 한국 시간(Asia/Seoul) 기준 [시작일 00:00, 종료일 다음 날 00:00) 시각 범위로 바꿔 `>=`·`<` 로 조회 — DB 는 UTC. 시작일 ≤ 종료일·최대 기간은 서비스에서 400 (본보기: `InventoryHistoryQueryService.search`). 시간대 상수는 지금 그 서비스 안에 있다 — 두 번째로 쓰는 곳(판매·대시보드)이 생기면 공통으로 옮긴다
 - 권한: URL 규칙은 `SecurityConfig.authorizeHttpRequests` (관리자 `/admin/**`, `/api/v1/users/**`, 상품 메뉴 변경 요청 `PRODUCT_MENU_APIS`, 거래처 비활성·삭제 `CUSTOMER_MENU_APIS`). 기능별 세부 권한은 컨트롤러 `@PreAuthorize("hasRole('ADMIN')")` (이중 방어)
   - 조회는 모두, 변경만 ADMIN 인 메뉴는 **URL 규칙(HttpMethod 별)도 꼭** 둔다 — `@PreAuthorize` 만 있으면 권한 없는 사용자가 403 대신 입력 검증 400 을 받는다 (S-042, 보안 설정 변경이라 승인 필요)
   - **같은 URL 에서 본문 값에 따라 권한이 갈리면**(입고는 모두·조정은 ADMIN): URL 규칙으로 나눌 수 없다. 본문에 `@Valid` 를 붙이지 말고 ① 권한(본문 값 확인) → ② Bean Validation 검증기(jakarta Validator 주입)로 직접 검증(400 `INVALID_INPUT` + `errors[]`) → ③ 서비스 순으로, 서비스도 권한을 한 번 더 검사 (본보기: `InventoryTransactionApiController.create`, `InventoryCommandService.record` — 2026-12-03 사용자 결정, SecurityConfig 변경 없음)

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <!--
-    재고 변동 이력(inventory_transaction) SQL — T05-02 (명세: docs/tables/inventory_transaction.md)
+    재고 변동 이력(inventory_transaction) SQL — T05-02 등록, T05-03 조회 (명세: docs/tables/inventory_transaction.md)
     - 등록만 한다 (수정·삭제 SQL 은 두지 않는다 — 앱 계정 권한도 없다). 정정은 반대 방향 조정으로.
     - 바인딩은 #{} 만 사용한다.
 -->
@@ -13,4 +13,70 @@
         VALUES (#{skuId}, #{txnType}, #{quantity}, #{quantityAfter}, #{refType}, #{refId},
                 #{reasonCode}, #{supplierName}, #{memo}, #{createdAt}, #{createdBy})
     </insert>
+
+    <!-- 이력 한 줄 (InventoryHistoryResponse 생성자 인자 이름과 같은 별칭) -->
+    <sql id="historyColumns">
+        t.txn_id, t.created_at, t.sku_id, s.sku_code, p.product_id, p.product_code, p.product_name, s.option_name,
+        (s.is_deleted OR p.is_deleted) AS sku_deleted,
+        t.txn_type, t.quantity, t.quantity_after, t.ref_type, t.ref_id, t.reason_code, t.supplier_name, t.memo,
+        t.created_by, u.user_name AS created_by_name
+    </sql>
+
+    <!-- 옵션·상품은 삭제돼도 이력은 보여 준다(원장) → 삭제 조건 없음. 처리자는 없을 수 있어 LEFT JOIN -->
+    <sql id="historyJoins">
+          FROM inventory_transaction t
+          JOIN product_sku s ON s.sku_id = t.sku_id
+          JOIN product p ON p.product_id = s.product_id
+          LEFT JOIN app_user u ON u.user_id = t.created_by
+    </sql>
+
+    <!--
+        검색 조건 (F-INV-04)
+        - 검색어: 상품명·상품코드·옵션명·옵션 코드 부분 일치 (이스케이프는 서비스에서 마침)
+        - 기간: [시작일 00:00, 종료일 다음 날 00:00) 한국 시간 — 경계는 서비스가 계산 (인덱스 idx_inventory_transaction_created / _sku_created)
+        - record 조건은 <if test> 에서 메서드 호출 형태로 읽는다 (S-012)
+    -->
+    <sql id="historyWhere">
+        <where>
+            <if test="cond.keywordPattern() != null">
+                AND (p.product_name ILIKE '%' || #{cond.keywordPattern} || '%' ESCAPE '\'
+                     OR p.product_code ILIKE '%' || #{cond.keywordPattern} || '%' ESCAPE '\'
+                     OR s.option_name ILIKE '%' || #{cond.keywordPattern} || '%' ESCAPE '\'
+                     OR s.sku_code ILIKE '%' || #{cond.keywordPattern} || '%' ESCAPE '\')
+            </if>
+            <if test="cond.skuId() != null">
+                AND t.sku_id = #{cond.skuId}
+            </if>
+            <if test="cond.txnType() != null">
+                AND t.txn_type = #{cond.txnType}
+            </if>
+            <if test="cond.fromInclusive() != null">
+                AND t.created_at &gt;= #{cond.fromInclusive}
+            </if>
+            <if test="cond.toExclusive() != null">
+                AND t.created_at &lt; #{cond.toExclusive}
+            </if>
+        </where>
+    </sql>
+
+    <!-- 최신순 고정 — 같은 시각이면 나중에 등록한 이력(큰 ID)이 위 -->
+    <select id="search" resultType="com.hairlounge.mirae.domain.inventory.dto.InventoryHistoryResponse">
+        SELECT <include refid="historyColumns"/>
+        <include refid="historyJoins"/>
+        <include refid="historyWhere"/>
+         ORDER BY t.created_at DESC, t.txn_id DESC
+         LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT count(*)
+        <include refid="historyJoins"/>
+        <include refid="historyWhere"/>
+    </select>
+
+    <select id="findById" resultType="com.hairlounge.mirae.domain.inventory.dto.InventoryHistoryResponse">
+        SELECT <include refid="historyColumns"/>
+        <include refid="historyJoins"/>
+         WHERE t.txn_id = #{txnId}
+    </select>
 </mapper>
