@@ -90,6 +90,20 @@
     </select>
 
     <!--
+        재고 금액 (T05-04, 관리자 전용 API 에서만 호출) — 현황과 같은 범위: 삭제되지 않은 상품의 삭제되지 않은 옵션, 판매중지 포함.
+        NUMERIC(12,0) × INTEGER 합계는 NUMERIC 이라 금액이 커도 넘치지 않는다. 행이 없으면 0.
+    -->
+    <select id="valuation" resultType="com.hairlounge.mirae.domain.inventory.dto.InventoryValuationResponse">
+        SELECT COALESCE(SUM(i.quantity * s.purchase_price), 0) AS total_value,
+               count(*) FILTER (WHERE i.quantity &gt; 0)       AS stocked_sku_count
+          FROM inventory i
+          JOIN product_sku s ON s.sku_id = i.sku_id
+          JOIN product p ON p.product_id = s.product_id
+         WHERE s.is_deleted = FALSE
+           AND p.is_deleted = FALSE
+    </select>
+
+    <!--
         재고 행 잠금 (삭제 전 재고 확인 등) — 옵션 ID 오름차순으로 잠가 교착을 막는다.
         FOR UPDATE OF i: 재고 행만 잠근다 (옵션 행은 조회만)
     -->

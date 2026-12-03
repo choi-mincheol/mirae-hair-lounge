@@ -41,18 +41,19 @@ com.hairlounge.mirae
    │   mapper/ CustomerMapper · CustomerInsertParam · CustomerValues(정리된 입력, 수정용) · CustomerRow(원문, toString 마스킹) · CustomerSearchCondition
    │   domain/ CustomerStatus · CustomerSortColumn     dto/ CustomerInput(등록·수정 공통 항목) · CustomerCreateRequest · CustomerUpdateRequest · CustomerStatusRequest · CustomerSummaryResponse(목록) · CustomerResponse(상세)
    ├─ inventory/ 재고 메뉴 (M06) — 옵션(SKU)별 현재고(inventory) + 재고 원장(inventory_transaction, 앱 수정·삭제 불가)
-   │   api/ InventoryApiController(/api/v1/inventories — 조회 로그인 사용자) · InventoryTransactionApiController(/api/v1/inventory-transactions — 입고 로그인·조정 ADMIN, 권한을 입력 검증보다 먼저 / 이력 목록·한 건 조회 로그인)
-   │   service/ InventoryQueryService(현황·상세) · InventoryHistoryQueryService(이력 목록·한 건, 한국 날짜 → 시각 범위) · InventoryCommandService(openStock 옵션 재고 행 생성, ensureNoStock 삭제 전 잠금 확인 — 상품 서비스가 호출, record 입고·조정)
+   │   web/ InventoryPageController(/inventories 현황, /inventories/transactions 이력)
+   │   api/ InventoryApiController(/api/v1/inventories — 조회 로그인 사용자) · InventoryValuationApiController(/api/v1/inventory-valuations/current — 재고 금액, 관리자 @PreAuthorize) · InventoryTransactionApiController(/api/v1/inventory-transactions — 입고 로그인·조정 ADMIN, 권한을 입력 검증보다 먼저 / 이력 목록·한 건 조회 로그인)
+   │   service/ InventoryQueryService(현황·상세·재고 금액 관리자) · InventoryHistoryQueryService(이력 목록·한 건, 한국 날짜 → 시각 범위) · InventoryCommandService(openStock 옵션 재고 행 생성, ensureNoStock 삭제 전 잠금 확인 — 상품 서비스가 호출, record 입고·조정)
    │   mapper/ InventoryMapper(조회·잠금·수량 변경) · InventoryTransactionMapper(이력 등록·조회) · InventoryTransactionInsertParam · InventoryTransactionSearchCondition · InventorySearchCondition · InventoryStock(잠근 행 수량)
-   │   domain/ InventoryTxnType(증감 방향·직접 등록·조정) · InventoryRefType · InventoryReasonCode · InventorySortColumn     dto/ InventoryResponse(옵션 단위, Mapper 가 바로 매핑, 매입가 없음) · InventoryTransactionRequest · InventoryTransactionResponse · InventoryHistoryResponse(이력 한 줄, signedQuantity)
+   │   domain/ InventoryTxnType(증감 방향·직접 등록·조정) · InventoryRefType · InventoryReasonCode · InventorySortColumn     dto/ InventoryResponse(옵션 단위, Mapper 가 바로 매핑, 매입가 없음) · InventoryTransactionRequest · InventoryTransactionResponse · InventoryHistoryResponse(이력 한 줄, signedQuantity) · InventoryValuationResponse(재고 금액)
    └─ dashboard/ web/DashboardController
 
 src/main/resources
 ├─ application.yml (공통·mirae.* 정책값) / application-local.yml / application-prod.yml
 ├─ db/migration/  V1__create_schema.sql · V2__create_app_user_and_login_history.sql · V3__create_product_and_category.sql · V4__create_customer.sql · V5__create_inventory.sql
 ├─ mapper/{auth,user,product,customer,inventory}/*.xml
-├─ templates/ fragments/layout.html · auth/login · dashboard/index · user/password · user/admin-users · product/products·categories · customer/customers · error/4xx·5xx
-└─ static/ css/app.css(섹션 번호로 구분) · js/common/{api,notify,ui}.js · js/{auth,dashboard,user,product,customer}/*.js
+├─ templates/ fragments/layout.html · auth/login · dashboard/index · user/password · user/admin-users · product/products·categories · customer/customers · inventory/inventories·transactions · error/4xx·5xx
+└─ static/ css/app.css(섹션 번호로 구분) · js/common/{api,notify,ui}.js · js/{auth,dashboard,user,product,customer,inventory}/*.js
 ```
 
 **구현된 테이블**: `app_user`, `password_history`, `login_history`, `product_category`(기본 8개), `product`, `product_sku`, `customer`(+ 시퀀스 `customer_code_seq`), `inventory`, `inventory_transaction`(앱 계정 조회·등록만) (명세: `docs/tables/`). 나머지는 `docs/08-table-spec.md` 의 설계 기준.

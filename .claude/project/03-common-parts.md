@@ -31,6 +31,7 @@
 - 권한: URL 규칙은 `SecurityConfig.authorizeHttpRequests` (관리자 `/admin/**`, `/api/v1/users/**`, 상품 메뉴 변경 요청 `PRODUCT_MENU_APIS`, 거래처 비활성·삭제 `CUSTOMER_MENU_APIS`). 기능별 세부 권한은 컨트롤러 `@PreAuthorize("hasRole('ADMIN')")` (이중 방어)
   - 조회는 모두, 변경만 ADMIN 인 메뉴는 **URL 규칙(HttpMethod 별)도 꼭** 둔다 — `@PreAuthorize` 만 있으면 권한 없는 사용자가 403 대신 입력 검증 400 을 받는다 (S-042, 보안 설정 변경이라 승인 필요)
   - **같은 URL 에서 본문 값에 따라 권한이 갈리면**(입고는 모두·조정은 ADMIN): URL 규칙으로 나눌 수 없다. 본문에 `@Valid` 를 붙이지 말고 ① 권한(본문 값 확인) → ② Bean Validation 검증기(jakarta Validator 주입)로 직접 검증(400 `INVALID_INPUT` + `errors[]`) → ③ 서비스 순으로, 서비스도 권한을 한 번 더 검사 (본보기: `InventoryTransactionApiController.create`, `InventoryCommandService.record` — 2026-12-03 사용자 결정, SecurityConfig 변경 없음)
+  - **관리자 전용 조회**(본문·입력값 없는 GET, 예: 매입가 기준 재고 금액): `@PreAuthorize("hasRole('ADMIN')")` + 서비스 재검사로 충분 — 입력 검증이 없어 S-042 문제가 없다 (본보기: `InventoryValuationApiController.current`, `InventoryQueryService.valuation` — 2026-12-03 사용자 결정 A안)
 - 등록자·수정자: 테이블의 `created_by`/`updated_by` 에 `actor.userId()`
 - **개인정보 마스킹** (ISMS P-2·L-4): `global/util/Masking` — `name`(김*희)·`phone`(010-****-5678, 숫자만 저장된 값)·`formatPhone`·`formatBusinessNo`. 목록 응답은 항상 마스킹, 원문은 상세의 `unmask=true` 로만 주고 **누가 언제 어느 대상을 봤는지 기록**(audit_log 전에는 애플리케이션 로그, 번호는 남기지 않음). 원문을 담는 record(조회 행·요청·상세 응답)는 `toString` 을 마스킹으로 재정의 (본보기: `CustomerRow`, `CustomerCreateRequest`, `CustomerQueryService.detail`)
 - **역할별로 숨길 필드**(예: 매입가는 관리자만): 서비스가 `show…` 플래그로 값을 null 로 만들고 응답 record 필드에 `@JsonInclude(JsonInclude.Include.NON_NULL)` — 필드 자체가 빠진다 (본보기: `SkuResponse.of`, 컨트롤러 `ProductApiController.isAdmin`)

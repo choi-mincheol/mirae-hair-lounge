@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<!--/*
+  재고 현황 화면 — T05-04 (설계: docs/menus/M06-inventory.md 2·3장, F-INV-01·02·03)
+  - 서버는 골격만 그린다. 현황·입고·조정·재고 금액은 static/js/inventory/inventories.js 가 REST API 로 처리한다
+  - 재고는 옵션(SKU) 단위. 안전재고 미달은 색 + "부족" 글자로 함께 표시한다 (색만으로 구분하지 않음)
+  - 입고는 로그인 사용자 모두. 조정 대화상자·재고 금액은 관리자에게만 그린다(sec:authorize) — 실제 통제는 서버 API 권한 검사
+  - 매입가는 이 화면 목록에 나오지 않는다. 재고 금액(매입가 기준 합계)만 관리자에게 보인다
+*/-->
+<html lang="ko" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments/layout :: head('재고 관리')}"></head>
+<body class="app">
+<header th:replace="~{fragments/layout :: topbar}"></header>
+<div class="app-body">
+    <nav th:replace="~{fragments/layout :: sidebar('inventory')}"></nav>
+
+    <main class="app-main">
+        <div class="page-header page-header-row">
+            <div>
+                <h1 class="page-title">재고 관리</h1>
+                <p class="page-desc">옵션(색상·호수·사이즈)별 현재고입니다. 물건을 받으면 [입고], 실제 수량과 다르면 관리자가 [조정] 합니다.</p>
+            </div>
+            <div class="page-header-actions">
+                <a class="btn btn-secondary" th:href="@{/inventories/transactions}" href="/inventories/transactions">재고 이력 보기</a>
+            </div>
+        </div>
+
+        <!--/* 재고 금액 — 관리자에게만 그린다 (매입가 기준) */-->
+        <section class="card summary-card" sec:authorize="hasRole('ADMIN')" id="valuation-card" aria-live="polite">
+            <span class="summary-label">재고 금액 (매입가 기준)</span>
+            <strong class="summary-value" id="valuation-total">-</strong>
+            <span class="summary-sub" id="valuation-count"></span>
+        </section>
+
+        <form id="inventory-search" class="toolbar card" novalidate>
+            <div class="form-field">
+                <label for="search-keyword">검색</label>
+                <input id="search-keyword" class="input" type="search" maxlength="50" placeholder="상품명·옵션명·코드">
+            </div>
+            <div class="form-field">
+                <label for="search-category">카테고리</label>
+                <select id="search-category" class="input">
+                    <option value="">전체</option>
+                </select>
+            </div>
+            <div class="form-field">
+                <label for="search-sort">정렬</label>
+                <select id="search-sort" class="input">
+                    <option value="skuCode,asc" selected>옵션코드순</option>
+                    <option value="productName,asc">상품명순</option>
+                    <option value="quantity,asc">현재고 적은순</option>
+                </select>
+            </div>
+            <label class="form-check">
+                <input type="checkbox" id="search-below-safety">
+                안전재고 미달만
+            </label>
+            <div class="toolbar-actions">
+                <button type="submit" class="btn btn-primary">조회</button>
+                <button type="button" class="btn btn-ghost" id="search-reset">초기화</button>
+            </div>
+        </form>
+
+        <section class="card table-card">
+            <table class="table inventory-table" aria-describedby="inventory-page-info">
+                <thead>
+                <tr>
+                    <th scope="col">옵션코드</th>
+                    <th scope="col">상품명 / 옵션</th>
+                    <th scope="col">단위</th>
+                    <th scope="col" class="col-num">현재고</th>
+                    <th scope="col" class="col-num">안전재고</th>
+                    <th scope="col">최근 입고일</th>
+                    <th scope="col" class="col-actions-head">작업</th>
+                </tr>
+                </thead>
+                <tbody id="inventory-rows">
+                <tr><td colspan="7" class="table-empty">불러오는 중…</td></tr>
+                </tbody>
+            </table>
+            <div class="pagination">
+                <button type="button" class="btn btn-secondary btn-sm" id="page-prev">이전</button>
+                <span id="inventory-page-info" class="pagination-info"></span>
+                <button type="button" class="btn btn-secondary btn-sm" id="page-next">다음</button>
+            </div>
+        </section>
+    </main>
+</div>
+
+<!--/* ===== 입고 (로그인 사용자 모두) ===== */-->
+<dialog id="inbound-dialog" class="dialog" aria-labelledby="inbound-title">
+    <form id="inbound-form" class="form" method="dialog" novalidate>
+        <h2 id="inbound-title" class="dialog-title">입고 등록</h2>
+        <p class="form-hint"><strong id="inbound-target"></strong><br>현재고 <span id="inbound-current"></span></p>
+        <div class="form-field">
+            <label for="inbound-quantity">입고 수량</label>
+            <input id="inbound-quantity" class="input" type="number" min="1" max="99999" step="1" inputmode="numeric" required>
+        </div>
+        <div class="form-field">
+            <label for="inbound-supplier">매입처 <span class="form-optional">(선택)</span></label>
+            <input id="inbound-supplier" class="input" type="text" maxlength="100" autocomplete="off" placeholder="물건을 사 온 곳, 예: OO상사">
+        </div>
+        <div class="form-field">
+            <label for="inbound-memo">메모 <span class="form-optional">(선택)</span></label>
+            <textarea id="inbound-memo" class="input" maxlength="500" rows="2"></textarea>
+        </div>
+        <p class="form-hint">잘못 입고했으면 지울 수 없고, 관리자가 [조정 감소]로 바로잡습니다.</p>
+        <div id="inbound-error" class="form-error" role="alert" hidden></div>
+        <div class="dialog-actions">
+            <button type="button" class="btn btn-ghost" data-dialog-close>취소</button>
+            <button type="submit" class="btn btn-primary" id="inbound-submit">입고</button>
+        </div>
+    </form>
+</dialog>
+
+<!--/* ===== 재고 조정 — 관리자에게만 그린다 (inventories.js 는 이 대화상자가 있으면 관리자 화면으로 본다) ===== */-->
+<dialog id="adjust-dialog" class="dialog" aria-labelledby="adjust-title" sec:authorize="hasRole('ADMIN')">
+    <form id="adjust-form" class="form" method="dialog" novalidate>
+        <h2 id="adjust-title" class="dialog-title">재고 조정</h2>
+        <p class="form-hint"><strong id="adjust-target"></strong><br>현재고 <span id="adjust-current"></span></p>
+        <fieldset class="form-section">
+            <legend>조정 방향</legend>
+            <label class="form-check"><input type="radio" name="adjust-direction" value="ADJUST_OUT" checked> 감소 (파손·분실·폐기·샘플 등)</label>
+            <label class="form-check"><input type="radio" name="adjust-direction" value="ADJUST_IN"> 증가 (실사 결과 더 많음 등)</label>
+        </fieldset>
+        <div class="form-field">
+            <label for="adjust-quantity">조정 수량</label>
+            <input id="adjust-quantity" class="input" type="number" min="1" max="99999" step="1" inputmode="numeric" required>
+            <p class="form-hint" id="adjust-preview" aria-live="polite"></p>
+        </div>
+        <div class="form-field">
+            <label for="adjust-reason">사유</label>
+            <select id="adjust-reason" class="input" required>
+                <option value="">선택해 주세요</option>
+                <option value="DAMAGED">파손</option>
+                <option value="LOST">분실</option>
+                <option value="EXPIRED">유통기한 폐기</option>
+                <option value="STOCKTAKE">실사 차이</option>
+                <option value="SAMPLE">샘플 증정</option>
+                <option value="ETC">기타</option>
+            </select>
+        </div>
+        <div class="form-field">
+            <label for="adjust-memo">메모 <span class="form-optional">(선택)</span></label>
+            <textarea id="adjust-memo" class="input" maxlength="500" rows="2"></textarea>
+        </div>
+        <div id="adjust-error" class="form-error" role="alert" hidden></div>
+        <div class="dialog-actions">
+            <button type="button" class="btn btn-ghost" data-dialog-close>취소</button>
+            <button type="submit" class="btn btn-primary" id="adjust-submit">조정</button>
+        </div>
+    </form>
+</dialog>
+
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:src="@{/js/inventory/inventories.js}" src="/js/inventory/inventories.js" defer></script>
+</body>
+</html>

@@ -2,6 +2,7 @@ package com.hairlounge.mirae.domain.inventory.service;
 
 import com.hairlounge.mirae.domain.inventory.domain.InventorySortColumn;
 import com.hairlounge.mirae.domain.inventory.dto.InventoryResponse;
+import com.hairlounge.mirae.domain.inventory.dto.InventoryValuationResponse;
 import com.hairlounge.mirae.domain.inventory.mapper.InventoryMapper;
 import com.hairlounge.mirae.domain.inventory.mapper.InventorySearchCondition;
 import com.hairlounge.mirae.domain.product.domain.ProductUnit;
@@ -15,6 +16,7 @@ import com.hairlounge.mirae.global.error.ErrorCode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
@@ -27,6 +29,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
  * {@link InventoryQueryService} 단위 테스트 — 검색 조건 정리·정렬·페이지, 상세 404. (T05-01)
@@ -85,5 +88,21 @@ class InventoryQueryServiceTest {
     private static InventoryResponse row(long skuId) {
         return new InventoryResponse(skuId, "CLR-0001-01", 1L, "CLR-0001", "염모제", "6N", 2L, "염모제", ProductUnit.EA,
                 3, 10, true, null, SkuStatus.ON_SALE);
+    }
+
+    @Test
+    @DisplayName("재고 금액(T05-04): 관리자면 Mapper 합계 그대로 / 관리자가 아니면 403 ACCESS_DENIED, 조회 안 함 (이중 방어)")
+    void valuation() {
+        given(mapper.valuation()).willReturn(new InventoryValuationResponse(new BigDecimal("4320000"), 12));
+
+        assertThat(service.valuation(true)).isEqualTo(new InventoryValuationResponse(new BigDecimal("4320000"), 12));
+
+        InventoryMapper other = mock(InventoryMapper.class);
+        assertThatThrownBy(() -> new InventoryQueryService(other).valuation(false))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.ACCESS_DENIED);
+                    assertThat(e.getMessage()).isEqualTo("재고 금액은 관리자만 볼 수 있습니다.");
+                });
+        verifyNoInteractions(other);
     }
 }

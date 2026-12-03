@@ -335,6 +335,46 @@ class CsrfRealServerIntegrationTest {
         assertThat(admin.get(path).statusCode()).isEqualTo(404);
     }
 
+    @Test
+    @DisplayName("재고 화면 흐름(T05-04): 일반 사용자 현황 화면 → 목록 → 입고(화면 토큰) → 이력 화면·목록 / 조정·재고 금액 403 → 관리자 화면(조정·금액) → 재고 금액 → 조정 감소")
+    void inventoryPageFlow() throws Exception {
+        // 재고 이력은 지울 수 없어(앱 계정 권한) 이력이 걸린 옵션·상품도 지울 수 없다 → 뒷정리 목록에 넣지 않는 전용 카테고리로 격리
+        String code = randomCategoryCode();
+        long categoryId = jdbc.queryForObject("INSERT INTO product_category (category_code, category_name) VALUES (?, ?) RETURNING category_id",
+                Long.class, code, "재고화면" + UUID.randomUUID());
+        long productId = jdbc.queryForObject("INSERT INTO product (product_code, category_id, product_name) VALUES (?, ?, '재고화면상품') "
+                + "RETURNING product_id", Long.class, code + "-0001", categoryId);
+        long skuId = jdbc.queryForObject("INSERT INTO product_sku (product_id, sku_code, sale_price, purchase_price) VALUES (?, ?, 9000, 5000) "
+                + "RETURNING sku_id", Long.class, productId, code + "-0001");
+        jdbc.update("INSERT INTO inventory (sku_id, quantity) VALUES (?, 0)", skuId);
+
+        Browser user = loggedInBrowser(false, UserRole.USER);
+        HttpResponse<String> page = user.get("/inventories");
+        assertThat(page.statusCode()).isEqualTo(200);
+        assertThat(page.body()).doesNotContain("adjust-dialog").doesNotContain("valuation-card");
+        String metaToken = find(META_TOKEN, page.body());
+        assertThat(user.get("/api/v1/inventories?keyword=" + code + "&sort=skuCode,asc&page=0&size=20").body()).contains(code + "-0001");
+        HttpResponse<String> inbound = user.send("POST", "/api/v1/inventory-transactions", "application/json",
+                "{\"skuId\":%d,\"txnType\":\"INBOUND\",\"quantity\":10,\"supplierName\":\"OO상사\",\"memo\":\"\"}".formatted(skuId), metaToken);
+        assertThat(inbound.statusCode()).as(inbound.body()).isEqualTo(201);
+        assertThat(user.get("/inventories/transactions?skuId=" + skuId).statusCode()).isEqualTo(200);
+        assertThat(user.get("/api/v1/inventory-transactions?skuId=" + skuId + "&page=0&size=20").body()).contains("\"quantityAfter\":10");
+        assertThat(user.send("POST", "/api/v1/inventory-transactions", "application/json",
+                "{\"skuId\":%d,\"txnType\":\"ADJUST_OUT\",\"quantity\":1,\"reasonCode\":\"DAMAGED\"}".formatted(skuId), metaToken).statusCode())
+                .isEqualTo(403);
+        assertThat(user.get("/api/v1/inventory-valuations/current").statusCode()).isEqualTo(403);
+
+        Browser admin = loggedInBrowser(false, UserRole.ADMIN);
+        HttpResponse<String> adminPage = admin.get("/inventories");
+        assertThat(adminPage.body()).contains("id=\"adjust-dialog\"").contains("id=\"valuation-card\"");
+        String adminToken = find(META_TOKEN, adminPage.body());
+        assertThat(admin.get("/api/v1/inventory-valuations/current").statusCode()).isEqualTo(200);
+        HttpResponse<String> adjusted = admin.send("POST", "/api/v1/inventory-transactions", "application/json",
+                "{\"skuId\":%d,\"txnType\":\"ADJUST_OUT\",\"quantity\":3,\"reasonCode\":\"DAMAGED\",\"memo\":\"파손\"}".formatted(skuId), adminToken);
+        assertThat(adjusted.statusCode()).as(adjusted.body()).isEqualTo(201);
+        assertThat(adjusted.body()).contains("\"quantityAfter\":7");
+    }
+
     /** 영문 대문자 5자 카테고리 코드 (기본 카테고리는 3자라 겹치지 않음) */
     private static String randomCategoryCode() {
         StringBuilder code = new StringBuilder("Z");

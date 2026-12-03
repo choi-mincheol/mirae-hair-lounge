@@ -2,6 +2,7 @@ package com.hairlounge.mirae.domain.inventory.mapper;
 
 import com.hairlounge.mirae.domain.inventory.domain.InventorySortColumn;
 import com.hairlounge.mirae.domain.inventory.dto.InventoryResponse;
+import com.hairlounge.mirae.domain.inventory.dto.InventoryValuationResponse;
 import com.hairlounge.mirae.global.common.Sort;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -35,6 +36,9 @@ public interface InventoryMapper {
 
     /** 옵션 하나의 재고. 옵션·상품이 없거나 삭제됐으면 빈 Optional */
     Optional<InventoryResponse> findBySkuId(long skuId);
+
+    /** 재고 금액 (T05-04, 관리자) — 삭제되지 않은 옵션의 현재고 × 매입가 합계, 재고 있는 옵션 수 */
+    InventoryValuationResponse valuation();
 
     /**
      * 재고 행들을 옵션 ID 오름차순으로 잠그고 수량을 읽는다 ({@code SELECT … FOR UPDATE}).

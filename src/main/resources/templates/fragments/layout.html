@@ -71,7 +71,11 @@
                th:href="@{/dashboard}" href="/dashboard">대시보드</a>
         </li>
         <li><span class="nav-link is-disabled" aria-disabled="true">판매 관리 <span class="badge">준비 중</span></span></li>
-        <li><span class="nav-link is-disabled" aria-disabled="true">재고 관리 <span class="badge">준비 중</span></span></li>
+        <li>
+            <a class="nav-link" th:classappend="${active == 'inventory'} ? 'is-active'"
+               th:attr="aria-current=${active == 'inventory'} ? 'page' : null"
+               th:href="@{/inventories}" href="/inventories">재고 관리</a>
+        </li>
         <li>
             <a class="nav-link" th:classappend="${active == 'products'} ? 'is-active'"
                th:attr="aria-current=${active == 'products'} ? 'page' : null"

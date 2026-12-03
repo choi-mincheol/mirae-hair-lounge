@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<!--/*
+  재고 이력 화면 — T05-04 (설계: docs/menus/M06-inventory.md 2·3장, F-INV-04)
+  - 서버는 골격만 그린다. 목록은 static/js/inventory/transactions.js 가 GET /api/v1/inventory-transactions 로 불러온다
+  - 이력은 원장이라 수정·삭제 버튼이 없다. 삭제된 옵션의 이력도 "삭제됨" 표시와 함께 보여 준다
+  - 재고 현황의 [이력] 버튼으로 오면 주소의 ?skuId= 로 그 옵션만 보여 준다 (JS 가 읽음)
+  - 기간 기본값은 최근 30일 (JS 가 채움). 판매 건 주문번호 링크는 판매 기능(T06) 이후
+*/-->
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('재고 이력')}"></head>
+<body class="app">
+<header th:replace="~{fragments/layout :: topbar}"></header>
+<div class="app-body">
+    <nav th:replace="~{fragments/layout :: sidebar('inventory')}"></nav>
+
+    <main class="app-main">
+        <div class="page-header page-header-row">
+            <div>
+                <h1 class="page-title">재고 이력</h1>
+                <p class="page-desc">입고·판매·조정으로 재고가 바뀐 기록입니다. 기록은 고치거나 지울 수 없고, 잘못된 것은 반대 방향 조정으로 바로잡습니다.</p>
+            </div>
+            <div class="page-header-actions">
+                <a class="btn btn-secondary" th:href="@{/inventories}" href="/inventories">재고 현황으로</a>
+            </div>
+        </div>
+
+        <form id="history-search" class="toolbar card" novalidate>
+            <div class="form-field">
+                <label for="search-keyword">검색</label>
+                <input id="search-keyword" class="input" type="search" maxlength="50" placeholder="상품명·옵션명·코드">
+            </div>
+            <div class="form-field">
+                <label for="search-from">시작일</label>
+                <input id="search-from" class="input" type="date">
+            </div>
+            <div class="form-field">
+                <label for="search-to">종료일</label>
+                <input id="search-to" class="input" type="date">
+            </div>
+            <div class="form-field">
+                <label for="search-type">유형</label>
+                <select id="search-type" class="input">
+                    <option value="" selected>전체</option>
+                    <option value="INBOUND">입고</option>
+                    <option value="SALE_OUT">판매 출고</option>
+                    <option value="SALE_CANCEL_IN">판매 취소 입고</option>
+                    <option value="ADJUST_IN">조정 증가</option>
+                    <option value="ADJUST_OUT">조정 감소</option>
+                </select>
+            </div>
+            <div class="toolbar-actions">
+                <button type="submit" class="btn btn-primary">조회</button>
+                <button type="button" class="btn btn-ghost" id="search-reset">초기화</button>
+            </div>
+        </form>
+
+        <!--/* [이력] 버튼으로 옵션 하나만 볼 때 표시 */-->
+        <p class="filter-chip" id="sku-filter" hidden>
+            <span id="sku-filter-label"></span>
+            <button type="button" class="btn btn-ghost btn-sm" id="sku-filter-clear">전체 옵션 보기</button>
+        </p>
+
+        <section class="card table-card">
+            <table class="table history-table" aria-describedby="history-page-info">
+                <thead>
+                <tr>
+                    <th scope="col">일시</th>
+                    <th scope="col">옵션코드</th>
+                    <th scope="col">상품명 / 옵션</th>
+                    <th scope="col">유형</th>
+                    <th scope="col" class="col-num">수량</th>
+                    <th scope="col" class="col-num">변동 후</th>
+                    <th scope="col">내용</th>
+                    <th scope="col">처리자</th>
+                </tr>
+                </thead>
+                <tbody id="history-rows">
+                <tr><td colspan="8" class="table-empty">불러오는 중…</td></tr>
+                </tbody>
+            </table>
+            <div class="pagination">
+                <button type="button" class="btn btn-secondary btn-sm" id="page-prev">이전</button>
+                <span id="history-page-info" class="pagination-info"></span>
+                <button type="button" class="btn btn-secondary btn-sm" id="page-next">다음</button>
+            </div>
+        </section>
+    </main>
+</div>
+
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:src="@{/js/inventory/transactions.js}" src="/js/inventory/transactions.js" defer></script>
+</body>
+</html>

@@ -2,6 +2,7 @@ package com.hairlounge.mirae.domain.inventory.mapper;
 
 import com.hairlounge.mirae.domain.inventory.domain.InventorySortColumn;
 import com.hairlounge.mirae.domain.inventory.dto.InventoryResponse;
+import com.hairlounge.mirae.domain.inventory.dto.InventoryValuationResponse;
 import com.hairlounge.mirae.domain.product.domain.ProductUnit;
 import com.hairlounge.mirae.domain.product.domain.SkuStatus;
 import com.hairlounge.mirae.global.common.Sort;
@@ -10,11 +11,13 @@ import com.hairlounge.mirae.support.db.UseEmbeddedPostgres;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mybatis.spring.SqlSessionTemplate;
 import org.mybatis.spring.boot.test.autoconfigure.MybatisTest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -39,6 +42,8 @@ class InventoryMapperTest {
 
     @Autowired
     private InventoryMapper mapper;
+    @Autowired
+    private SqlSessionTemplate sqlSession;
     @Autowired
     private JdbcTemplate jdbc;
 
@@ -204,6 +209,31 @@ class InventoryMapperTest {
         assertThat(found.lastInboundAt()).isEqualTo(inboundAt);
         assertThat(jdbc.queryForObject("SELECT updated_by FROM inventory WHERE sku_id = ?", Long.class, skuId)).isEqualTo(8L);
         assertThat(jdbc.queryForObject("SELECT updated_at = ? FROM inventory WHERE sku_id = ?", Boolean.class, adjustAt, skuId)).isTrue();
+    }
+
+    @Test
+    @DisplayName("재고 금액(T05-04): 현재고 × 매입가 합계와 재고 있는 옵션 수 — 판매중지 포함, 재고 0·삭제 옵션·삭제 상품은 빠진다 (공유 DB 라 전후 차이로 확인)")
+    void valuation() {
+        InventoryValuationResponse before = mapper.valuation();
+        long productId = product(prefix + "-0001", "염모제", ProductUnit.EA);
+        long a = stocked(productId, prefix + "-0001-01", "6N", 0, 0, 3);
+        long b = stocked(productId, prefix + "-0001-02", "7N", 1, 0, 2);
+        long zero = stocked(productId, prefix + "-0001-03", "8N", 2, 0, 0);
+        jdbc.update("UPDATE product_sku SET purchase_price = 5000 WHERE sku_id = ?", a);
+        jdbc.update("UPDATE product_sku SET purchase_price = 12000, status = 'STOPPED' WHERE sku_id = ?", b);
+        jdbc.update("UPDATE product_sku SET purchase_price = 99999 WHERE sku_id = ?", zero);
+
+        InventoryValuationResponse after = mapper.valuation();
+        assertThat(after.totalValue().subtract(before.totalValue())).isEqualByComparingTo(new BigDecimal("39000")); // 3×5000 + 2×12000
+        assertThat(after.stockedSkuCount() - before.stockedSkuCount()).isEqualTo(2);
+
+        // JdbcTemplate 변경은 MyBatis 1차 캐시를 비우지 않는다 → 같은 조회를 다시 부르기 전에 비운다 (S-043, 04-testing.md)
+        jdbc.update("UPDATE product_sku SET is_deleted = TRUE, deleted_at = now() WHERE sku_id = ?", a);
+        sqlSession.clearCache();
+        assertThat(mapper.valuation().totalValue().subtract(before.totalValue())).isEqualByComparingTo(new BigDecimal("24000"));
+        jdbc.update("UPDATE product SET is_deleted = TRUE, deleted_at = now() WHERE product_id = ?", productId);
+        sqlSession.clearCache();
+        assertThat(mapper.valuation()).isEqualTo(before);
     }
 
     // ===== 도우미 =====
