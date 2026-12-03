@@ -68,6 +68,8 @@ public enum ErrorCode {
     PRODUCT_NOT_FOUND(HttpStatus.NOT_FOUND, "상품 없음", "요청한 상품을 찾을 수 없습니다."),
     /** 없는(또는 삭제된, 또는 다른 상품의) 옵션 (T03-03) */
     PRODUCT_SKU_NOT_FOUND(HttpStatus.NOT_FOUND, "옵션 없음", "요청한 옵션을 찾을 수 없습니다."),
+    /** 없는(또는 삭제된) 거래처 (T04-01) */
+    CUSTOMER_NOT_FOUND(HttpStatus.NOT_FOUND, "거래처 없음", "요청한 거래처를 찾을 수 없습니다."),
     /** URL 은 있으나 지원하지 않는 HTTP 메서드로 요청한 경우 (예: 조회 전용 URL 에 DELETE) */
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "지원하지 않는 요청 방식", "지원하지 않는 요청 방식입니다."),
     /** 지원하지 않는 Content-Type 으로 본문을 보낸 경우 (예: JSON API 에 form 데이터 전송) */
@@ -105,6 +107,8 @@ public enum ErrorCode {
     /** 옵션명 없는 기본 옵션이 있는 상품에 옵션 추가 (T03-03) — 옵션이 2개 이상이면 모두 옵션명이 있어야 한다 */
     PRODUCT_OPTION_NAME_REQUIRED(HttpStatus.CONFLICT, "옵션명 필요",
             "옵션명이 없는 기존 옵션이 있습니다. 기존 옵션에 옵션명을 먼저 붙인 뒤 옵션을 추가해 주세요."),
+    /** 삭제되지 않은 다른 거래처가 이미 쓰는 사업자등록번호 (T04-01, F-CUS-01) */
+    BUSINESS_NO_DUPLICATED(HttpStatus.CONFLICT, "사업자번호 중복", "이미 등록된 사업자등록번호입니다. 거래처 목록에서 확인해 주세요."),
 
     // ===== 500 =====
     /** 예상하지 못한 서버 오류. 원인은 서버 로그에만 남기고 사용자에게는 일반 문구만 보여준다. (ISMS W-6) */

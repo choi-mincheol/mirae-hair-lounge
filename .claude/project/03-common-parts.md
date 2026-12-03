@@ -1,6 +1,6 @@
 # 03. 공통 부품 — 새로 만들지 말고 이것을 쓴다
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-03, T03-04 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-03, T04-01 완료 시점)
 > **언제 읽나**: 구현 전 (매 기능 개발) — 같은 기능을 다시 만들지 않기 위해
 > **언제 고치나**: 새 공통 부품·패턴을 만들거나 사용법이 바뀔 때 — 코드와 같은 커밋에서. 목차: [README.md](README.md) · 갱신 규칙: [../harness/maintenance.md](../harness/maintenance.md)
 
@@ -30,6 +30,7 @@
 - 권한: URL 규칙은 `SecurityConfig.authorizeHttpRequests` (관리자 `/admin/**`, `/api/v1/users/**`, 상품 메뉴 변경 요청 `PRODUCT_MENU_APIS`). 기능별 세부 권한은 컨트롤러 `@PreAuthorize("hasRole('ADMIN')")` (이중 방어)
   - 조회는 모두, 변경만 ADMIN 인 메뉴는 **URL 규칙(HttpMethod 별)도 꼭** 둔다 — `@PreAuthorize` 만 있으면 권한 없는 사용자가 403 대신 입력 검증 400 을 받는다 (S-042, 보안 설정 변경이라 승인 필요)
 - 등록자·수정자: 테이블의 `created_by`/`updated_by` 에 `actor.userId()`
+- **개인정보 마스킹** (ISMS P-2·L-4): `global/util/Masking` — `name`(김*희)·`phone`(010-****-5678, 숫자만 저장된 값)·`formatPhone`·`formatBusinessNo`. 목록 응답은 항상 마스킹, 원문은 상세의 `unmask=true` 로만 주고 **누가 언제 어느 대상을 봤는지 기록**(audit_log 전에는 애플리케이션 로그, 번호는 남기지 않음). 원문을 담는 record(조회 행·요청·상세 응답)는 `toString` 을 마스킹으로 재정의 (본보기: `CustomerRow`, `CustomerCreateRequest`, `CustomerQueryService.detail`)
 - **역할별로 숨길 필드**(예: 매입가는 관리자만): 서비스가 `show…` 플래그로 값을 null 로 만들고 응답 record 필드에 `@JsonInclude(JsonInclude.Include.NON_NULL)` — 필드 자체가 빠진다 (본보기: `SkuResponse.of`, 컨트롤러 `ProductApiController.isAdmin`)
 
 ## 4. 세션·인증 (건드리기 전 `01-invariants.md` 확인)
@@ -45,6 +46,8 @@
 - 동시성이 걸린 불변 조건(예: "관리자 최소 1명")은 `SELECT … ORDER BY pk FOR UPDATE` 로 잠근 뒤 판단 (본보기: `UserMapper#lockActiveAdmins`)
 - **부모-자식 변경의 동시성**(옵션 최소 1개·이름 중복 금지 등): 자식을 바꾸기 전에 부모 행을 `SELECT … FOR UPDATE` 로 잠그고 자식 목록을 읽어 판단 (본보기: `ProductMapper#lockForUpdate`, `ProductCommandService.deleteSku`)
 - **코드 자동 채번**: 부모 행의 번호 칼럼을 `UPDATE … SET n = n + 1 … RETURNING n` 한 문장으로 올린다 (동시 요청에도 안 겹침). `<select flushCache="true" useCache="false">` 필수 → S-043. 이미 쓰인 코드면 다음 번호로 건너뛴다 (본보기: `ProductCategoryMapper#nextProductSeq`, `ProductCommandService.nextProductCode`)
+- **부모 행이 없는 코드 채번**(거래처 `C-0001`): DB 시퀀스 `SELECT nextval('…')` — 같은 이유로 `flushCache="true" useCache="false"` 필수(S-043). 롤백된 번호는 비고 재사용하지 않는다 (본보기: `CustomerMapper#nextCodeSeq`, `CustomerCommandService.nextCode`)
+- **숫자만 저장하는 번호**(전화·사업자번호): 요청 DTO 정규식은 하이픈 선택·빈 문자열 허용(`^$|…`), 서비스가 숫자만 남겨(빈 값 null) 저장, DB CHECK 가 숫자 형식 강제, 응답에서 `Masking.format…` 로 하이픈 표시 (본보기: `CustomerCreateRequest`)
 - 마스터 데이터는 물리 삭제 대신 상태값/`is_deleted`
 
 ## 6. 화면 (Thymeleaf + JS)

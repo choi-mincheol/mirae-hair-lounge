@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    거래처(customer) SQL — T04-01 (명세: docs/tables/customer.md, 설계: docs/menus/M04-customer.md)
+    - 바인딩은 #{} 만 사용한다. 정렬 컬럼은 CustomerSortColumn enum 을 <choose> 로 바꾼다 (${} 금지 — SQL Injection 방지).
+    - 조회는 삭제되지 않은 거래처만 (is_deleted = FALSE).
+    - 개인정보(owner_name, owner_phone)는 원문으로 읽는다 — 마스킹은 서비스가 응답을 만들 때 한다.
+-->
+<mapper namespace="com.hairlounge.mirae.domain.customer.mapper.CustomerMapper">
+
+    <sql id="rowColumns">
+        customer_id, customer_code, salon_name, owner_name, owner_phone, salon_tel, business_no, zip_code,
+        address, address_detail, region, status, memo, created_at, updated_at
+    </sql>
+
+    <!--
+        검색 조건 (F-CUS-02)
+        - 검색어: 상호·대표자명·거래처 코드 부분 일치 (대소문자 무시). 이스케이프는 서비스에서 마침
+        - 지역: 정확히 일치 / 상태: ACTIVE·INACTIVE
+        - record 조건은 <if test> 에서 메서드 호출 형태로 읽는다 (S-012)
+    -->
+    <sql id="searchWhere">
+        <where>
+            is_deleted = FALSE
+            <if test="cond.keywordPattern() != null">
+                AND (salon_name ILIKE '%' || #{cond.keywordPattern} || '%' ESCAPE '\'
+                     OR owner_name ILIKE '%' || #{cond.keywordPattern} || '%' ESCAPE '\'
+                     OR customer_code ILIKE '%' || #{cond.keywordPattern} || '%' ESCAPE '\')
+            </if>
+            <if test="cond.region() != null">
+                AND region = #{cond.region}
+            </if>
+            <if test="cond.status() != null">
+                AND status = #{cond.status}
+            </if>
+        </where>
+    </sql>
+
+    <!-- 목록 한 페이지 — 같은 값이면 customer_id 로 순서 고정 -->
+    <select id="search" resultType="com.hairlounge.mirae.domain.customer.mapper.CustomerRow">
+        SELECT <include refid="rowColumns"/>
+          FROM customer
+        <include refid="searchWhere"/>
+         ORDER BY
+        <choose>
+            <when test="sort.column().name() == 'SALON_NAME'">salon_name</when>
+            <when test="sort.column().name() == 'CREATED_AT'">created_at</when>
+            <otherwise>customer_code</otherwise>
+        </choose>
+        <choose>
+            <when test="sort.direction().name() == 'DESC'">DESC</when>
+            <otherwise>ASC</otherwise>
+        </choose>
+         , customer_id ASC
+         LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT count(*)
+          FROM customer
+        <include refid="searchWhere"/>
+    </select>
+
+    <select id="findById" resultType="com.hairlounge.mirae.domain.customer.mapper.CustomerRow">
+        SELECT <include refid="rowColumns"/>
+          FROM customer
+         WHERE customer_id = #{customerId}
+           AND is_deleted = FALSE
+    </select>
+
+    <!-- 사업자번호 사용 여부 — 삭제된 거래처는 보지 않는다 (부분 유일 인덱스 uk_customer_business_no 와 같은 범위) -->
+    <select id="existsByBusinessNo" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM customer WHERE business_no = #{businessNo} AND is_deleted = FALSE)
+    </select>
+
+    <!--
+        거래처 코드 번호 채번: 시퀀스는 동시 요청에도 겹치지 않는 번호를 준다.
+        flushCache="true": <select> 는 같은 SqlSession(=트랜잭션) 안에서 같은 파라미터면 1차 캐시 결과를 돌려주므로,
+        끄지 않으면 두 번째 호출이 nextval 을 실행하지 않고 같은 번호를 돌려준다 (S-043).
+    -->
+    <select id="nextCodeSeq" resultType="long" flushCache="true" useCache="false">
+        SELECT nextval('customer_code_seq')
+    </select>
+
+    <!-- 등록: 상태(ACTIVE)·삭제 여부(FALSE)·일시는 DB 기본값 -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="customerId" keyColumn="customer_id">
+        INSERT INTO customer (customer_code, salon_name, owner_name, owner_phone, salon_tel, business_no, zip_code,
+                              address, address_detail, region, memo, created_by, updated_by)
+        VALUES (#{customerCode}, #{salonName}, #{ownerName}, #{ownerPhone}, #{salonTel}, #{businessNo}, #{zipCode},
+                #{address}, #{addressDetail}, #{region}, #{memo}, #{createdBy}, #{createdBy})
+    </insert>
+</mapper>

@@ -81,9 +81,9 @@ GET /api/v1/products?keyword=파마&categoryId=1&status=ON_SALE&page=0&size=20&s
 ### 거래처 (M04)
 | 메서드 | URI | 설명 | 성공 | 권한 |
 |---|---|---|---|---|
-| GET | `/customers` | 거래처 목록/검색 | 200 | 로그인 |
-| GET | `/customers/{customerId}` | 거래처 상세 | 200 | 로그인 |
-| POST | `/customers` | 거래처 등록 | 201 | 로그인 |
+| GET | `/customers` | 거래처 목록/검색 (`keyword`·`region`·`status`, 대표자명·휴대폰 마스킹) — T04-01 | 200 | 로그인 |
+| GET | `/customers/{customerId}` | 거래처 상세 (휴대폰 마스킹, `?unmask=true` 원문 + 조회 기록) — T04-01 | 200 | 로그인 |
+| POST | `/customers` | 거래처 등록 (코드 자동 채번 `C-0001`, 사업자번호 중복 409) — T04-01 | 201 | 로그인 |
 | PUT | `/customers/{customerId}` | 거래처 수정 | 200 | 로그인 |
 | PATCH | `/customers/{customerId}` | 상태 변경(비활성/활성) | 200 | ADMIN |
 | DELETE | `/customers/{customerId}` | 거래처 삭제(논리, 거래 없을 때) | 204 | ADMIN |

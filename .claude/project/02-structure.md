@@ -1,6 +1,6 @@
 # 02. 현재 코드 구조
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-03, T03-04 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-03, T04-01 완료 시점)
 > **언제 읽나**: 작업 시작 시 — 어디에 무엇이 있는지, 새 파일을 어디에 둘지
 > **언제 고치나**: 새 패키지·주요 파일이 생기거나 옮겨질 때 — 코드와 같은 커밋에서. 목차: [README.md](README.md) · 갱신 규칙: [../harness/maintenance.md](../harness/maintenance.md)
 
@@ -11,6 +11,7 @@ com.hairlounge.mirae
 │  ├─ config/    SecurityConfig(필터 체인·권한·CSRF·헤더, PRODUCT_MENU_APIS 변경=ADMIN) · AuthConfig(@ConfigurationProperties 등록)
 │  │             ClockConfig(Clock 빈) · JwtConfig · RedisConfig · RedisConnectionChecker
 │  │             devdb/ LocalDevDatabaseConfig·Starter·MiraeDatabaseBootstrap (local 전용 embedded DB)
+│  ├─ util/      Masking (개인정보 마스킹 이름·휴대폰, 전화·사업자번호 하이픈 표시 — T04-01)
 │  ├─ error/     ErrorCode · BusinessException · FieldErrorDetail · ProblemDetailFactory
 │  │             GlobalExceptionHandler(API 예외 → ProblemDetail) · GlobalErrorController(/error)
 │  └─ security/  JwtAuthenticationFilter · PasswordChangeRequiredFilter · SecurityErrorHandler(401/403)
@@ -33,16 +34,21 @@ com.hairlounge.mirae
    │   service/ ProductCategoryQueryService · ProductCategoryCommandService · ProductQueryService · ProductCommandService(등록·채번·수정·삭제·옵션) · ProductSkuCreated
    │   mapper/ ProductCategoryMapper · ProductMapper · ProductSkuMapper · *InsertParam · ProductRow · ProductSkuRow · ProductSearchCondition
    │   domain/ ProductUnit · SkuStatus · ProductSortColumn     dto/ 요청·응답 record (ProductCategoryResponse 는 Mapper 가 바로 매핑, SkuResponse 매입가는 관리자만)
+   ├─ customer/  거래처 메뉴 (M04) — 개인정보(대표자명·휴대폰) 마스킹, 원문 조회는 기록
+   │   api/ CustomerApiController(/api/v1/customers — 조회·등록 로그인 사용자, 비활성·삭제 ADMIN 은 T04-02)
+   │   service/ CustomerQueryService(목록 마스킹·상세·원문 조회 기록) · CustomerCommandService(등록·코드 채번·번호 숫자만)
+   │   mapper/ CustomerMapper · CustomerInsertParam · CustomerRow(원문, toString 마스킹) · CustomerSearchCondition
+   │   domain/ CustomerStatus · CustomerSortColumn     dto/ CustomerCreateRequest · CustomerSummaryResponse(목록) · CustomerResponse(상세)
    └─ dashboard/ web/DashboardController
 
 src/main/resources
 ├─ application.yml (공통·mirae.* 정책값) / application-local.yml / application-prod.yml
-├─ db/migration/  V1__create_schema.sql · V2__create_app_user_and_login_history.sql · V3__create_product_and_category.sql
-├─ mapper/{auth,user,product}/*.xml
+├─ db/migration/  V1__create_schema.sql · V2__create_app_user_and_login_history.sql · V3__create_product_and_category.sql · V4__create_customer.sql
+├─ mapper/{auth,user,product,customer}/*.xml
 ├─ templates/ fragments/layout.html · auth/login · dashboard/index · user/password · user/admin-users · product/products·categories · error/4xx·5xx
 └─ static/ css/app.css(섹션 번호로 구분) · js/common/{api,notify,ui}.js · js/{auth,dashboard,user,product}/*.js
 ```
 
-**구현된 테이블**: `app_user`, `password_history`, `login_history`, `product_category`(기본 8개), `product`, `product_sku` (명세: `docs/tables/`). 나머지는 `docs/08-table-spec.md` 의 설계 기준.
+**구현된 테이블**: `app_user`, `password_history`, `login_history`, `product_category`(기본 8개), `product`, `product_sku`, `customer`(+ 시퀀스 `customer_code_seq`) (명세: `docs/tables/`). 나머지는 `docs/08-table-spec.md` 의 설계 기준.
 
 ---

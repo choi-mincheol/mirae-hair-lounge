@@ -3,7 +3,7 @@
 > - 개념 설계(ERD, 업무 규칙)는 `03-database.md`, 이 문서는 **컬럼 단위 물리 설계**이다.
 > - 이 문서는 설계 기준이며, 실제 테이블 생성은 각 task에서 **마이그레이션 SQL 승인 후** 반영한다. (`07-roadmap.md` 🔐)
 > - 구현 중 설계가 바뀌면 이 문서를 먼저 고친 뒤 마이그레이션을 작성한다.
-> - **실제로 생성된 테이블의 확정 명세와 DDL 은 `docs/tables/{테이블명}.md`** 에 있다. (생성 완료: `app_user`, `password_history`, `login_history` — V2, T01-01)
+> - **실제로 생성된 테이블의 확정 명세와 DDL 은 `docs/tables/{테이블명}.md`** 에 있다. (생성 완료: `app_user`, `password_history`, `login_history` — V2, T01-01 / `product_category`, `product`, `product_sku` — V3, T03-01 / `customer` — V4, T04-01)
 
 ---
 

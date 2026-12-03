@@ -18,6 +18,7 @@
 | 4 | `product_category` | 상품 카테고리 | 상품 | V3 | T03-01 | [product_category.md](product_category.md) |
 | 5 | `product` | 상품 (공통 정보) | 상품 | V3 | T03-01 | [product.md](product.md) |
 | 6 | `product_sku` | 상품 옵션 (재고 단위) | 상품 | V3 | T03-01 | [product_sku.md](product_sku.md) |
+| 7 | `customer` | 거래처(미용실) | 거래처 | V4 | T04-01 | [customer.md](customer.md) |
 
 ## 공통 규칙 (상세: `../08-table-spec.md` 0장)
 
