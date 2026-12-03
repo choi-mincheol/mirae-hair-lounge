@@ -6,13 +6,15 @@ import com.hairlounge.mirae.global.common.Sort;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 
 /**
  * 현재고(inventory) Mapper. SQL: resources/mapper/inventory/InventoryMapper.xml (T05-01, 명세: docs/tables/inventory.md)
  *
- * <p>조회는 삭제되지 않은 상품·옵션의 재고만. 재고 수량을 바꾸는 SQL 은 이력과 함께 T05-02 에서 추가한다.</p>
+ * <p>조회는 삭제되지 않은 상품·옵션의 재고만. 수량 변경(T05-02)은 {@link #lockQuantity} 로 잠근 뒤
+ * {@link #isActiveSku} 로 삭제 여부를 따로 확인하고 {@link #updateQuantity} 한다 — 이력 등록과 같은 트랜잭션.</p>
  */
 @Mapper
 public interface InventoryMapper {
@@ -41,4 +43,23 @@ public interface InventoryMapper {
      * @param skuIds 비어 있지 않은 옵션 ID 목록
      */
     List<InventoryStock> lockBySkuIds(@Param("skuIds") List<Long> skuIds);
+
+    /**
+     * 옵션 하나의 재고 행을 잠그고({@code FOR UPDATE}) 현재고를 읽는다 (T05-02). 재고 행이 없으면 빈 Optional.
+     *
+     * <p>삭제 여부는 여기서 보지 않는다 — 잠금을 기다린 뒤에도 같은 문장 안에서는 조인한 옵션·상품 행이 옛 상태로 보일 수 있어서,
+     * 잠근 <b>다음 문장</b>({@link #isActiveSku})으로 확인한다 (READ COMMITTED 는 문장마다 새로 읽는다).</p>
+     */
+    Optional<Integer> lockQuantity(long skuId);
+
+    /** 옵션과 그 상품이 둘 다 삭제되지 않았는가 (T05-02) */
+    boolean isActiveSku(long skuId);
+
+    /**
+     * 현재고를 바꾼다 (T05-02). 입고면 최근 입고 일시도 함께.
+     *
+     * @return 바뀐 행 수 (잠근 행이라 1)
+     */
+    int updateQuantity(@Param("skuId") long skuId, @Param("quantity") int quantity, @Param("inbound") boolean inbound,
+                       @Param("now") OffsetDateTime now, @Param("updatedBy") long updatedBy);
 }

@@ -41,10 +41,10 @@ com.hairlounge.mirae
    │   mapper/ CustomerMapper · CustomerInsertParam · CustomerValues(정리된 입력, 수정용) · CustomerRow(원문, toString 마스킹) · CustomerSearchCondition
    │   domain/ CustomerStatus · CustomerSortColumn     dto/ CustomerInput(등록·수정 공통 항목) · CustomerCreateRequest · CustomerUpdateRequest · CustomerStatusRequest · CustomerSummaryResponse(목록) · CustomerResponse(상세)
    ├─ inventory/ 재고 메뉴 (M06) — 옵션(SKU)별 현재고(inventory) + 재고 원장(inventory_transaction, 앱 수정·삭제 불가)
-   │   api/ InventoryApiController(/api/v1/inventories — 조회 로그인 사용자, 입고·조정 등록은 T05-02)
-   │   service/ InventoryQueryService(현황·상세) · InventoryCommandService(openStock 옵션 재고 행 생성, ensureNoStock 삭제 전 잠금 확인 — 상품 서비스가 호출)
-   │   mapper/ InventoryMapper · InventorySearchCondition · InventoryStock(잠근 행 수량)
-   │   domain/ InventoryTxnType(증감 방향) · InventoryRefType · InventoryReasonCode · InventorySortColumn     dto/ InventoryResponse(옵션 단위, Mapper 가 바로 매핑, 매입가 없음)
+   │   api/ InventoryApiController(/api/v1/inventories — 조회 로그인 사용자) · InventoryTransactionApiController(/api/v1/inventory-transactions — 입고 로그인·조정 ADMIN, 권한을 입력 검증보다 먼저)
+   │   service/ InventoryQueryService(현황·상세) · InventoryCommandService(openStock 옵션 재고 행 생성, ensureNoStock 삭제 전 잠금 확인 — 상품 서비스가 호출, record 입고·조정)
+   │   mapper/ InventoryMapper(조회·잠금·수량 변경) · InventoryTransactionMapper(이력 등록) · InventoryTransactionInsertParam · InventorySearchCondition · InventoryStock(잠근 행 수량)
+   │   domain/ InventoryTxnType(증감 방향·직접 등록·조정) · InventoryRefType · InventoryReasonCode · InventorySortColumn     dto/ InventoryResponse(옵션 단위, Mapper 가 바로 매핑, 매입가 없음) · InventoryTransactionRequest · InventoryTransactionResponse
    └─ dashboard/ web/DashboardController
 
 src/main/resources

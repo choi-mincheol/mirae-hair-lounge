@@ -15,6 +15,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -22,7 +24,8 @@ import java.util.concurrent.ThreadLocalRandom;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@link InventoryMapper} 테스트 — 재고 행 생성, 현황 검색(검색어·카테고리·미달·삭제 제외·정렬·페이지), 상세, 잠금 조회. (T05-01)
+ * {@link InventoryMapper} 테스트 — 재고 행 생성, 현황 검색(검색어·카테고리·미달·삭제 제외·정렬·페이지), 상세, 잠금 조회 (T05-01),
+ * 입고·조정용 잠금·삭제 여부·수량 변경 (T05-02).
  *
  * <p>DB 는 테스트 클래스 간 공유되므로 테스트마다 새 카테고리를 만들고 그 카테고리로 조회 범위를 좁힌다 (S-033). 각 테스트는 롤백된다.</p>
  */
@@ -164,6 +167,43 @@ class InventoryMapperTest {
 
         assertThat(mapper.lockBySkuIds(List.of(second, first)))
                 .containsExactly(new InventoryStock(first, prefix + "-0001-01", 0), new InventoryStock(second, prefix + "-0001-02", 4));
+    }
+
+    @Test
+    @DisplayName("입고·조정용(T05-02): 재고 행 잠금은 현재고만 읽고 삭제 여부와 상관없다 / 재고 행 없으면 빈 값 / 삭제 여부는 옵션·상품 각각 확인")
+    void lockQuantityAndActive() {
+        long productId = product(prefix + "-0001", "염모제", ProductUnit.EA);
+        long live = stocked(productId, prefix + "-0001-01", "6N", 0, 0, 7);
+        long deletedSku = stocked(productId, prefix + "-0001-02", "7N", 1, 0, 2);
+        jdbc.update("UPDATE product_sku SET is_deleted = TRUE, deleted_at = now() WHERE sku_id = ?", deletedSku);
+        long noRow = sku(productId, prefix + "-0001-03", "8N", 0, 2);
+
+        assertThat(mapper.lockQuantity(live)).contains(7);
+        assertThat(mapper.lockQuantity(deletedSku)).contains(2);
+        assertThat(mapper.lockQuantity(noRow)).isEmpty();
+        assertThat(mapper.isActiveSku(live)).isTrue();
+        assertThat(mapper.isActiveSku(deletedSku)).isFalse();
+
+        jdbc.update("UPDATE product SET is_deleted = TRUE, deleted_at = now() WHERE product_id = ?", productId);
+        assertThat(mapper.isActiveSku(live)).as("상품이 삭제되면 옵션도 쓸 수 없다").isFalse();
+    }
+
+    @Test
+    @DisplayName("수량 변경(T05-02): 입고면 최근 입고 일시·변동 일시·변동자까지, 조정이면 최근 입고 일시는 그대로")
+    void updateQuantity() {
+        long productId = product(prefix + "-0001", "염모제", ProductUnit.EA);
+        long skuId = stocked(productId, prefix + "-0001-01", "6N", 0, 0, 0);
+        OffsetDateTime inboundAt = OffsetDateTime.of(2026, 12, 3, 1, 0, 0, 0, ZoneOffset.UTC);
+        OffsetDateTime adjustAt = inboundAt.plusHours(2);
+
+        assertThat(mapper.updateQuantity(skuId, 20, true, inboundAt, 7L)).isEqualTo(1);
+        assertThat(mapper.updateQuantity(skuId, 18, false, adjustAt, 8L)).isEqualTo(1);
+
+        InventoryResponse found = mapper.findBySkuId(skuId).orElseThrow();
+        assertThat(found.quantity()).isEqualTo(18);
+        assertThat(found.lastInboundAt()).isEqualTo(inboundAt);
+        assertThat(jdbc.queryForObject("SELECT updated_by FROM inventory WHERE sku_id = ?", Long.class, skuId)).isEqualTo(8L);
+        assertThat(jdbc.queryForObject("SELECT updated_at = ? FROM inventory WHERE sku_id = ?", Boolean.class, adjustAt, skuId)).isTrue();
     }
 
     // ===== 도우미 =====

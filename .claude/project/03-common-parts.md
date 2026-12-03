@@ -29,6 +29,7 @@
 - 현재 시각은 **`Clock` 빈 주입** (`OffsetDateTime.now(clock)`) — 테스트에서 고정 시계 사용. `now()` 직접 호출 금지
 - 권한: URL 규칙은 `SecurityConfig.authorizeHttpRequests` (관리자 `/admin/**`, `/api/v1/users/**`, 상품 메뉴 변경 요청 `PRODUCT_MENU_APIS`, 거래처 비활성·삭제 `CUSTOMER_MENU_APIS`). 기능별 세부 권한은 컨트롤러 `@PreAuthorize("hasRole('ADMIN')")` (이중 방어)
   - 조회는 모두, 변경만 ADMIN 인 메뉴는 **URL 규칙(HttpMethod 별)도 꼭** 둔다 — `@PreAuthorize` 만 있으면 권한 없는 사용자가 403 대신 입력 검증 400 을 받는다 (S-042, 보안 설정 변경이라 승인 필요)
+  - **같은 URL 에서 본문 값에 따라 권한이 갈리면**(입고는 모두·조정은 ADMIN): URL 규칙으로 나눌 수 없다. 본문에 `@Valid` 를 붙이지 말고 ① 권한(본문 값 확인) → ② Bean Validation 검증기(jakarta Validator 주입)로 직접 검증(400 `INVALID_INPUT` + `errors[]`) → ③ 서비스 순으로, 서비스도 권한을 한 번 더 검사 (본보기: `InventoryTransactionApiController.create`, `InventoryCommandService.record` — 2026-12-03 사용자 결정, SecurityConfig 변경 없음)
 - 등록자·수정자: 테이블의 `created_by`/`updated_by` 에 `actor.userId()`
 - **개인정보 마스킹** (ISMS P-2·L-4): `global/util/Masking` — `name`(김*희)·`phone`(010-****-5678, 숫자만 저장된 값)·`formatPhone`·`formatBusinessNo`. 목록 응답은 항상 마스킹, 원문은 상세의 `unmask=true` 로만 주고 **누가 언제 어느 대상을 봤는지 기록**(audit_log 전에는 애플리케이션 로그, 번호는 남기지 않음). 원문을 담는 record(조회 행·요청·상세 응답)는 `toString` 을 마스킹으로 재정의 (본보기: `CustomerRow`, `CustomerCreateRequest`, `CustomerQueryService.detail`)
 - **역할별로 숨길 필드**(예: 매입가는 관리자만): 서비스가 `show…` 플래그로 값을 null 로 만들고 응답 record 필드에 `@JsonInclude(JsonInclude.Include.NON_NULL)` — 필드 자체가 빠진다 (본보기: `SkuResponse.of`, 컨트롤러 `ProductApiController.isAdmin`)
@@ -51,7 +52,8 @@
 - **등록·수정 요청의 항목이 같으면**: 두 record 가 같은 인터페이스(접근자)를 구현하게 해 서비스의 정리 로직을 하나로 (본보기: `CustomerInput`, `CustomerCommandService.normalize`). 수정 시 유일값 중복 확인은 자기 자신 제외(`excludeCustomerId`)
 - **여러 행을 잠그고 판단**(재고 등): `SELECT … WHERE id IN (<foreach>) ORDER BY id FOR UPDATE OF 별칭` — ID 오름차순으로 잠가 교착 방지, 조인한 다른 테이블은 잠그지 않게 `OF`. 결과를 받아 판단 (본보기: `InventoryMapper#lockBySkuIds`, `InventoryCommandService.ensureNoStock`)
 - **다른 도메인의 부속 행**(옵션 → 재고 행): 그 도메인의 서비스 메서드를 호출해 같은 트랜잭션에서 만든다 — 다른 도메인 Mapper 를 직접 쓰지 않는다 (본보기: `ProductCommandService.create` → `InventoryCommandService.openStock`)
-- **재고 수량은 `inventory` 한 곳**, 증감은 반드시 이력(`inventory_transaction`) 1건과 같은 트랜잭션 — 이력은 앱이 고치거나 지울 수 없다(정정은 반대 방향 조정). 증감 방향은 `InventoryTxnType.increases()` (T05-02 부터 사용)
+- **재고 수량은 `inventory` 한 곳**, 증감은 반드시 이력(`inventory_transaction`) 1건과 같은 트랜잭션 — 이력은 앱이 고치거나 지울 수 없다(정정은 반대 방향 조정). 증감 방향은 `InventoryTxnType.increases()`
+  - **재고 증감 순서** (본보기: `InventoryCommandService.record`): 재고 행 잠금(`InventoryMapper#lockQuantity`, 재고 행만 `FOR UPDATE`) → **다음 문장으로** 옵션·상품 삭제 여부(`InventoryMapper#isActiveSku`) → 새 수량 계산(음수면 409 `INSUFFICIENT_STOCK`) → 수량 변경 + 이력 등록. 삭제 여부를 잠금 문장의 조인으로 보면 잠금을 기다리는 사이 커밋된 삭제를 못 볼 수 있다(READ COMMITTED 는 문장마다 새로 읽음). 판매 확정·취소(T06)도 이 순서를 따른다
 - 마스터 데이터는 물리 삭제 대신 상태값/`is_deleted`
 
 ## 6. 화면 (Thymeleaf + JS)

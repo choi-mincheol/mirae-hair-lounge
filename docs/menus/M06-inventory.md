@@ -48,11 +48,12 @@
 
 ### POST `/api/v1/inventory-transactions`
 ```json
-{ "skuId": 22, "txnType": "INBOUND", "quantity": 20, "reason": "OO상사 입고" }
-{ "skuId": 22, "txnType": "ADJUST_OUT", "quantity": 1, "reason": "DAMAGED" }
+{ "skuId": 22, "txnType": "INBOUND", "quantity": 20, "supplierName": "OO상사", "memo": "12월 정기 입고" }
+{ "skuId": 22, "txnType": "ADJUST_OUT", "quantity": 1, "reasonCode": "DAMAGED", "memo": "배송 중 파손" }
 ```
-→ `201`, `Location: /api/v1/inventory-transactions/{txnId}`, 본문 `{txnId, skuId, quantityAfter}`
+→ `201`, `Location: /api/v1/inventory-transactions/{txnId}`, 본문 `{txnId, skuId, txnType, quantity, quantityAfter}`
 - `SALE_OUT`, `SALE_CANCEL_IN` 은 이 API로 등록 불가 (400) — 판매 기능만 생성
+- (T05-02 에서 설계 정정: 처음 예시의 `reason` 하나를 사유 코드 `reasonCode`·매입처 `supplierName`·메모 `memo` 로 나눔 — 테이블 칼럼과 같게)
 
 ### 4.1 구현 규칙 (T05-01, 2026-12-03)
 | 항목 | 구현 |
@@ -64,18 +65,27 @@
 | 안전재고 미달 | `현재고 < 안전재고` (같으면 미달 아님, 안전재고 0 이면 미달 없음) |
 | `GET /api/v1/inventories/{skuId}` | 옵션 하나의 재고. 없거나 삭제됐으면 404 `INVENTORY_NOT_FOUND` |
 | 삭제 연동 (M03 F-PRD-06) | 상품·옵션 삭제 전에 재고 행을 옵션 ID 오름차순으로 잠그고(`FOR UPDATE`) 확인 → 남아 있으면 409 `PRODUCT_HAS_STOCK`(문구에 옵션 코드·수량, 5개까지). 입고(T05-02)도 같은 행을 잠그므로 확인·삭제 사이에 끼어들지 못한다 |
-| 미구현 | 입고·조정 등록(T05-02), 이력 조회(T05-03), 화면·재고 금액(T05-04), 메뉴 배지(F-INV-05 — 대시보드 T07) |
+| 미구현 | 이력 조회(T05-03), 화면·재고 금액(T05-04), 메뉴 배지(F-INV-05 — 대시보드 T07) |
 
-> **T05-02 메모**: 입고·조정은 재고 행을 `FOR UPDATE` 로 잠근 **뒤** 옵션이 삭제되지 않았는지 확인한다 (삭제 확인과 같은 행을 잠가 순서가 정해진다).
+### 4.2 구현 규칙 (T05-02, 2026-12-03)
+| 항목 | 구현 |
+|---|---|
+| 권한 | 입고 로그인 사용자, 조정 ADMIN. 같은 URL·본문 유형으로 갈려 URL 규칙으로 나눌 수 없음 → **컨트롤러가 조정 권한을 입력 검증보다 먼저** 검사(일반 사용자의 조정은 본문이 틀려도 403), 서비스도 한 번 더 (2026-12-03 사용자 결정 A안 — `SecurityConfig` 변경 없음) |
+| 입력 | `skuId`·`txnType`·`quantity`(1~99,999) 필수, `supplierName` 100자·`memo` 500자(공백만이면 비움). 조합: 조정은 `reasonCode` 필수·`supplierName` 금지, 입고는 `reasonCode` 금지(메모에 적기), 판매 유형 금지 → 400 `INVALID_INPUT` + `errors[]` |
+| 처리 순서 | 재고 행 `FOR UPDATE` → (다음 문장) 옵션·상품 삭제 여부 → 새 수량 = 현재고 ± 수량 → 현재고 변경 + 이력 1건(`MANUAL`) — 한 트랜잭션 |
+| 결과 | 판매중지 옵션도 입고·조정 가능 / 옵션 없음·삭제 404 `PRODUCT_SKU_NOT_FOUND` / 초과 감소 409 `INSUFFICIENT_STOCK`(문구에 현재고) — 재고·이력 그대로 |
+| 최근 입고일 | 입고만 갱신 (조정은 그대로) |
+| 기록 | 감사 로그(T08-01) 전까지 애플리케이션 로그에 유형·옵션·이력 ID·수량·변동 후·사유·처리자 |
+| 단건 조회 | `Location` 의 `GET /inventory-transactions/{txnId}` 는 T05-03 |
 
 ## 5. 테스트 시나리오
 | # | 시나리오 | 기대 |
 |---|---|---|
-| 1 | 입고 20 | 재고 +20, 이력 1건, quantityAfter 정확 |
-| 2 | USER 조정 | 403 |
-| 3 | 현재고보다 큰 감소 조정 | 409, 재고 불변 |
-| 4 | SALE_OUT 직접 등록 | 400 |
-| 5 | 동시 입고/감소 | 최종 수량 정확(잠금) |
+| 1 | 입고 20 | 재고 +20, 이력 1건, quantityAfter 정확 (T05-02 ✅) |
+| 2 | USER 조정 | 403 — 본문이 틀려도 403 (T05-02 ✅) |
+| 3 | 현재고보다 큰 감소 조정 | 409, 재고 불변 (T05-02 ✅) |
+| 4 | SALE_OUT 직접 등록 | 400 (T05-02 ✅) |
+| 5 | 동시 입고/감소 | 최종 수량 정확(잠금), 이력의 변동 후 수량이 순서대로 이어짐, 동시 초과 감소는 음수 없이 409 (T05-02 ✅) |
 | 6 | 안전재고 미달 필터 | 미달 옵션만 (T05-01 ✅) |
 | 7 | 상품 등록·옵션 추가 | 옵션마다 재고 행 0개 (T05-01 ✅) |
 | 8 | 재고 있는 옵션·상품 삭제 | 409 `PRODUCT_HAS_STOCK`, 삭제 안 됨 (T05-01 ✅) |

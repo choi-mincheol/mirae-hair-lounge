@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    재고 변동 이력(inventory_transaction) SQL — T05-02 (명세: docs/tables/inventory_transaction.md)
+    - 등록만 한다 (수정·삭제 SQL 은 두지 않는다 — 앱 계정 권한도 없다). 정정은 반대 방향 조정으로.
+    - 바인딩은 #{} 만 사용한다.
+-->
+<mapper namespace="com.hairlounge.mirae.domain.inventory.mapper.InventoryTransactionMapper">
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="txnId" keyColumn="txn_id">
+        INSERT INTO inventory_transaction (sku_id, txn_type, quantity, quantity_after, ref_type, ref_id,
+                                           reason_code, supplier_name, memo, created_at, created_by)
+        VALUES (#{skuId}, #{txnType}, #{quantity}, #{quantityAfter}, #{refType}, #{refId},
+                #{reasonCode}, #{supplierName}, #{memo}, #{createdAt}, #{createdBy})
+    </insert>
+</mapper>

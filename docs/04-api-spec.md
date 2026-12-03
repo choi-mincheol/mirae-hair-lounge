@@ -105,7 +105,7 @@ GET /api/v1/products?keyword=파마&categoryId=1&status=ON_SALE&page=0&size=20&s
 | GET | `/inventories` | 재고 현황 (옵션 단위, `keyword`·`categoryId`·부족 필터 `belowSafety=true`, 정렬 `skuCode`·`productName`·`quantity`) — T05-01 | 200 | 로그인 |
 | GET | `/inventories/{skuId}` | 옵션별 재고 (없거나 삭제 404 `INVENTORY_NOT_FOUND`) — T05-01 | 200 | 로그인 |
 | GET | `/inventory-transactions` | 입출고 이력 (상품·옵션/기간/유형) | 200 | 로그인 |
-| POST | `/inventory-transactions` | 입고(`INBOUND`) / 조정(`ADJUST_IN`,`ADJUST_OUT`) 등록 | 201 | 입고: 로그인 / 조정: ADMIN |
+| POST | `/inventory-transactions` | 입고(`INBOUND`) / 조정(`ADJUST_IN`,`ADJUST_OUT`) 등록 — 본문 `skuId`·`txnType`·`quantity`(1~99,999)·`reasonCode`(조정 필수)·`supplierName`(입고만)·`memo`. 판매 유형 400, 옵션 없음·삭제 404, 초과 감소 409 `INSUFFICIENT_STOCK` — T05-02 | 201 | 입고: 로그인 / 조정: ADMIN (권한을 입력 검증보다 먼저 검사 → 일반 사용자 조정은 항상 403) |
 
 ### 대시보드 (M07)
 | 메서드 | URI | 설명 | 성공 | 권한 |

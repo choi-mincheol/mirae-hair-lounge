@@ -102,4 +102,38 @@
          ORDER BY i.sku_id
            FOR UPDATE OF i
     </select>
+
+    <!--
+        입고·조정 전 재고 행 잠금 (T05-02) — 재고 행만 읽고 잠근다.
+        옵션·상품 삭제 여부는 다음 문장(isActiveSku)에서 본다: 잠금을 기다리는 동안 다른 트랜잭션이 옵션을 삭제하고 커밋하면,
+        이 문장 안에서 조인한 옵션 행은 옛 상태로 보일 수 있다. 잠근 뒤의 새 문장은 커밋된 최신 상태를 읽는다.
+        flushCache/useCache: 같은 트랜잭션에서 다시 읽어도 캐시가 아닌 DB 값을 쓰게 (S-043)
+    -->
+    <select id="lockQuantity" resultType="int" flushCache="true" useCache="false">
+        SELECT quantity
+          FROM inventory
+         WHERE sku_id = #{skuId}
+           FOR UPDATE
+    </select>
+
+    <select id="isActiveSku" resultType="boolean" flushCache="true" useCache="false">
+        SELECT EXISTS (SELECT 1
+                         FROM product_sku s
+                         JOIN product p ON p.product_id = s.product_id
+                        WHERE s.sku_id = #{skuId}
+                          AND s.is_deleted = FALSE
+                          AND p.is_deleted = FALSE)
+    </select>
+
+    <!-- 현재고 변경 — 입고면 최근 입고 일시도 -->
+    <update id="updateQuantity">
+        UPDATE inventory
+           SET quantity = #{quantity},
+        <if test="inbound">
+               last_inbound_at = #{now},
+        </if>
+               updated_at = #{now},
+               updated_by = #{updatedBy}
+         WHERE sku_id = #{skuId}
+    </update>
 </mapper>
