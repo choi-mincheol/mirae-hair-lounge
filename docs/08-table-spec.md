@@ -52,7 +52,7 @@
 |---|---|---|
 | `postgres` | DB 관리자 (설치·백업·복구) | superuser — 앱에서 사용 금지 |
 | `mirae_owner` | **스키마 소유자, Flyway 마이그레이션 전용** | `mirae` 스키마 DDL |
-| `mirae_app` | **애플리케이션 런타임** | 업무 테이블 SELECT/INSERT/UPDATE/DELETE, 시퀀스 USAGE · 로그 테이블은 **SELECT/INSERT만** |
+| `mirae_app` | **애플리케이션 런타임** | 업무 테이블 SELECT/INSERT/UPDATE/DELETE, 시퀀스 USAGE · 로그 테이블·재고 원장(`inventory_transaction`, T05-01)은 **SELECT/INSERT만** |
 
 - Spring 설정: `spring.datasource.*` = `mirae_app`, `spring.flyway.user/password` = `mirae_owner` (각각 환경변수로 주입)
 - V1 마이그레이션에서 `ALTER DEFAULT PRIVILEGES` 로 이후 생성되는 테이블에 `mirae_app` DML 권한을 자동 부여하고, 로그 테이블 생성 시 `REVOKE UPDATE, DELETE` 를 수행한다.
@@ -286,6 +286,7 @@ ISMS 2.9.4 접속기록. **1년 이상 보관**, 앱 계정은 SELECT/INSERT만 
 
 - 변경 절차: `SELECT quantity FROM inventory WHERE sku_id = ? FOR UPDATE` → 검증 → `UPDATE` + `inventory_transaction INSERT` (한 트랜잭션)
 - 여러 옵션을 한 번에 바꿀 때(판매 확정)는 **sku_id 오름차순**으로 잠가 교착(deadlock)을 막는다.
+- (T05-01 구현) 기존 옵션의 재고 행은 V5 가 수량 0 으로 채운다. 상품·옵션 삭제 전 재고 확인도 같은 순서로 잠근다 (`PRODUCT_HAS_STOCK`)
 
 ---
 
@@ -324,6 +325,8 @@ CONSTRAINT ck_inv_txn_reason CHECK (
 | `idx_inv_txn_sku_created` | (sku_id, created_at DESC) | 옵션별 이력 |
 | `idx_inv_txn_created` | (created_at) | 기간 조회 |
 | `idx_inv_txn_ref` | (ref_type, ref_id) | 판매 건 → 재고 이력 추적 |
+
+- (T05-01 구현) 제약·인덱스 이름은 `ck_inventory_transaction_*`·`idx_inventory_transaction_*` 로 풀어 쓴다. `reason_code` 허용값 CHECK, `supplier_name` 공백 금지 CHECK 추가. **앱 계정 `UPDATE`·`DELETE` 회수** (원장 위변조 방지, 2026-12-03 승인) — 확정 명세: `docs/tables/inventory_transaction.md`
 
 ---
 
@@ -494,4 +497,5 @@ CONSTRAINT ck_sales_order_cancel   CHECK (status <> 'CANCELED' OR (canceled_at I
 | 일자 | 내용 | Task |
 |---|---|---|
 | 2026-11-27 | 최초 작성 (14개 테이블, DB 계정 분리, 채번 방식 확정) | T00-01 |
+| 2026-12-03 | `inventory`·`inventory_transaction` 생성(V5): 재고 이력 앱 계정 수정·삭제 권한 회수, `reason_code`·`supplier_name` CHECK 추가, 기존 옵션 재고 행 채움 | T05-01 |
 | 2026-12-03 | **상품 + 옵션 2단 구조**: `product` 는 공통 정보(가격·안전재고·상태 → 옵션으로 이동, `last_sku_seq` 추가, 코드 16자), `product_sku`(옵션 = 재고 단위) 신설. `inventory`·`inventory_transaction`·`sales_order_item`·`customer_product_price` 의 `product_id` → `sku_id`, 판매 품목에 옵션명 스냅샷 (사용자 결정 — 색상·호수별 재고 관리) | T03-01 |

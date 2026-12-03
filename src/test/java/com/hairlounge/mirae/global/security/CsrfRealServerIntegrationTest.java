@@ -84,6 +84,9 @@ class CsrfRealServerIntegrationTest {
         redisKeys.add("auth:login-rate:127.0.0.1");
         redis.delete(redisKeys);
         for (String code : categoryCodes) {
+            // 재고 행이 옵션을 가리키므로 먼저 지운다 (T05-01). 재고 이력은 앱 계정이 지울 수 없다 — 이 흐름은 이력을 만들지 않는다
+            jdbc.update("DELETE FROM inventory WHERE sku_id IN (SELECT s.sku_id FROM product_sku s JOIN product p ON p.product_id = s.product_id "
+                    + "JOIN product_category c ON c.category_id = p.category_id WHERE c.category_code = ?)", code);
             jdbc.update("DELETE FROM product_sku WHERE product_id IN (SELECT p.product_id FROM product p "
                     + "JOIN product_category c ON c.category_id = p.category_id WHERE c.category_code = ?)", code);
             jdbc.update("DELETE FROM product WHERE category_id IN (SELECT category_id FROM product_category WHERE category_code = ?)", code);

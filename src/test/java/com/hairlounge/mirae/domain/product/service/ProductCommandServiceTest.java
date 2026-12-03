@@ -1,5 +1,6 @@
 package com.hairlounge.mirae.domain.product.service;
 
+import com.hairlounge.mirae.domain.inventory.service.InventoryCommandService;
 import com.hairlounge.mirae.domain.product.domain.ProductUnit;
 import com.hairlounge.mirae.domain.product.domain.SkuStatus;
 import com.hairlounge.mirae.domain.product.dto.ProductCategoryResponse;
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.dao.DuplicateKeyException;
 
 import java.math.BigDecimal;
@@ -32,6 +34,7 @@ import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -43,13 +46,16 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
- * {@link ProductCommandService} 단위 테스트 — 상품 등록(T03-02), 수정·판매상태·삭제·옵션(T03-03). Mapper·조회 서비스는 Mock, 고정 시계.
+ * {@link ProductCommandService} 단위 테스트 — 상품 등록(T03-02), 수정·판매상태·삭제·옵션(T03-03),
+ * 옵션 재고 행 생성·재고 있는 상품 삭제 금지(T05-01). Mapper·조회 서비스·재고 서비스는 Mock, 고정 시계.
  */
 class ProductCommandServiceTest {
 
@@ -60,8 +66,9 @@ class ProductCommandServiceTest {
     private final ProductSkuMapper skuMapper = mock(ProductSkuMapper.class);
     private final ProductCategoryMapper categoryMapper = mock(ProductCategoryMapper.class);
     private final ProductQueryService queryService = mock(ProductQueryService.class);
+    private final InventoryCommandService inventoryService = mock(InventoryCommandService.class);
     private final ProductCommandService service = new ProductCommandService(productMapper, skuMapper, categoryMapper, queryService,
-            java.time.Clock.fixed(T.toInstant(), ZoneOffset.UTC));
+            inventoryService, java.time.Clock.fixed(T.toInstant(), ZoneOffset.UTC));
 
     @BeforeEach
     void defaults() {
@@ -71,8 +78,10 @@ class ProductCommandServiceTest {
             inv.<ProductInsertParam>getArgument(0).setProductId(15L);
             return 1;
         }).given(productMapper).insert(any());
+        // 옵션 ID 는 등록 순서대로 70, 71, 72 … (옵션마다 재고 행이 만들어지는지 ID 로 확인)
+        AtomicLong nextSkuId = new AtomicLong(70L);
         willAnswer(inv -> {
-            inv.<ProductSkuInsertParam>getArgument(0).setSkuId(70L);
+            inv.<ProductSkuInsertParam>getArgument(0).setSkuId(nextSkuId.getAndIncrement());
             return 1;
         }).given(skuMapper).insert(any());
         given(queryService.detail(15L, true)).willReturn(mock(ProductResponse.class));
@@ -97,6 +106,31 @@ class ProductCommandServiceTest {
         assertThat(skus).extracting(ProductSkuInsertParam::getSortOrder).containsExactly(0, 1, 2);
         assertThat(skus).extracting(ProductSkuInsertParam::getProductId).containsOnly(15L);
         assertThat(result).isSameAs(queryService.detail(15L, true));
+    }
+
+    @Test
+    @DisplayName("등록: 옵션을 하나 넣을 때마다 그 옵션의 재고 행(0개)을 만든다 — 옵션 등록 직후, 같은 트랜잭션 (T05-01)")
+    void createOpensStockPerSku() {
+        given(categoryMapper.nextProductSeq(2L)).willReturn(1);
+
+        service.create(ACTOR, request(null, sku(null, "6N"), sku(null, "7N")));
+
+        InOrder order = inOrder(skuMapper, inventoryService);
+        order.verify(skuMapper).insert(any());
+        order.verify(inventoryService).openStock(70L, ACTOR);
+        order.verify(skuMapper).insert(any());
+        order.verify(inventoryService).openStock(71L, ACTOR);
+        verify(inventoryService, times(2)).openStock(anyLong(), anyLong());
+    }
+
+    @Test
+    @DisplayName("등록: 코드 중복으로 옵션 등록이 실패하면 재고 행을 만들지 않는다 (409, 트랜잭션 전체 롤백)")
+    void createDuplicateOpensNoStock() {
+        given(categoryMapper.nextProductSeq(2L)).willReturn(1);
+        willThrow(new DuplicateKeyException("uk_product_sku_code")).given(skuMapper).insert(any());
+
+        expect(() -> service.create(ACTOR, request(null, sku(null, "6N"))), ErrorCode.PRODUCT_CODE_DUPLICATED);
+        verify(inventoryService, never()).openStock(anyLong(), anyLong());
     }
 
     @Test
@@ -307,6 +341,7 @@ class ProductCommandServiceTest {
         verify(skuMapper, never()).updateStatusByProduct(anyLong(), any(), any(), anyLong());
         verify(productMapper, never()).softDelete(anyLong(), any(), anyLong());
         verify(skuMapper, never()).insert(any());
+        verifyNoInteractions(inventoryService);
     }
 
     @Test
@@ -346,6 +381,10 @@ class ProductCommandServiceTest {
         assertThat(param.getSafetyStock()).isZero();
         assertThat(created.skuId()).isEqualTo(77L);
         assertThat(created.product()).isSameAs(queryService.detail(15L, true));
+        // 새 옵션의 재고 행 (T05-01)
+        InOrder order = inOrder(skuMapper, inventoryService);
+        order.verify(skuMapper).insert(any());
+        order.verify(inventoryService).openStock(77L, ACTOR);
     }
 
     @Test
@@ -462,6 +501,42 @@ class ProductCommandServiceTest {
 
         verify(skuMapper).softDelete(2L, T, ACTOR);
         verify(skuMapper, times(1)).softDelete(anyLong(), any(), anyLong());
+        // 재고 확인은 삭제할 옵션만, 삭제 전에 (마지막 옵션·없는 옵션은 확인까지 가지 않는다)
+        InOrder order = inOrder(inventoryService, skuMapper);
+        order.verify(inventoryService).ensureNoStock(List.of(2L));
+        order.verify(skuMapper).softDelete(2L, T, ACTOR);
+        verify(inventoryService, times(1)).ensureNoStock(any());
+    }
+
+    @Test
+    @DisplayName("상품 삭제: 남은 옵션 모두의 재고를 확인한 뒤 논리 삭제 / 재고가 있으면 409 PRODUCT_HAS_STOCK, 옵션·상품 모두 그대로 (T05-01)")
+    void deleteChecksStock() {
+        lockAs(15L, "CLR-0001");
+        lockAs(16L, "CLR-0002");
+        given(skuMapper.findByProductIds(List.of(15L))).willReturn(List.of(skuRow(1L, "6N", 0), skuRow(2L, "7N", 1)));
+        given(skuMapper.findByProductIds(List.of(16L))).willReturn(List.of(skuRow(3L, null, 0)));
+        willThrow(new BusinessException(ErrorCode.PRODUCT_HAS_STOCK)).given(inventoryService).ensureNoStock(List.of(3L));
+
+        service.delete(ACTOR, 15L);
+        expect(() -> service.delete(ACTOR, 16L), ErrorCode.PRODUCT_HAS_STOCK);
+
+        InOrder order = inOrder(inventoryService, skuMapper, productMapper);
+        order.verify(inventoryService).ensureNoStock(List.of(1L, 2L));
+        order.verify(skuMapper).softDeleteByProduct(15L, T, ACTOR);
+        order.verify(productMapper).softDelete(15L, T, ACTOR);
+        verify(skuMapper, never()).softDeleteByProduct(eq(16L), any(), anyLong());
+        verify(productMapper, never()).softDelete(eq(16L), any(), anyLong());
+    }
+
+    @Test
+    @DisplayName("옵션 삭제: 재고가 남은 옵션이면 409 PRODUCT_HAS_STOCK, 삭제하지 않는다 (T05-01)")
+    void deleteSkuWithStock() {
+        lockAs(15L, "CLR-0001");
+        given(skuMapper.findByProductIds(List.of(15L))).willReturn(List.of(skuRow(1L, "6N", 0), skuRow(2L, "7N", 1)));
+        willThrow(new BusinessException(ErrorCode.PRODUCT_HAS_STOCK)).given(inventoryService).ensureNoStock(List.of(1L));
+
+        expect(() -> service.deleteSku(ACTOR, 15L, 1L), ErrorCode.PRODUCT_HAS_STOCK);
+        verify(skuMapper, never()).softDelete(anyLong(), any(), anyLong());
     }
 
     // ===== 도우미 =====

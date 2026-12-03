@@ -165,6 +165,7 @@ src/main/resources
 - embedded-postgres 사용 범위: 테스트 + **로컬 개발 실행** (2026-12-01 사용자 승인) — 의존성 범위 `testAndDevelopmentOnly`(+ `compileOnly`): IntelliJ 실행·`bootRun`·테스트에는 포함, 운영 jar(bootJar)는 자동 제외. 운영 소스의 개발 DB 설정은 `@Profile("local")` + `@ConditionalOnClass` + `mirae.dev-db.enabled` 로 운영에서 비활성
 - T03-01 (2026-12-03 사용자 승인): **DB 스키마 V3** — `product_category`·`product`·`product_sku`(상품 + 옵션 2단 구조, 옵션 = 재고 단위, 옵션 코드 `상품코드-순번`) + 기본 카테고리 8개 / **보안 설정** — M03 변경 요청(POST·PUT·PATCH·DELETE `/api/v1/product-categories/**`, `/api/v1/products/**`)을 `SecurityConfig` URL 규칙에서도 ADMIN 으로 제한 (조회는 로그인 사용자)
 - T04-01 (2026-12-03 사용자 승인): **DB 스키마 V4** — `customer` 테이블 + `customer_code_seq` 시퀀스(코드 `C-0001` 채번), 사업자번호 부분 유일 인덱스 / 결정: 원문 연락처 조회(`unmask`)는 로그인 사용자 누구나, `audit_log`(T08-01) 전까지 애플리케이션 로그에 기록
+- T05-01 (2026-12-03 사용자 승인): **DB 스키마 V5** — `inventory`(옵션당 1행, 수량 0 이상)·`inventory_transaction`(재고 원장, 판매 건·조정 사유 CHECK) + 기존 옵션 재고 행 채움 / 결정: ① 재고 이력은 앱 계정의 `UPDATE`·`DELETE` 권한 회수(수정·삭제 불가, 정정은 반대 방향 조정) ② 재고 금액(매입가 기준, 관리자)은 T05-04 화면 때
 - T04-02 (2026-12-03 사용자 승인): **보안 설정** — M04 상태 변경·삭제(PATCH·DELETE `/api/v1/customers/**`)를 `SecurityConfig` URL 규칙(`CUSTOMER_MENU_APIS`)에서도 ADMIN 으로 제한 (조회·등록·수정은 로그인 사용자, S-042)
 - Git 커밋 작성자: 개인 계정 (저장소 로컬 설정, 회사 계정 사용 금지)
 - Lombok: **미사용 확정** (2026-11-27 사용자 승인) — DTO·값 객체는 `record`, 그 외 클래스는 생성자/접근자를 직접 작성

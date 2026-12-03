@@ -70,6 +70,8 @@ public enum ErrorCode {
     PRODUCT_SKU_NOT_FOUND(HttpStatus.NOT_FOUND, "옵션 없음", "요청한 옵션을 찾을 수 없습니다."),
     /** 없는(또는 삭제된) 거래처 (T04-01) */
     CUSTOMER_NOT_FOUND(HttpStatus.NOT_FOUND, "거래처 없음", "요청한 거래처를 찾을 수 없습니다."),
+    /** 없는(또는 삭제된) 옵션의 재고 (T05-01) */
+    INVENTORY_NOT_FOUND(HttpStatus.NOT_FOUND, "재고 없음", "요청한 옵션의 재고를 찾을 수 없습니다."),
     /** URL 은 있으나 지원하지 않는 HTTP 메서드로 요청한 경우 (예: 조회 전용 URL 에 DELETE) */
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "지원하지 않는 요청 방식", "지원하지 않는 요청 방식입니다."),
     /** 지원하지 않는 Content-Type 으로 본문을 보낸 경우 (예: JSON API 에 form 데이터 전송) */
@@ -109,6 +111,8 @@ public enum ErrorCode {
             "옵션명이 없는 기존 옵션이 있습니다. 기존 옵션에 옵션명을 먼저 붙인 뒤 옵션을 추가해 주세요."),
     /** 삭제되지 않은 다른 거래처가 이미 쓰는 사업자등록번호 (T04-01, F-CUS-01) */
     BUSINESS_NO_DUPLICATED(HttpStatus.CONFLICT, "사업자번호 중복", "이미 등록된 사업자등록번호입니다. 거래처 목록에서 확인해 주세요."),
+    /** 재고가 남은 상품·옵션 삭제 (T05-01, F-PRD-06) — 먼저 재고 조정으로 0 개를 만든다. 실제 문구에는 옵션 코드·수량을 담는다 */
+    PRODUCT_HAS_STOCK(HttpStatus.CONFLICT, "재고 있음", "재고가 남아 있어 삭제할 수 없습니다. 재고 조정으로 0 개를 만든 뒤 삭제해 주세요."),
 
     // ===== 500 =====
     /** 예상하지 못한 서버 오류. 원인은 서버 로그에만 남기고 사용자에게는 일반 문구만 보여준다. (ISMS W-6) */

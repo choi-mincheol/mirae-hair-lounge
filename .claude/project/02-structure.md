@@ -1,6 +1,6 @@
 # 02. 현재 코드 구조
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-03, T04-03 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-03, T05-01 완료 시점)
 > **언제 읽나**: 작업 시작 시 — 어디에 무엇이 있는지, 새 파일을 어디에 둘지
 > **언제 고치나**: 새 패키지·주요 파일이 생기거나 옮겨질 때 — 코드와 같은 커밋에서. 목차: [README.md](README.md) · 갱신 규칙: [../harness/maintenance.md](../harness/maintenance.md)
 
@@ -31,7 +31,7 @@ com.hairlounge.mirae
    ├─ product/   상품 메뉴 (M03) — 상품 + 옵션(SKU) 2단 구조, 재고 단위는 옵션 (docs/menus/M03-product.md 0장)
    │   api/ ProductCategoryApiController(/api/v1/product-categories) · ProductApiController(/api/v1/products) — 조회 로그인, 변경 ADMIN
    │   web/ ProductPageController(/products, /products/categories — 로그인 사용자, 관리 기능은 템플릿에서 ADMIN 만)
-   │   service/ ProductCategoryQueryService · ProductCategoryCommandService · ProductQueryService · ProductCommandService(등록·채번·수정·삭제·옵션) · ProductSkuCreated
+   │   service/ ProductCategoryQueryService · ProductCategoryCommandService · ProductQueryService · ProductCommandService(등록·채번·수정·삭제·옵션 — 옵션 생성 시 재고 행, 삭제 전 재고 확인은 InventoryCommandService) · ProductSkuCreated
    │   mapper/ ProductCategoryMapper · ProductMapper · ProductSkuMapper · *InsertParam · ProductRow · ProductSkuRow · ProductSearchCondition
    │   domain/ ProductUnit · SkuStatus · ProductSortColumn     dto/ 요청·응답 record (ProductCategoryResponse 는 Mapper 가 바로 매핑, SkuResponse 매입가는 관리자만)
    ├─ customer/  거래처 메뉴 (M04) — 개인정보(대표자명·휴대폰) 마스킹, 원문 조회는 기록
@@ -40,16 +40,21 @@ com.hairlounge.mirae
    │   service/ CustomerQueryService(목록 마스킹·상세·원문 조회 기록) · CustomerCommandService(등록·코드 채번·수정·상태·논리 삭제, 번호 숫자만)
    │   mapper/ CustomerMapper · CustomerInsertParam · CustomerValues(정리된 입력, 수정용) · CustomerRow(원문, toString 마스킹) · CustomerSearchCondition
    │   domain/ CustomerStatus · CustomerSortColumn     dto/ CustomerInput(등록·수정 공통 항목) · CustomerCreateRequest · CustomerUpdateRequest · CustomerStatusRequest · CustomerSummaryResponse(목록) · CustomerResponse(상세)
+   ├─ inventory/ 재고 메뉴 (M06) — 옵션(SKU)별 현재고(inventory) + 재고 원장(inventory_transaction, 앱 수정·삭제 불가)
+   │   api/ InventoryApiController(/api/v1/inventories — 조회 로그인 사용자, 입고·조정 등록은 T05-02)
+   │   service/ InventoryQueryService(현황·상세) · InventoryCommandService(openStock 옵션 재고 행 생성, ensureNoStock 삭제 전 잠금 확인 — 상품 서비스가 호출)
+   │   mapper/ InventoryMapper · InventorySearchCondition · InventoryStock(잠근 행 수량)
+   │   domain/ InventoryTxnType(증감 방향) · InventoryRefType · InventoryReasonCode · InventorySortColumn     dto/ InventoryResponse(옵션 단위, Mapper 가 바로 매핑, 매입가 없음)
    └─ dashboard/ web/DashboardController
 
 src/main/resources
 ├─ application.yml (공통·mirae.* 정책값) / application-local.yml / application-prod.yml
-├─ db/migration/  V1__create_schema.sql · V2__create_app_user_and_login_history.sql · V3__create_product_and_category.sql · V4__create_customer.sql
-├─ mapper/{auth,user,product,customer}/*.xml
+├─ db/migration/  V1__create_schema.sql · V2__create_app_user_and_login_history.sql · V3__create_product_and_category.sql · V4__create_customer.sql · V5__create_inventory.sql
+├─ mapper/{auth,user,product,customer,inventory}/*.xml
 ├─ templates/ fragments/layout.html · auth/login · dashboard/index · user/password · user/admin-users · product/products·categories · customer/customers · error/4xx·5xx
 └─ static/ css/app.css(섹션 번호로 구분) · js/common/{api,notify,ui}.js · js/{auth,dashboard,user,product,customer}/*.js
 ```
 
-**구현된 테이블**: `app_user`, `password_history`, `login_history`, `product_category`(기본 8개), `product`, `product_sku`, `customer`(+ 시퀀스 `customer_code_seq`) (명세: `docs/tables/`). 나머지는 `docs/08-table-spec.md` 의 설계 기준.
+**구현된 테이블**: `app_user`, `password_history`, `login_history`, `product_category`(기본 8개), `product`, `product_sku`, `customer`(+ 시퀀스 `customer_code_seq`), `inventory`, `inventory_transaction`(앱 계정 조회·등록만) (명세: `docs/tables/`). 나머지는 `docs/08-table-spec.md` 의 설계 기준.
 
 ---

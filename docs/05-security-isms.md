@@ -51,7 +51,7 @@
 |---|---|---|---|:-:|
 | L-1 | 접속기록 | 로그인/로그아웃/실패/잠금: 계정, 일시, 접속지(IP), 수행업무 — **1년 이상 보관** — T01-08: `LoginHistoryRecorder`(별도 트랜잭션) 가 LOGIN_SUCCESS·LOGIN_FAIL(사유)·ACCOUNT_LOCKED·LOGOUT·TOKEN_REUSE 를 `login_history` 에 IP·브라우저와 저장, 앱 계정 수정·삭제 불가(L-3). 보관기간 정리 스크립트·조회 화면은 T08 | T01-08 | ✅ |
 | L-2 | 감사 로그 | 등록/수정/삭제/권한변경/재고조정/다운로드 기록 | T08-01 | ⬜ |
-| L-3 | 로그 위변조 방지 | 앱 DB 계정은 로그 테이블 INSERT/SELECT만 권한(`login_history` ✅ T01-01 — `UPDATE`·`DELETE` 회수, `UserSchemaTest`), 백업 시 함께 보관 | T08-01 | ⬜ |
+| L-3 | 로그 위변조 방지 | 앱 DB 계정은 로그 테이블 INSERT/SELECT만 권한(`login_history` ✅ T01-01 — `UPDATE`·`DELETE` 회수, `UserSchemaTest`), 재고 원장 `inventory_transaction` 도 같은 방식 ✅ T05-01 (`InventorySchemaTest`), 백업 시 함께 보관 | T08-01 | ⬜ |
 | L-4 | 민감정보 로그 금지 | 비밀번호·토큰·쿠키 로그 출력 금지, 개인정보 마스킹 | 전 task | ⬜ |
 | L-5 | 접속기록 점검 | 관리자 화면에서 월 1회 이상 점검 (비정상 실패 다수 강조 표시) | T08-02 | ⬜ |
 

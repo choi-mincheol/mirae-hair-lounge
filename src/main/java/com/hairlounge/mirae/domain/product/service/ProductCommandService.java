@@ -1,5 +1,6 @@
 package com.hairlounge.mirae.domain.product.service;
 
+import com.hairlounge.mirae.domain.inventory.service.InventoryCommandService;
 import com.hairlounge.mirae.domain.product.dto.ProductCategoryResponse;
 import com.hairlounge.mirae.domain.product.dto.ProductCreateRequest;
 import com.hairlounge.mirae.domain.product.dto.ProductResponse;
@@ -42,7 +43,7 @@ import java.util.Set;
  *   <li>사용 안 함 카테고리에는 등록할 수 없다 (400) — 화면 선택 목록에서도 빠져 있다</li>
  *   <li>코드 자동 채번: 상품 {@code 카테고리코드-0001}(카테고리의 마지막 번호 + 1), 옵션 {@code 상품코드-01}, 기본 옵션은 상품코드 그대로.
  *       직접 입력한 코드와 겹치는 번호는 건너뛴다. 삭제된 상품·옵션의 코드도 다시 쓰지 않는다 (409 {@code PRODUCT_CODE_DUPLICATED})</li>
- *   <li>옵션별 재고 행(0개) 생성은 재고 테이블이 생기는 T05-01 에서 이 메서드에 붙인다</li>
+ *   <li>옵션마다 재고 행(0개)을 같은 트랜잭션에서 만든다 ({@link InventoryCommandService#openStock}, T05-01) — 옵션 추가도 같다</li>
  * </ul>
  *
  * <p><b>수정·판매상태·삭제·옵션 규칙</b> (T03-03 — F-PRD-04~06)</p>
@@ -54,7 +55,8 @@ import java.util.Set;
  *       코드는 {@code 상품코드-(상품의 마지막 순번 + 1)}, 정렬은 맨 뒤</li>
  *   <li>옵션 수정: 옵션명은 상품의 유일한 옵션일 때만 비울 수 있다</li>
  *   <li>삭제는 논리 삭제. 마지막 남은 옵션은 옵션만 삭제할 수 없다 409 {@code PRODUCT_SKU_REQUIRED}.
- *       재고가 있으면 삭제 불가(409 {@code PRODUCT_HAS_STOCK})는 재고 테이블이 생기는 T05-01 에서 붙인다</li>
+ *       재고가 남은 상품·옵션은 삭제 불가 409 {@code PRODUCT_HAS_STOCK} — 재고 행을 잠근 뒤 확인한다
+ *       ({@link InventoryCommandService#ensureNoStock}, T05-01)</li>
  * </ul>
  *
  * <p>감사 로그는 T08-01 에서 연결한다 — 지금은 애플리케이션 로그에 누가 무엇을 했는지 남긴다.</p>
@@ -78,14 +80,17 @@ public class ProductCommandService {
     private final ProductSkuMapper skuMapper;
     private final ProductCategoryMapper categoryMapper;
     private final ProductQueryService queryService;
+    private final InventoryCommandService inventoryService;
     private final Clock clock;
 
     public ProductCommandService(ProductMapper productMapper, ProductSkuMapper skuMapper,
-                                 ProductCategoryMapper categoryMapper, ProductQueryService queryService, Clock clock) {
+                                 ProductCategoryMapper categoryMapper, ProductQueryService queryService,
+                                 InventoryCommandService inventoryService, Clock clock) {
         this.productMapper = productMapper;
         this.skuMapper = skuMapper;
         this.categoryMapper = categoryMapper;
         this.queryService = queryService;
+        this.inventoryService = inventoryService;
         this.clock = clock;
     }
 
@@ -116,8 +121,11 @@ public class ProductCommandService {
             productMapper.insert(product);
             for (int i = 0; i < drafts.size(); i++) {
                 SkuDraft d = drafts.get(i);
-                skuMapper.insert(new ProductSkuInsertParam(product.getProductId(), d.code, d.optionName, d.purchasePrice,
-                        d.salePrice, d.safetyStock, i, actorId));
+                ProductSkuInsertParam sku = new ProductSkuInsertParam(product.getProductId(), d.code, d.optionName, d.purchasePrice,
+                        d.salePrice, d.safetyStock, i, actorId);
+                skuMapper.insert(sku);
+                // 옵션마다 재고 행 1개 (수량 0) — 같은 트랜잭션 (T05-01)
+                inventoryService.openStock(sku.getSkuId(), actorId);
             }
         } catch (DuplicateKeyException e) {
             // 위의 확인과 등록 사이에 같은 코드·옵션명이 먼저 등록된 경우 (동시 요청).
@@ -168,10 +176,12 @@ public class ProductCommandService {
     /**
      * 상품과 그 옵션을 논리 삭제한다. 코드는 남아 다시 쓰이지 않는다.
      *
-     * @throws BusinessException 404 상품 없음
+     * @throws BusinessException 404 상품 없음 / 409 {@code PRODUCT_HAS_STOCK} 재고가 남은 옵션이 있음
      */
     public void delete(long actorId, long productId) {
         String productCode = lockProduct(productId);
+        // 남은 옵션 모두의 재고가 0 이어야 한다 (재고 행을 잠근 뒤 확인 — T05-01)
+        inventoryService.ensureNoStock(skuMapper.findByProductIds(List.of(productId)).stream().map(ProductSkuRow::skuId).toList());
         OffsetDateTime now = now();
         skuMapper.softDeleteByProduct(productId, now, actorId);
         productMapper.softDelete(productId, now, actorId);
@@ -211,6 +221,8 @@ public class ProductCommandService {
             throw new BusinessException(violates(e, OPTION_UNIQUE_INDEX)
                     ? ErrorCode.PRODUCT_OPTION_DUPLICATED : ErrorCode.PRODUCT_CODE_DUPLICATED);
         }
+        // 새 옵션의 재고 행 (수량 0) — 같은 트랜잭션 (T05-01)
+        inventoryService.openStock(param.getSkuId(), actorId);
         log.info("옵션 추가: productId={}, skuId={}, code={}, by={}", productId, param.getSkuId(), skuCode, actorId);
         return new ProductSkuCreated(param.getSkuId(), queryService.detail(productId, true));
     }
@@ -257,7 +269,7 @@ public class ProductCommandService {
     /**
      * 옵션을 논리 삭제한다. 옵션명은 다시 쓸 수 있고 코드는 다시 쓰이지 않는다.
      *
-     * @throws BusinessException 404 상품·옵션 없음 / 409 {@code PRODUCT_SKU_REQUIRED} 마지막 옵션
+     * @throws BusinessException 404 상품·옵션 없음 / 409 {@code PRODUCT_SKU_REQUIRED} 마지막 옵션 / 409 {@code PRODUCT_HAS_STOCK} 재고 남음
      */
     public void deleteSku(long actorId, long productId, long skuId) {
         lockProduct(productId);
@@ -266,6 +278,7 @@ public class ProductCommandService {
         if (skus.size() <= 1) {
             throw new BusinessException(ErrorCode.PRODUCT_SKU_REQUIRED);
         }
+        inventoryService.ensureNoStock(List.of(skuId));
         skuMapper.softDelete(skuId, now(), actorId);
         log.info("옵션 삭제: productId={}, skuId={}, code={}, by={}", productId, skuId, target.skuCode(), actorId);
     }

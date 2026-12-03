@@ -84,6 +84,9 @@ class ProductIntegrationTest {
 
     @AfterEach
     void cleanUp() {
+        // 재고 행이 옵션을 가리키므로 먼저 지운다 (T05-01). 재고 이력은 앱 계정이 지울 수 없다 — 이 테스트는 이력을 만들지 않는다
+        jdbc.update("DELETE FROM inventory WHERE sku_id IN (SELECT s.sku_id FROM product_sku s JOIN product p ON p.product_id = s.product_id "
+                + "WHERE p.category_id = ?)", categoryId);
         jdbc.update("DELETE FROM product_sku WHERE product_id IN (SELECT product_id FROM product WHERE category_id = ?)", categoryId);
         jdbc.update("DELETE FROM product WHERE category_id = ?", categoryId);
         jdbc.update("DELETE FROM product_category WHERE category_id = ?", categoryId);

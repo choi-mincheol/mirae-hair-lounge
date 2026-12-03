@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    현재고(inventory) SQL — T05-01 (명세: docs/tables/inventory.md, 설계: docs/menus/M06-inventory.md F-INV-01)
+    - 바인딩은 #{} 만 사용한다. 정렬 컬럼은 InventorySortColumn enum 을 <choose> 로 바꾼다 (${} 금지 — SQL Injection 방지).
+    - 현황은 삭제되지 않은 상품의 삭제되지 않은 옵션만. 판매중지 옵션은 포함한다 (판매중지 상품도 입고할 수 있다).
+-->
+<mapper namespace="com.hairlounge.mirae.domain.inventory.mapper.InventoryMapper">
+
+    <!-- 옵션을 만들 때 수량 0 으로 (최근 입고 일시 없음) -->
+    <insert id="insertInitial">
+        INSERT INTO inventory (sku_id, quantity, updated_by)
+        VALUES (#{skuId}, 0, #{updatedBy})
+    </insert>
+
+    <!-- 재고 현황 한 줄 = 옵션 하나 (InventoryResponse 생성자 인자 이름과 같은 별칭) -->
+    <sql id="rowColumns">
+        s.sku_id, s.sku_code, p.product_id, p.product_code, p.product_name, s.option_name,
+        c.category_id, c.category_name, p.unit, i.quantity, s.safety_stock,
+        (i.quantity &lt; s.safety_stock) AS below_safety,
+        i.last_inbound_at, s.status AS sku_status
+    </sql>
+
+    <sql id="fromJoins">
+          FROM inventory i
+          JOIN product_sku s ON s.sku_id = i.sku_id
+          JOIN product p ON p.product_id = s.product_id
+          JOIN product_category c ON c.category_id = p.category_id
+    </sql>
+
+    <!--
+        검색 조건 (F-INV-01)
+        - 검색어: 상품명·상품코드·옵션명·옵션 코드 부분 일치 (이스케이프는 서비스에서 마침)
+        - 안전재고 미달: 현재고 < 안전재고 (안전재고 0 이면 미달이 아니다)
+        - record 조건은 <if test> 에서 메서드 호출 형태로 읽는다 (S-012)
+    -->
+    <sql id="searchWhere">
+        <where>
+            s.is_deleted = FALSE
+            AND p.is_deleted = FALSE
+            <if test="cond.keywordPattern() != null">
+                AND (p.product_name ILIKE '%' || #{cond.keywordPattern} || '%' ESCAPE '\'
+                     OR p.product_code ILIKE '%' || #{cond.keywordPattern} || '%' ESCAPE '\'
+                     OR s.option_name ILIKE '%' || #{cond.keywordPattern} || '%' ESCAPE '\'
+                     OR s.sku_code ILIKE '%' || #{cond.keywordPattern} || '%' ESCAPE '\')
+            </if>
+            <if test="cond.categoryId() != null">
+                AND p.category_id = #{cond.categoryId}
+            </if>
+            <if test="cond.belowSafety()">
+                AND i.quantity &lt; s.safety_stock
+            </if>
+        </where>
+    </sql>
+
+    <!-- 현황 한 페이지 — 같은 값이면 옵션 ID 로 순서 고정. 상품명 정렬은 상품 안의 옵션 순서까지 -->
+    <select id="search" resultType="com.hairlounge.mirae.domain.inventory.dto.InventoryResponse">
+        SELECT <include refid="rowColumns"/>
+        <include refid="fromJoins"/>
+        <include refid="searchWhere"/>
+         ORDER BY
+        <choose>
+            <when test="sort.column().name() == 'PRODUCT_NAME'">p.product_name</when>
+            <when test="sort.column().name() == 'QUANTITY'">i.quantity</when>
+            <otherwise>s.sku_code</otherwise>
+        </choose>
+        <choose>
+            <when test="sort.direction().name() == 'DESC'">DESC</when>
+            <otherwise>ASC</otherwise>
+        </choose>
+        <if test="sort.column().name() == 'PRODUCT_NAME'">
+             , p.product_id ASC, s.sort_order ASC
+        </if>
+         , s.sku_id ASC
+         LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT count(*)
+        <include refid="fromJoins"/>
+        <include refid="searchWhere"/>
+    </select>
+
+    <select id="findBySkuId" resultType="com.hairlounge.mirae.domain.inventory.dto.InventoryResponse">
+        SELECT <include refid="rowColumns"/>
+        <include refid="fromJoins"/>
+         WHERE i.sku_id = #{skuId}
+           AND s.is_deleted = FALSE
+           AND p.is_deleted = FALSE
+    </select>
+
+    <!--
+        재고 행 잠금 (삭제 전 재고 확인 등) — 옵션 ID 오름차순으로 잠가 교착을 막는다.
+        FOR UPDATE OF i: 재고 행만 잠근다 (옵션 행은 조회만)
+    -->
+    <select id="lockBySkuIds" resultType="com.hairlounge.mirae.domain.inventory.mapper.InventoryStock">
+        SELECT i.sku_id, s.sku_code, i.quantity
+          FROM inventory i
+          JOIN product_sku s ON s.sku_id = i.sku_id
+         WHERE i.sku_id IN
+        <foreach collection="skuIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+         ORDER BY i.sku_id
+           FOR UPDATE OF i
+    </select>
+</mapper>

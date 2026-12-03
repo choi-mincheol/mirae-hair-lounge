@@ -171,7 +171,8 @@ PATCH /api/v1/products/15/skus/31  { "status": "STOPPED" }
 - 옵션 삭제: 마지막 남은 옵션은 409 `PRODUCT_SKU_REQUIRED`. 삭제된 옵션명은 다시 쓸 수 있고 코드는 다시 쓰이지 않는다
 - 상품 삭제: 상품과 모든 옵션을 논리 삭제, 목록·상세에서 사라짐. 상품코드는 다시 쓰이지 않는다
 - 같은 상품에 대한 변경은 상품 행을 잠그고 처리한다 (동시에 옵션 두 개를 지워도 "옵션 최소 1개" 유지)
-- 재고 있는 상품·옵션 삭제 금지(409 `PRODUCT_HAS_STOCK`)는 **T05-01** 에서 붙인다
+- 재고 있는 상품·옵션 삭제 금지 409 `PRODUCT_HAS_STOCK` (T05-01 구현) — 재고 행을 잠근 뒤 확인, 문구에 남은 옵션 코드·수량. 먼저 재고 조정으로 0 개를 만든다
+- 상품 등록·옵션 추가 때 옵션마다 재고 행(0개)이 함께 만들어진다 (T05-01)
 
 | 필드 | 검증 |
 |---|---|
@@ -188,7 +189,7 @@ PATCH /api/v1/products/15/skus/31  { "status": "STOPPED" }
 ### 오류 코드
 `CATEGORY_NOT_FOUND`(404), `CATEGORY_CODE_DUPLICATED`(409), `CATEGORY_NAME_DUPLICATED`(409), `CATEGORY_IN_USE`(409) — T03-01
 `PRODUCT_NOT_FOUND`(404), `PRODUCT_CODE_DUPLICATED`(409), `PRODUCT_OPTION_DUPLICATED`(409) — T03-02
-`PRODUCT_SKU_NOT_FOUND`(404), `PRODUCT_SKU_REQUIRED`(409), `PRODUCT_OPTION_NAME_REQUIRED`(409) — T03-03 / `PRODUCT_HAS_STOCK`(409) — 재고 테이블이 생기는 T05-01
+`PRODUCT_SKU_NOT_FOUND`(404), `PRODUCT_SKU_REQUIRED`(409), `PRODUCT_OPTION_NAME_REQUIRED`(409) — T03-03 / `PRODUCT_HAS_STOCK`(409) — T05-01
 
 ## 4. 테스트 시나리오
 | # | 시나리오 | 기대 |

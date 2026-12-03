@@ -19,6 +19,8 @@
 | 5 | `product` | 상품 (공통 정보) | 상품 | V3 | T03-01 | [product.md](product.md) |
 | 6 | `product_sku` | 상품 옵션 (재고 단위) | 상품 | V3 | T03-01 | [product_sku.md](product_sku.md) |
 | 7 | `customer` | 거래처(미용실) | 거래처 | V4 | T04-01 | [customer.md](customer.md) |
+| 8 | `inventory` | 현재고 | 재고 | V5 | T05-01 | [inventory.md](inventory.md) |
+| 9 | `inventory_transaction` | 재고 변동 이력 (원장, 앱 수정·삭제 불가) | 재고 | V5 | T05-01 | [inventory_transaction.md](inventory_transaction.md) |
 
 ## 공통 규칙 (상세: `../08-table-spec.md` 0장)
 
@@ -29,7 +31,7 @@
 | 일시 | `TIMESTAMPTZ` (DB 는 UTC 저장, 화면은 Asia/Seoul) |
 | 코드값 | `VARCHAR(n)` + `CHECK` — Java enum 이름과 동일한 대문자 영문 |
 | 제약 이름 | `pk_{테이블}`, `uk_{테이블}_{컬럼}`, `fk_{테이블}_{대상}`, `ck_{테이블}_{컬럼}`, `idx_{테이블}_{용도}` |
-| 권한 | 앱 계정(`mirae_app`)은 DML 만 (V1 기본 권한). 로그 테이블은 `UPDATE`·`DELETE` 회수 |
+| 권한 | 앱 계정(`mirae_app`)은 DML 만 (V1 기본 권한). 로그 테이블·재고 이력(원장)은 `UPDATE`·`DELETE` 회수 |
 | 코멘트 | 모든 테이블·컬럼에 한글 `COMMENT ON` |
 
 ## 문서 양식

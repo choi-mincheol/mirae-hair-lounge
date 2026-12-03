@@ -1,6 +1,6 @@
 # 03. 공통 부품 — 새로 만들지 말고 이것을 쓴다
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-03, T04-03 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-03, T05-01 완료 시점)
 > **언제 읽나**: 구현 전 (매 기능 개발) — 같은 기능을 다시 만들지 않기 위해
 > **언제 고치나**: 새 공통 부품·패턴을 만들거나 사용법이 바뀔 때 — 코드와 같은 커밋에서. 목차: [README.md](README.md) · 갱신 규칙: [../harness/maintenance.md](../harness/maintenance.md)
 
@@ -49,6 +49,9 @@
 - **부모 행이 없는 코드 채번**(거래처 `C-0001`): DB 시퀀스 `SELECT nextval('…')` — 같은 이유로 `flushCache="true" useCache="false"` 필수(S-043). 롤백된 번호는 비고 재사용하지 않는다 (본보기: `CustomerMapper#nextCodeSeq`, `CustomerCommandService.nextCode`)
 - **숫자만 저장하는 번호**(전화·사업자번호): 요청 DTO 정규식은 하이픈 선택·빈 문자열 허용(`^$|…`), 서비스가 숫자만 남겨(빈 값 null) 저장, DB CHECK 가 숫자 형식 강제, 응답에서 `Masking.format…` 로 하이픈 표시 (본보기: `CustomerCreateRequest`)
 - **등록·수정 요청의 항목이 같으면**: 두 record 가 같은 인터페이스(접근자)를 구현하게 해 서비스의 정리 로직을 하나로 (본보기: `CustomerInput`, `CustomerCommandService.normalize`). 수정 시 유일값 중복 확인은 자기 자신 제외(`excludeCustomerId`)
+- **여러 행을 잠그고 판단**(재고 등): `SELECT … WHERE id IN (<foreach>) ORDER BY id FOR UPDATE OF 별칭` — ID 오름차순으로 잠가 교착 방지, 조인한 다른 테이블은 잠그지 않게 `OF`. 결과를 받아 판단 (본보기: `InventoryMapper#lockBySkuIds`, `InventoryCommandService.ensureNoStock`)
+- **다른 도메인의 부속 행**(옵션 → 재고 행): 그 도메인의 서비스 메서드를 호출해 같은 트랜잭션에서 만든다 — 다른 도메인 Mapper 를 직접 쓰지 않는다 (본보기: `ProductCommandService.create` → `InventoryCommandService.openStock`)
+- **재고 수량은 `inventory` 한 곳**, 증감은 반드시 이력(`inventory_transaction`) 1건과 같은 트랜잭션 — 이력은 앱이 고치거나 지울 수 없다(정정은 반대 방향 조정). 증감 방향은 `InventoryTxnType.increases()` (T05-02 부터 사용)
 - 마스터 데이터는 물리 삭제 대신 상태값/`is_deleted`
 
 ## 6. 화면 (Thymeleaf + JS)

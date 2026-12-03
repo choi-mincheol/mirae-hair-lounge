@@ -54,6 +54,20 @@
 → `201`, `Location: /api/v1/inventory-transactions/{txnId}`, 본문 `{txnId, skuId, quantityAfter}`
 - `SALE_OUT`, `SALE_CANCEL_IN` 은 이 API로 등록 불가 (400) — 판매 기능만 생성
 
+### 4.1 구현 규칙 (T05-01, 2026-12-03)
+| 항목 | 구현 |
+|---|---|
+| 스키마 | V5 — `inventory`(옵션당 1행, `CHECK quantity >= 0`), `inventory_transaction`(원장, 판매 건·조정 사유 CHECK). 명세: `docs/tables/inventory.md`, `docs/tables/inventory_transaction.md` |
+| 이력 보호 | 앱 계정은 `inventory_transaction` 을 **조회·등록만** (UPDATE·DELETE 권한 회수 — 2026-12-03 승인). 정정은 반대 방향 조정 |
+| 재고 행 생성 | 상품 등록·옵션 추가 때 같은 트랜잭션에서 수량 0 (`InventoryCommandService.openStock`). V5 이전 옵션은 마이그레이션이 0 행을 채움 |
+| `GET /api/v1/inventories` | 로그인 사용자. `keyword`(상품명·상품코드·옵션명·옵션 코드, 50자), `categoryId`, `belowSafety`(기본 false), `page`·`size`·`sort`(`skuCode`(기본)·`productName`·`quantity`). 옵션 단위: 옵션코드·상품코드·상품명·옵션명·카테고리·단위·현재고·안전재고·`belowSafety`·최근 입고일·판매 상태. 삭제된 상품·옵션 제외, **판매중지 옵션 포함**. 매입가 없음 |
+| 안전재고 미달 | `현재고 < 안전재고` (같으면 미달 아님, 안전재고 0 이면 미달 없음) |
+| `GET /api/v1/inventories/{skuId}` | 옵션 하나의 재고. 없거나 삭제됐으면 404 `INVENTORY_NOT_FOUND` |
+| 삭제 연동 (M03 F-PRD-06) | 상품·옵션 삭제 전에 재고 행을 옵션 ID 오름차순으로 잠그고(`FOR UPDATE`) 확인 → 남아 있으면 409 `PRODUCT_HAS_STOCK`(문구에 옵션 코드·수량, 5개까지). 입고(T05-02)도 같은 행을 잠그므로 확인·삭제 사이에 끼어들지 못한다 |
+| 미구현 | 입고·조정 등록(T05-02), 이력 조회(T05-03), 화면·재고 금액(T05-04), 메뉴 배지(F-INV-05 — 대시보드 T07) |
+
+> **T05-02 메모**: 입고·조정은 재고 행을 `FOR UPDATE` 로 잠근 **뒤** 옵션이 삭제되지 않았는지 확인한다 (삭제 확인과 같은 행을 잠가 순서가 정해진다).
+
 ## 5. 테스트 시나리오
 | # | 시나리오 | 기대 |
 |---|---|---|
@@ -62,4 +76,7 @@
 | 3 | 현재고보다 큰 감소 조정 | 409, 재고 불변 |
 | 4 | SALE_OUT 직접 등록 | 400 |
 | 5 | 동시 입고/감소 | 최종 수량 정확(잠금) |
-| 6 | 안전재고 미달 필터 | 미달 옵션만 |
+| 6 | 안전재고 미달 필터 | 미달 옵션만 (T05-01 ✅) |
+| 7 | 상품 등록·옵션 추가 | 옵션마다 재고 행 0개 (T05-01 ✅) |
+| 8 | 재고 있는 옵션·상품 삭제 | 409 `PRODUCT_HAS_STOCK`, 삭제 안 됨 (T05-01 ✅) |
+| 9 | 앱 계정의 이력 수정·삭제 | DB 권한 오류 (T05-01 ✅) |
