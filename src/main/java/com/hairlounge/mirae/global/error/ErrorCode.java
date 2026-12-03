@@ -64,6 +64,8 @@ public enum ErrorCode {
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "사용자 없음", "요청한 사용자를 찾을 수 없습니다."),
     /** 없는 상품 카테고리 (T03-01) */
     CATEGORY_NOT_FOUND(HttpStatus.NOT_FOUND, "카테고리 없음", "요청한 카테고리를 찾을 수 없습니다."),
+    /** 없는(또는 삭제된) 상품 (T03-02) */
+    PRODUCT_NOT_FOUND(HttpStatus.NOT_FOUND, "상품 없음", "요청한 상품을 찾을 수 없습니다."),
     /** URL 은 있으나 지원하지 않는 HTTP 메서드로 요청한 경우 (예: 조회 전용 URL 에 DELETE) */
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "지원하지 않는 요청 방식", "지원하지 않는 요청 방식입니다."),
     /** 지원하지 않는 Content-Type 으로 본문을 보낸 경우 (예: JSON API 에 form 데이터 전송) */
@@ -91,6 +93,10 @@ public enum ErrorCode {
     /** 상품이 연결된 카테고리 삭제 (T03-01) — 삭제된 상품도 이력 때문에 연결된 것으로 본다 */
     CATEGORY_IN_USE(HttpStatus.CONFLICT, "사용 중인 카테고리",
             "이 카테고리에 등록된 상품이 있어 삭제할 수 없습니다. 숨기려면 [사용 안 함]으로 바꿔 주세요."),
+    /** 이미 쓰는 상품코드·옵션 코드 (T03-02) — 삭제된 상품·옵션의 코드도 재사용하지 않는다 */
+    PRODUCT_CODE_DUPLICATED(HttpStatus.CONFLICT, "상품코드 중복", "이미 사용 중인 상품코드 또는 옵션 코드입니다."),
+    /** 한 상품 안에서 옵션명 중복 (T03-02) — 대소문자를 구분하지 않는다 (7N/7n) */
+    PRODUCT_OPTION_DUPLICATED(HttpStatus.CONFLICT, "옵션명 중복", "이 상품에 같은 이름의 옵션이 이미 있습니다."),
 
     // ===== 500 =====
     /** 예상하지 못한 서버 오류. 원인은 서버 로그에만 남기고 사용자에게는 일반 문구만 보여준다. (ISMS W-6) */

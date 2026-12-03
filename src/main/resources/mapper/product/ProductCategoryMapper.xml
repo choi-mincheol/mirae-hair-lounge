@@ -52,6 +52,18 @@
         )
     </select>
 
+    <!--
+        상품코드 자동 채번 (T03-02): 마지막 번호를 1 올리고 그 값을 돌려준다. 한 문장이라 동시 요청에도 번호가 겹치지 않는다.
+        flushCache="true": <select> 는 같은 SqlSession(=트랜잭션) 안에서 같은 파라미터면 1차 캐시 결과를 돌려주므로,
+        끄지 않으면 두 번째 호출이 UPDATE 를 실행하지 않고 같은 번호를 돌려준다 (S-043).
+    -->
+    <select id="nextProductSeq" resultType="java.lang.Integer" flushCache="true" useCache="false">
+        UPDATE product_category
+           SET last_product_seq = last_product_seq + 1
+         WHERE category_id = #{categoryId}
+        RETURNING last_product_seq
+    </select>
+
     <!-- 등록: 사용 여부(TRUE)·채번 번호(0)·일시는 DB 기본값 -->
     <insert id="insert" useGeneratedKeys="true" keyProperty="categoryId" keyColumn="category_id">
         INSERT INTO product_category (category_code, category_name, sort_order, created_by, updated_by)

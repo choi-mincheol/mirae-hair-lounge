@@ -7,7 +7,7 @@
 | 분야 | 항목 |
 |---|---|
 | [Spring Boot 4 · 설정](spring-boot.md) | S-001 ~ S-007 |
-| [MyBatis · PostgreSQL](mybatis-postgres.md) | S-010 ~ S-019 |
+| [MyBatis · PostgreSQL](mybatis-postgres.md) | S-010 ~ S-019, S-043 |
 | [Spring Security · 인증 · CSRF · 웹](security-web.md) | S-020 ~ S-029, S-042 |
 | [트랜잭션 · 업무 로직](transaction.md) | S-030 ~ S-032 |
 | [테스트 작성](testing.md) | S-033 ~ S-041 |
@@ -37,6 +37,7 @@
 - S-017 정렬 컬럼을 `${}` 로 넣고 싶다
 - S-018 검색어의 `%`·`_` 가 와일드카드로 동작
 - S-019 "최소 N개" 같은 불변 조건이 동시 요청에서 깨진다
+- S-043 같은 트랜잭션에서 `UPDATE … RETURNING` 채번을 두 번 불렀더니 같은 번호가 나온다
 
 **[Spring Security · 인증 · CSRF · 웹](security-web.md)**
 - S-020 화면에서 입력 실수를 했는데 로그인 화면으로 튕긴다

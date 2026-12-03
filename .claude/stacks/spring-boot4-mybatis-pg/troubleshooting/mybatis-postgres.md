@@ -42,3 +42,8 @@
 ### S-019 "최소 N개" 같은 불변 조건이 동시 요청에서 깨진다
 - **원인**: 행 잠금 없이 세고 판단하면 두 트랜잭션이 동시에 통과
 - **해결**: `SELECT … WHERE 조건 ORDER BY pk FOR UPDATE` 로 잠근 뒤 판단 (항상 같은 순서로 잠가 교착 방지, READ COMMITTED 에서 대기 후 재평가)
+
+### S-043 같은 트랜잭션에서 `UPDATE … RETURNING` 채번을 두 번 불렀더니 같은 번호가 나온다
+- **증상**: `<select>` 로 만든 채번(`UPDATE seq SET n = n + 1 … RETURNING n`)이 첫 호출은 1, 두 번째 호출도 1 — DB 값도 1에서 멈춤
+- **원인**: MyBatis 1차 캐시(로컬 캐시, 기본 SESSION 범위). 같은 SqlSession(= Spring 트랜잭션) 안에서 같은 `<select>` 를 같은 파라미터로 부르면 SQL 을 실행하지 않고 캐시 결과를 돌려준다
+- **해결**: 그 `<select>` 에 `flushCache="true" useCache="false"` — 실행 전에 캐시를 비워 매번 SQL 을 실행한다. 테스트로 "한 트랜잭션에서 연속 호출 시 1, 2, 3" 을 확인한다 (속성을 빼면 실패하는지도)

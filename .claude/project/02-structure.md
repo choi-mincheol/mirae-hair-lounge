@@ -7,7 +7,7 @@
 ```
 com.hairlounge.mirae
 ├─ global/
-│  ├─ common/    PageRequest · PageResponse · Sort · SortColumn · SortDirection   (목록 API 공통, T02-01)
+│  ├─ common/    PageRequest · PageResponse · Sort · SortColumn · SortDirection   (목록 API 공통, T02-01) · LikePattern (검색어 이스케이프, T03-02)
 │  ├─ config/    SecurityConfig(필터 체인·권한·CSRF·헤더, PRODUCT_MENU_APIS 변경=ADMIN) · AuthConfig(@ConfigurationProperties 등록)
 │  │             ClockConfig(Clock 빈) · JwtConfig · RedisConfig · RedisConnectionChecker
 │  │             devdb/ LocalDevDatabaseConfig·Starter·MiraeDatabaseBootstrap (local 전용 embedded DB)
@@ -28,10 +28,10 @@ com.hairlounge.mirae
    │   mapper/ UserMapper · PasswordHistoryMapper · UserInsertParam · UserSearchCondition
    │   domain/ AppUser · UserRole · UserStatus · UserSortColumn     dto/ 요청·응답 record
    ├─ product/   상품 메뉴 (M03) — 상품 + 옵션(SKU) 2단 구조, 재고 단위는 옵션 (docs/menus/M03-product.md 0장)
-   │   api/ProductCategoryApiController(/api/v1/product-categories — 조회 로그인, 변경 ADMIN)
-   │   service/ ProductCategoryQueryService · ProductCategoryCommandService
-   │   mapper/ ProductCategoryMapper · ProductCategoryInsertParam     dto/ 요청·응답 record (ProductCategoryResponse 는 Mapper 가 바로 매핑)
-   │   (상품·옵션 API 는 T03-02~03)
+   │   api/ ProductCategoryApiController(/api/v1/product-categories) · ProductApiController(/api/v1/products) — 조회 로그인, 변경 ADMIN
+   │   service/ ProductCategoryQueryService · ProductCategoryCommandService · ProductQueryService · ProductCommandService(등록·자동 채번)
+   │   mapper/ ProductCategoryMapper · ProductMapper · ProductSkuMapper · *InsertParam · ProductRow · ProductSkuRow · ProductSearchCondition
+   │   domain/ ProductUnit · SkuStatus · ProductSortColumn     dto/ 요청·응답 record (ProductCategoryResponse 는 Mapper 가 바로 매핑, SkuResponse 매입가는 관리자만)
    └─ dashboard/ web/DashboardController
 
 src/main/resources

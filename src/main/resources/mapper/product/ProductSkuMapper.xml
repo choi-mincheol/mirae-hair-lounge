@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    상품 옵션(product_sku) SQL — T03-02 (명세: docs/tables/product_sku.md)
+    - 바인딩은 #{} 만 사용한다 (IN 목록도 <foreach> + #{}).
+    - 조회는 삭제되지 않은 옵션만. 코드 존재 확인만 삭제된 옵션까지 본다 (코드 재사용 금지).
+-->
+<mapper namespace="com.hairlounge.mirae.domain.product.mapper.ProductSkuMapper">
+
+    <sql id="rowColumns">
+        s.sku_id, s.product_id, s.sku_code, s.option_name, s.purchase_price, s.sale_price, s.safety_stock,
+        s.status, s.sort_order
+    </sql>
+
+    <!-- 목록 한 페이지(최대 100개 상품)의 옵션을 한 번에 — 상품별 화면 순서(정렬 순서 → 등록 순) -->
+    <select id="findByProductIds" resultType="com.hairlounge.mirae.domain.product.mapper.ProductSkuRow">
+        SELECT <include refid="rowColumns"/>
+          FROM product_sku s
+         WHERE s.is_deleted = FALSE
+           AND s.product_id IN
+        <foreach collection="productIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+         ORDER BY s.product_id ASC, s.sort_order ASC, s.sku_id ASC
+    </select>
+
+    <select id="existsByCode" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM product_sku WHERE sku_code = #{skuCode})
+    </select>
+
+    <!-- 등록: 판매 상태(ON_SALE)·삭제 여부·일시는 DB 기본값 -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="skuId" keyColumn="sku_id">
+        INSERT INTO product_sku (product_id, sku_code, option_name, purchase_price, sale_price, safety_stock, sort_order,
+                                 created_by, updated_by)
+        VALUES (#{productId}, #{skuCode}, #{optionName}, #{purchasePrice}, #{salePrice}, #{safetyStock}, #{sortOrder},
+                #{createdBy}, #{createdBy})
+    </insert>
+</mapper>

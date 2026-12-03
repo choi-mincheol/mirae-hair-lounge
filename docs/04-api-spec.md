@@ -75,6 +75,7 @@ GET /api/v1/products?keyword=파마&categoryId=1&status=ON_SALE&page=0&size=20&s
 
 > 상품 = 공통 정보, 옵션(SKU) = 재고 단위 (색상·호수·사이즈). 재고·판매는 옵션(`skuId`)을 가리킨다 — `docs/menus/M03-product.md` 0장
 > 권한: 변경 요청(POST·PUT·PATCH·DELETE `/product-categories/**`, `/products/**`)은 URL 규칙에서도 ADMIN (2026-12-03 승인, T03-01)
+> 목록(T03-02): `keyword`(상품명·상품코드·브랜드·옵션명·옵션 코드), `categoryId`, `status`(`ON_SALE` 판매중 옵션이 있는 상품 / `STOPPED` 모두 중지된 상품), `sort`(`productCode`·`productName`·`createdAt`, 기본 `productCode,asc`). 일반 사용자 응답에는 `purchasePrice` 필드가 없다
 
 ### 거래처 (M04)
 | 메서드 | URI | 설명 | 성공 | 권한 |

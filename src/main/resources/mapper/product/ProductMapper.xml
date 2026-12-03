@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    상품(product) SQL — T03-02 (명세: docs/tables/product.md, 설계: docs/menus/M03-product.md)
+    - 바인딩은 #{} 만 사용한다. 정렬 컬럼은 ProductSortColumn enum 을 <choose> 로 바꾼다 (${} 금지 — SQL Injection 방지).
+    - 조회는 삭제되지 않은 상품만 (is_deleted = FALSE). 옵션은 ProductSkuMapper 로 따로 읽는다.
+-->
+<mapper namespace="com.hairlounge.mirae.domain.product.mapper.ProductMapper">
+
+    <sql id="rowColumns">
+        p.product_id, p.product_code, p.category_id, c.category_code, c.category_name,
+        p.product_name, p.brand, p.spec, p.unit, p.memo, p.created_at, p.updated_at
+    </sql>
+
+    <!--
+        검색 조건 (F-PRD-03)
+        - 검색어: 상품명·상품코드·브랜드 또는 (삭제되지 않은) 옵션의 옵션명·옵션 코드 부분 일치. 이스케이프는 서비스에서 마침
+        - 상태: ON_SALE = 판매중 옵션이 하나라도 있는 상품, STOPPED = 판매중 옵션이 하나도 없는 상품
+        - record 조건은 <if test> 에서 메서드 호출 형태로 읽는다 (S-012)
+    -->
+    <sql id="searchWhere">
+        <where>
+            p.is_deleted = FALSE
+            <if test="cond.keywordPattern() != null">
+                AND (p.product_name ILIKE '%' || #{cond.keywordPattern} || '%' ESCAPE '\'
+                     OR p.product_code ILIKE '%' || #{cond.keywordPattern} || '%' ESCAPE '\'
+                     OR p.brand ILIKE '%' || #{cond.keywordPattern} || '%' ESCAPE '\'
+                     OR EXISTS (SELECT 1
+                                  FROM product_sku s
+                                 WHERE s.product_id = p.product_id
+                                   AND s.is_deleted = FALSE
+                                   AND (s.option_name ILIKE '%' || #{cond.keywordPattern} || '%' ESCAPE '\'
+                                        OR s.sku_code ILIKE '%' || #{cond.keywordPattern} || '%' ESCAPE '\')))
+            </if>
+            <if test="cond.categoryId() != null">
+                AND p.category_id = #{cond.categoryId}
+            </if>
+            <if test="cond.status() != null">
+                AND
+                <if test="cond.status().name() == 'STOPPED'">NOT</if>
+                EXISTS (SELECT 1
+                          FROM product_sku s
+                         WHERE s.product_id = p.product_id
+                           AND s.is_deleted = FALSE
+                           AND s.status = 'ON_SALE')
+            </if>
+        </where>
+    </sql>
+
+    <!-- 목록 한 페이지 — 같은 값이면 product_id 로 순서 고정 -->
+    <select id="search" resultType="com.hairlounge.mirae.domain.product.mapper.ProductRow">
+        SELECT <include refid="rowColumns"/>
+          FROM product p
+          JOIN product_category c ON c.category_id = p.category_id
+        <include refid="searchWhere"/>
+         ORDER BY
+        <choose>
+            <when test="sort.column().name() == 'PRODUCT_NAME'">p.product_name</when>
+            <when test="sort.column().name() == 'CREATED_AT'">p.created_at</when>
+            <otherwise>p.product_code</otherwise>
+        </choose>
+        <choose>
+            <when test="sort.direction().name() == 'DESC'">DESC</when>
+            <otherwise>ASC</otherwise>
+        </choose>
+         , p.product_id ASC
+         LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT count(*)
+          FROM product p
+        <include refid="searchWhere"/>
+    </select>
+
+    <select id="findById" resultType="com.hairlounge.mirae.domain.product.mapper.ProductRow">
+        SELECT <include refid="rowColumns"/>
+          FROM product p
+          JOIN product_category c ON c.category_id = p.category_id
+         WHERE p.product_id = #{productId}
+           AND p.is_deleted = FALSE
+    </select>
+
+    <!-- 코드 존재 확인 — 삭제된 상품도 본다 (코드는 재사용하지 않는다) -->
+    <select id="existsByCode" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM product WHERE product_code = #{productCode})
+    </select>
+
+    <!-- 등록: 삭제 여부(FALSE)·일시는 DB 기본값 -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="productId" keyColumn="product_id">
+        INSERT INTO product (product_code, category_id, product_name, brand, spec, unit, memo, last_sku_seq,
+                             created_by, updated_by)
+        VALUES (#{productCode}, #{categoryId}, #{productName}, #{brand}, #{spec}, #{unit}, #{memo}, #{lastSkuSeq},
+                #{createdBy}, #{createdBy})
+    </insert>
+</mapper>

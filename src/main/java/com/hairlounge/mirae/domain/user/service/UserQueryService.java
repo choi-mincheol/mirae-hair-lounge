@@ -7,6 +7,7 @@ import com.hairlounge.mirae.domain.user.dto.UserDetailResponse;
 import com.hairlounge.mirae.domain.user.dto.UserSummaryResponse;
 import com.hairlounge.mirae.domain.user.mapper.UserMapper;
 import com.hairlounge.mirae.domain.user.mapper.UserSearchCondition;
+import com.hairlounge.mirae.global.common.LikePattern;
 import com.hairlounge.mirae.global.common.PageRequest;
 import com.hairlounge.mirae.global.common.PageResponse;
 import com.hairlounge.mirae.global.common.Sort;
@@ -76,12 +77,6 @@ public class UserQueryService {
      * (예: "a_b" 가 "axb" 와 일치하지 않게). 비어 있으면 null(조건 없음).
      */
     static String toLikePattern(String keyword) {
-        if (keyword == null || keyword.isBlank()) {
-            return null;
-        }
-        return keyword.trim()
-                .replace("\\", "\\\\")
-                .replace("%", "\\%")
-                .replace("_", "\\_");
+        return LikePattern.escape(keyword); // 공통 부품으로 옮김 (T03-02)
     }
 }

@@ -90,11 +90,11 @@ PUT /api/v1/product-categories/9
 | active | 필수(수정만) |
 - `productCount`: 삭제되지 않은 상품 수 (화면에서 삭제 가능 여부 안내용)
 
-### 3.2 상품 (T03-02~03 — 세부는 해당 task 에서 확정)
+### 3.2 상품 (T03-02: 목록·상세·등록 구현 / T03-03: 수정·판매상태·삭제·옵션)
 
 | 메서드 | URI | 동작 | 성공 |
 |---|---|---|---|
-| GET | `/api/v1/products` | 목록/검색 (상품 단위 페이지, 각 상품에 옵션 목록 포함) | 200 |
+| GET | `/api/v1/products?keyword=&categoryId=&status=&page=&size=&sort=` | 목록/검색 (상품 단위 페이지, 각 상품에 옵션 목록 포함) | 200 |
 | GET | `/api/v1/products/{productId}` | 상세 (옵션 포함) | 200 |
 | POST | `/api/v1/products` | 상품 + 옵션 등록 | 201 |
 | PUT | `/api/v1/products/{productId}` | 공통 정보 수정 | 200 |
@@ -124,21 +124,41 @@ PUT /api/v1/product-categories/9
 → `201 Created`, `Location: /api/v1/products/15`, 본문: 상품 상세(옵션 포함, `CLR-0001`, `CLR-0001-01`, `CLR-0001-02`)
 - 옵션 없는 상품: `"skus": [ { "optionName": null, "salePrice": 89000, ... } ]` (1개) → 옵션 코드 = 상품코드
 
+응답 (상세·목록 항목, T03-02)
+```json
+{ "productId": 15, "productCode": "CLR-0001", "categoryId": 2, "categoryCode": "CLR", "categoryName": "염모제",
+  "productName": "OO 염모제", "brand": "OO코스메틱", "spec": "80g", "unit": "EA", "memo": null,
+  "createdAt": "...", "updatedAt": "...",
+  "skus": [ { "skuId": 31, "skuCode": "CLR-0001-01", "optionName": "6N", "purchasePrice": 6000, "salePrice": 9000,
+              "safetyStock": 5, "status": "ON_SALE", "sortOrder": 0 } ] }
+```
+- `purchasePrice` 는 **관리자 응답에만** 있다 (일반 사용자 응답에서는 필드가 빠짐)
+- 목록 `status`: `ON_SALE` = 판매중 옵션이 하나라도 있는 상품, `STOPPED` = 모든 옵션이 중지된 상품. `sort`: `productCode`(기본, 카테고리별로 모여 보임)·`productName`·`createdAt`
+- 목록·상세 모두 삭제된 상품·옵션은 보이지 않는다. 판매가 범위·옵션 수는 화면이 `skus` 로 계산한다
+
+등록 규칙 (T03-02 확정)
+- 사용 안 함 카테고리에는 등록할 수 없다 → 400 `errors[].field=categoryId`
+- 옵션이 2개 이상이면 옵션명이 빈 옵션 → 400 `errors[].field=skus[i].optionName`. 옵션명 비교는 앞뒤 공백 제거 후 대소문자 무시
+- 자동 채번은 직접 입력·삭제된 코드와 겹치는 번호를 건너뛴다. 상품코드 채번 번호는 카테고리(`last_product_seq`), 옵션 순번은 상품(`last_sku_seq`)에 저장해 이어서 쓴다
+- 비운 매입가·안전재고는 0, 빈 브랜드·규격·메모는 null
+- 옵션별 재고 행(0개) 생성은 재고 테이블이 생기는 **T05-01** 에서 등록 처리에 붙인다
+
 | 필드 | 검증 |
 |---|---|
 | productCode | 선택, 영문대문자/숫자/하이픈 3~16자 |
 | categoryId | 필수, 존재해야 함(404 `CATEGORY_NOT_FOUND`) |
 | productName | 필수, 1~100자 |
-| unit | `EA`,`BOTTLE`,`BOX`,`SET` |
+| unit | 필수, `EA`(개)·`BOTTLE`(병)·`BOX`(박스)·`SET`(세트) |
 | skus | 1~100개. 2개 이상이면 모두 optionName 필수 |
 | skus[].skuCode | 선택, 영문대문자/숫자/하이픈 3~20자 |
 | skus[].optionName | 1~50자 |
-| skus[].purchasePrice, salePrice | 0 ~ 99,999,999 |
-| skus[].safetyStock | 0 ~ 99,999 |
+| skus[].purchasePrice, salePrice | 0 ~ 99,999,999 원 단위 정수 (판매가 필수, 매입가 선택 — 비우면 0) |
+| skus[].safetyStock | 선택(비우면 0), 0 ~ 99,999 |
 
 ### 오류 코드
 `CATEGORY_NOT_FOUND`(404), `CATEGORY_CODE_DUPLICATED`(409), `CATEGORY_NAME_DUPLICATED`(409), `CATEGORY_IN_USE`(409) — T03-01
-`PRODUCT_NOT_FOUND`(404), `PRODUCT_SKU_NOT_FOUND`(404), `PRODUCT_CODE_DUPLICATED`(409), `PRODUCT_OPTION_DUPLICATED`(409), `PRODUCT_HAS_STOCK`(409), `PRODUCT_SKU_REQUIRED`(409) — T03-02~03
+`PRODUCT_NOT_FOUND`(404), `PRODUCT_CODE_DUPLICATED`(409), `PRODUCT_OPTION_DUPLICATED`(409) — T03-02
+`PRODUCT_SKU_NOT_FOUND`(404), `PRODUCT_SKU_REQUIRED`(409) — T03-03 / `PRODUCT_HAS_STOCK`(409) — 재고 테이블이 생기는 T05-01
 
 ## 4. 테스트 시나리오
 | # | 시나리오 | 기대 |

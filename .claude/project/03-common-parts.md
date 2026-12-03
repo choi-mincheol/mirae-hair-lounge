@@ -19,8 +19,9 @@
 - 정렬: 도메인별 허용 목록 enum(`implements SortColumn`) + `Sort.parse(sort, XxxSortColumn.class, DEFAULT_SORT)` → 허용 외 400
 - Mapper XML: 정렬 컬럼은 `<choose><when test="sort.column().name() == 'LOGIN_ID'">login_id</when>…` — **`${}` 절대 금지**. 같은 값 정렬 고정용 `, pk ASC` 추가, NULL 위치 명시
 - 응답: `PageResponse.of(content, pageRequest, total)` — 0건이면 목록 조회 생략
-- 검색어 LIKE: 서비스에서 `\ % _` 이스케이프 + XML `ILIKE '%' || #{kw} || '%' ESCAPE '\'` (본보기: `UserQueryService.toLikePattern`)
+- 검색어 LIKE: 서비스에서 `LikePattern.escape(keyword)`(`global/common`, `\ % _` 이스케이프·공백뿐이면 null) + XML `ILIKE '%' || #{kw} || '%' ESCAPE '\'` (본보기: `ProductQueryService.search`)
 - 본보기: `UserAdminApiController.list` → `UserQueryService.search` → `UserMapper.xml#searchWhere·search·count`
+- **부모 + 자식 목록**(상품 + 옵션): 부모 한 페이지를 읽고 자식은 `IN (<foreach> #{id})` 한 번으로 읽어 서비스에서 묶는다 (N+1 금지). 본보기: `ProductQueryService.withSkus`, `ProductSkuMapper.xml#findByProductIds`
 - **예외 — 코드성 작은 목록**(수십 건 이하, 선택 목록용)은 페이지 없이 배열로 (사용자 결정 필요, API 명세에 사유 기록). 본보기: `ProductCategoryApiController.list` (2026-12-03)
 
 ## 3. 로그인 사용자 · 시간 · 권한
@@ -29,6 +30,7 @@
 - 권한: URL 규칙은 `SecurityConfig.authorizeHttpRequests` (관리자 `/admin/**`, `/api/v1/users/**`, 상품 메뉴 변경 요청 `PRODUCT_MENU_APIS`). 기능별 세부 권한은 컨트롤러 `@PreAuthorize("hasRole('ADMIN')")` (이중 방어)
   - 조회는 모두, 변경만 ADMIN 인 메뉴는 **URL 규칙(HttpMethod 별)도 꼭** 둔다 — `@PreAuthorize` 만 있으면 권한 없는 사용자가 403 대신 입력 검증 400 을 받는다 (S-042, 보안 설정 변경이라 승인 필요)
 - 등록자·수정자: 테이블의 `created_by`/`updated_by` 에 `actor.userId()`
+- **역할별로 숨길 필드**(예: 매입가는 관리자만): 서비스가 `show…` 플래그로 값을 null 로 만들고 응답 record 필드에 `@JsonInclude(JsonInclude.Include.NON_NULL)` — 필드 자체가 빠진다 (본보기: `SkuResponse.of`, 컨트롤러 `ProductApiController.isAdmin`)
 
 ## 4. 세션·인증 (건드리기 전 `01-invariants.md` 확인)
 - 사용자 로그인 강제 종료: `SessionStore.deleteAllForUser(userId, keepSessionIdOrNull)` — 역할·상태 변경, 비밀번호 초기화/변경, 재사용 탐지에서 사용
@@ -41,6 +43,7 @@
 - `<if test>` 안에서 record 값은 **메서드 호출 형태** `cond.role() != null` → S-012
 - 생성 키가 필요한 INSERT 는 setter 있는 Param 클래스 (`UserInsertParam`, `useGeneratedKeys`)
 - 동시성이 걸린 불변 조건(예: "관리자 최소 1명")은 `SELECT … ORDER BY pk FOR UPDATE` 로 잠근 뒤 판단 (본보기: `UserMapper#lockActiveAdmins`)
+- **코드 자동 채번**: 부모 행의 번호 칼럼을 `UPDATE … SET n = n + 1 … RETURNING n` 한 문장으로 올린다 (동시 요청에도 안 겹침). `<select flushCache="true" useCache="false">` 필수 → S-043. 이미 쓰인 코드면 다음 번호로 건너뛴다 (본보기: `ProductCategoryMapper#nextProductSeq`, `ProductCommandService.nextProductCode`)
 - 마스터 데이터는 물리 삭제 대신 상태값/`is_deleted`
 
 ## 6. 화면 (Thymeleaf + JS)
