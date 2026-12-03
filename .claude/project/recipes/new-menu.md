@@ -17,7 +17,7 @@
 | 5 | 서비스 — 조회(`@Transactional(readOnly = true)`)·변경 분리, 규칙은 서비스에 | `domain/{d}/service/` | `UserQueryService`, `UserCommandService` |
 | 6 | 오류 코드 | `global/error/ErrorCode` | `USER_NOT_FOUND`, `LOGIN_ID_DUPLICATED` |
 | 7 | REST 컨트롤러 — 201+Location / 200 / 204, `@Valid`, `@PreAuthorize` | `domain/{d}/api/` | `UserAdminApiController` |
-| 8 | (권한 규칙이 새로 필요하면 · **승인 필요**) URL 규칙 — 조회는 모두·변경만 ADMIN 이면 HttpMethod 별 규칙 필수 (S-042) | `global/config/SecurityConfig` | `PRODUCT_MENU_APIS` |
+| 8 | (권한 규칙이 새로 필요하면 · **승인 필요**) URL 규칙 — 조회는 모두·변경만 ADMIN 이면 HttpMethod 별 규칙 필수 (S-042) | `global/config/SecurityConfig` | `PRODUCT_MENU_APIS`(변경 전부 ADMIN), `CUSTOMER_MENU_APIS`(PATCH·DELETE 만 ADMIN) |
 | 9 | 화면 컨트롤러 + 템플릿 + JS + 메뉴 링크 + CSS | `domain/{d}/web/`, `templates/{d}/`, `static/js/{d}/`, `layout.html`, `app.css` | `ProductPageController`, `products.html`, `products.js` (공통 도우미 `ui.js`, 역할별 노출) · 관리자 전용 화면은 `UserAdminPageController`, `admin-users.html` |
 | 10 | 테스트 (`../04-testing.md` 표대로) | `src/test/...` | 같은 이름의 `*Test` |
 | 11 | 문서: 메뉴 문서(구현 규칙), `04-api-spec`, `05`(해당 ISMS 항목), 로드맵, 작업 기록, 테스트 기록 | `docs/...` | `docs/tasks/T02-02.md` |

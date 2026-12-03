@@ -1,9 +1,13 @@
 package com.hairlounge.mirae.domain.customer.service;
 
 import com.hairlounge.mirae.domain.customer.dto.CustomerCreateRequest;
+import com.hairlounge.mirae.domain.customer.dto.CustomerInput;
 import com.hairlounge.mirae.domain.customer.dto.CustomerResponse;
+import com.hairlounge.mirae.domain.customer.dto.CustomerStatusRequest;
+import com.hairlounge.mirae.domain.customer.dto.CustomerUpdateRequest;
 import com.hairlounge.mirae.domain.customer.mapper.CustomerInsertParam;
 import com.hairlounge.mirae.domain.customer.mapper.CustomerMapper;
+import com.hairlounge.mirae.domain.customer.mapper.CustomerValues;
 import com.hairlounge.mirae.global.error.BusinessException;
 import com.hairlounge.mirae.global.error.ErrorCode;
 import org.slf4j.Logger;
@@ -12,16 +16,28 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.OffsetDateTime;
+
 /**
- * 거래처 등록 (로그인 사용자). (T04-01 — F-CUS-01, 설계: docs/menus/M04-customer.md 2장)
+ * 거래처 등록·수정·상태 변경·삭제. (T04-01 — F-CUS-01 등록, T04-02 — F-CUS-03·04 수정·비활성·삭제, 설계: docs/menus/M04-customer.md 2장)
  *
- * <p><b>등록 규칙</b></p>
+ * <p><b>입력 정리 규칙</b> (등록·수정 공통 — {@link CustomerInput})</p>
  * <ul>
  *   <li>상호만 필수. 앞뒤 공백을 지우고, 빈 값은 null 로 저장한다</li>
  *   <li>휴대폰·매장 전화·사업자번호·우편번호는 <b>숫자만</b> 저장한다 (입력의 하이픈·공백 제거 — 형식은 요청 검증에서 확인)</li>
- *   <li>거래처 코드는 자동 채번 {@code C-0001} — 시퀀스라 동시 등록에도 겹치지 않는다. 직접 입력은 받지 않는다</li>
- *   <li>삭제되지 않은 다른 거래처와 사업자번호가 같으면 409 {@code BUSINESS_NO_DUPLICATED}
- *       (먼저 확인하고, 확인과 등록 사이의 동시 등록은 DB 부분 유일 인덱스가 막는다)</li>
+ *   <li>삭제되지 않은 <b>다른</b> 거래처와 사업자번호가 같으면 409 {@code BUSINESS_NO_DUPLICATED}
+ *       (먼저 확인하고, 확인과 저장 사이의 동시 요청은 DB 부분 유일 인덱스가 막는다)</li>
+ * </ul>
+ *
+ * <p><b>등록</b>: 거래처 코드는 자동 채번 {@code C-0001} — 시퀀스라 동시 등록에도 겹치지 않는다. 직접 입력은 받지 않는다.</p>
+ *
+ * <p><b>수정·상태 변경·삭제</b> (T04-02)</p>
+ * <ul>
+ *   <li>수정은 전체 수정(PUT) — 코드·상태는 바꾸지 않는다. 로그인 사용자 누구나</li>
+ *   <li>상태 변경(비활성/활성)·삭제는 관리자. 없거나 삭제된 거래처는 404 {@code CUSTOMER_NOT_FOUND}</li>
+ *   <li>삭제는 논리 삭제 — 코드는 남아 다시 쓰이지 않고, 사업자번호는 다른 거래처가 다시 쓸 수 있다.
+ *       판매 이력이 있으면 삭제 불가(409 {@code CUSTOMER_HAS_ORDERS})는 판매 테이블이 생기는 T06 에서 붙인다</li>
  * </ul>
  *
  * <p>감사 로그는 T08-01 에서 연결한다 — 지금은 애플리케이션 로그에 누가 무엇을 했는지 남긴다 (개인정보 없이).</p>
@@ -32,7 +48,7 @@ public class CustomerCommandService {
 
     private static final Logger log = LoggerFactory.getLogger(CustomerCommandService.class);
 
-    /** 사업자번호 부분 유일 인덱스 (V4) — 동시 등록 충돌이 사업자번호 때문인지 구분한다 */
+    /** 사업자번호 부분 유일 인덱스 (V4) — 동시 요청 충돌이 사업자번호 때문인지 구분한다 */
     static final String BUSINESS_NO_UNIQUE_INDEX = "uk_customer_business_no";
 
     /** 거래처 코드 접두어 */
@@ -40,10 +56,12 @@ public class CustomerCommandService {
 
     private final CustomerMapper customerMapper;
     private final CustomerQueryService queryService;
+    private final Clock clock;
 
-    public CustomerCommandService(CustomerMapper customerMapper, CustomerQueryService queryService) {
+    public CustomerCommandService(CustomerMapper customerMapper, CustomerQueryService queryService, Clock clock) {
         this.customerMapper = customerMapper;
         this.queryService = queryService;
+        this.clock = clock;
     }
 
     /**
@@ -54,30 +72,114 @@ public class CustomerCommandService {
      * @throws BusinessException 409 {@code BUSINESS_NO_DUPLICATED} 사업자번호 중복
      */
     public CustomerResponse create(long actorId, CustomerCreateRequest request) {
-        String businessNo = digitsOrNull(request.businessNo());
-        if (businessNo != null && customerMapper.existsByBusinessNo(businessNo)) {
-            throw new BusinessException(ErrorCode.BUSINESS_NO_DUPLICATED);
-        }
+        CustomerValues v = normalize(request);
+        checkBusinessNoFree(v.businessNo(), null);
 
-        CustomerInsertParam param = new CustomerInsertParam(nextCode(), request.salonName().trim(),
-                blankToNull(request.ownerName()), digitsOrNull(request.ownerPhone()), digitsOrNull(request.salonTel()),
-                businessNo, blankToNull(request.zipCode()), blankToNull(request.address()),
-                blankToNull(request.addressDetail()), blankToNull(request.region()), blankToNull(request.memo()), actorId);
+        CustomerInsertParam param = new CustomerInsertParam(nextCode(), v.salonName(), v.ownerName(), v.ownerPhone(),
+                v.salonTel(), v.businessNo(), v.zipCode(), v.address(), v.addressDetail(), v.region(), v.memo(), actorId);
         try {
             customerMapper.insert(param);
         } catch (DuplicateKeyException e) {
-            // 위의 확인과 등록 사이에 같은 사업자번호가 먼저 등록된 경우 (동시 요청).
-            // 이미 실패한 트랜잭션에서는 다시 조회할 수 없어 제약 이름으로 구분한다 (S-011). 코드 충돌은 시퀀스라 생기지 않는다
-            throw new BusinessException(violates(e, BUSINESS_NO_UNIQUE_INDEX)
-                    ? ErrorCode.BUSINESS_NO_DUPLICATED : ErrorCode.DUPLICATE_RESOURCE);
+            throw duplicate(e);
         }
         log.info("거래처 등록: customerId={}, code={}, by={}", param.getCustomerId(), param.getCustomerCode(), actorId);
         return queryService.detail(actorId, param.getCustomerId(), false);
     }
 
+    // ===== 수정 · 상태 변경 · 삭제 (T04-02) =====
+
+    /**
+     * 거래처 정보를 전체 수정한다 (코드·상태 제외).
+     *
+     * @return 수정된 거래처 상세 (대표자 휴대폰은 마스킹)
+     * @throws BusinessException 404 {@code CUSTOMER_NOT_FOUND} / 409 {@code BUSINESS_NO_DUPLICATED}
+     */
+    public CustomerResponse update(long actorId, long customerId, CustomerUpdateRequest request) {
+        // 없는 거래처가 다른 거래처의 사업자번호로 409 를 받지 않도록 존재부터 확인한다
+        if (customerMapper.findById(customerId).isEmpty()) {
+            throw new BusinessException(ErrorCode.CUSTOMER_NOT_FOUND);
+        }
+        CustomerValues v = normalize(request);
+        checkBusinessNoFree(v.businessNo(), customerId);
+        int changed;
+        try {
+            changed = customerMapper.update(customerId, v, now(), actorId);
+        } catch (DuplicateKeyException e) {
+            throw duplicate(e);
+        }
+        if (changed == 0) {
+            // 확인과 수정 사이에 삭제된 경우
+            throw new BusinessException(ErrorCode.CUSTOMER_NOT_FOUND);
+        }
+        log.info("거래처 수정: customerId={}, by={}", customerId, actorId);
+        return queryService.detail(actorId, customerId, false);
+    }
+
+    /**
+     * 거래 상태를 바꾼다 (비활성 ↔ 거래중, 관리자).
+     *
+     * @return 바뀐 거래처 상세
+     * @throws BusinessException 404 {@code CUSTOMER_NOT_FOUND}
+     */
+    public CustomerResponse changeStatus(long actorId, long customerId, CustomerStatusRequest request) {
+        if (customerMapper.updateStatus(customerId, request.status(), now(), actorId) == 0) {
+            throw new BusinessException(ErrorCode.CUSTOMER_NOT_FOUND);
+        }
+        log.info("거래처 상태 변경: customerId={}, status={}, by={}", customerId, request.status(), actorId);
+        return queryService.detail(actorId, customerId, false);
+    }
+
+    /**
+     * 거래처를 논리 삭제한다 (관리자).
+     *
+     * @throws BusinessException 404 {@code CUSTOMER_NOT_FOUND}
+     */
+    public void delete(long actorId, long customerId) {
+        // TODO(T06): 판매 이력이 있으면 409 CUSTOMER_HAS_ORDERS (비활성 권장) — 판매 테이블 생성 후
+        if (customerMapper.softDelete(customerId, now(), actorId) == 0) {
+            throw new BusinessException(ErrorCode.CUSTOMER_NOT_FOUND);
+        }
+        log.info("거래처 삭제: customerId={}, by={}", customerId, actorId);
+    }
+
+    // ===== 도우미 =====
+
+    /** 요청을 저장 형식으로 정리한다 — 공백 제거·빈 값 null·번호는 숫자만 */
+    private static CustomerValues normalize(CustomerInput in) {
+        return new CustomerValues(in.salonName().trim(), blankToNull(in.ownerName()), digitsOrNull(in.ownerPhone()),
+                digitsOrNull(in.salonTel()), digitsOrNull(in.businessNo()), blankToNull(in.zipCode()),
+                blankToNull(in.address()), blankToNull(in.addressDetail()), blankToNull(in.region()),
+                blankToNull(in.memo()));
+    }
+
+    /**
+     * 사업자번호를 다른(삭제되지 않은) 거래처가 쓰고 있으면 409.
+     *
+     * @param excludeCustomerId 수정 중인 자기 자신 (등록이면 null)
+     */
+    private void checkBusinessNoFree(String businessNo, Long excludeCustomerId) {
+        if (businessNo != null && customerMapper.existsByBusinessNo(businessNo, excludeCustomerId)) {
+            throw new BusinessException(ErrorCode.BUSINESS_NO_DUPLICATED);
+        }
+    }
+
+    /**
+     * 확인 뒤 동시 요청으로 유일 제약에 걸린 경우. 이미 실패한 트랜잭션에서는 다시 조회할 수 없어 제약 이름으로 구분한다 (S-011).
+     * 코드 충돌은 시퀀스라 생기지 않으므로 그 밖의 경우는 공통 409.
+     */
+    private static BusinessException duplicate(DuplicateKeyException e) {
+        String message = e.getMostSpecificCause().getMessage();
+        boolean businessNo = message != null && message.contains(BUSINESS_NO_UNIQUE_INDEX);
+        return new BusinessException(businessNo ? ErrorCode.BUSINESS_NO_DUPLICATED : ErrorCode.DUPLICATE_RESOURCE);
+    }
+
     /** 다음 거래처 코드 — {@code C-} + 4자리 이상 숫자 (1 → C-0001, 12345 → C-12345) */
     private String nextCode() {
         return CODE_PREFIX + String.format("%04d", customerMapper.nextCodeSeq());
+    }
+
+    private OffsetDateTime now() {
+        return OffsetDateTime.now(clock);
     }
 
     /** 숫자만 남긴다 (하이픈·공백 제거). 비었으면 null */
@@ -91,11 +193,5 @@ public class CustomerCommandService {
 
     private static String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value.trim();
-    }
-
-    /** DB 오류 메시지에 이 제약 이름이 있는가 (PostgreSQL 은 위반한 제약 이름을 메시지에 담는다) */
-    private static boolean violates(DuplicateKeyException e, String constraintName) {
-        String message = e.getMostSpecificCause().getMessage();
-        return message != null && message.contains(constraintName);
     }
 }

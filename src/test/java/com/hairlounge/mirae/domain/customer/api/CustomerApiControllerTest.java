@@ -5,6 +5,8 @@ import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
 import com.hairlounge.mirae.domain.customer.domain.CustomerStatus;
 import com.hairlounge.mirae.domain.customer.dto.CustomerCreateRequest;
 import com.hairlounge.mirae.domain.customer.dto.CustomerResponse;
+import com.hairlounge.mirae.domain.customer.dto.CustomerStatusRequest;
+import com.hairlounge.mirae.domain.customer.dto.CustomerUpdateRequest;
 import com.hairlounge.mirae.domain.customer.dto.CustomerSummaryResponse;
 import com.hairlounge.mirae.domain.customer.service.CustomerCommandService;
 import com.hairlounge.mirae.domain.customer.service.CustomerQueryService;
@@ -42,19 +44,23 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * {@link CustomerApiController} 테스트 — 목록·상세·등록, 권한(로그인 사용자 모두), 입력 검증, 개인정보 마스킹. (T04-01)
+ * {@link CustomerApiController} 테스트 — 목록·상세·등록(T04-01), 수정·상태 변경·삭제(T04-02), 권한, 입력 검증, 개인정보 마스킹.
  * ({@code @WebMvcTest} + 실제 SecurityConfig — 서비스는 Mock)
  */
 @WebMvcTest(CustomerApiController.class)
@@ -229,15 +235,104 @@ class CustomerApiControllerTest {
                 .andExpect(jsonPath("$.code").value("BUSINESS_NO_DUPLICATED"));
     }
 
+    // ===== 수정 · 상태 변경 · 삭제 (T04-02) =====
+
+    @Test
+    @DisplayName("수정: 일반 사용자도 200 + 갱신된 상세, 본문·대상·수정자를 서비스에 그대로")
+    void update() throws Exception {
+        given(commandService.update(eq(1L), eq(5L), any())).willReturn(detail("010-****-5678", true));
+
+        mockMvc.perform(put("/api/v1/customers/5").with(authentication(as(UserRole.USER))).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(CREATE_BODY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.customerId").value(5))
+                .andExpect(jsonPath("$.ownerPhone").value("010-****-5678"));
+
+        ArgumentCaptor<CustomerUpdateRequest> request = ArgumentCaptor.forClass(CustomerUpdateRequest.class);
+        verify(commandService).update(eq(1L), eq(5L), request.capture());
+        assertThat(request.getValue().salonName()).isEqualTo("헤어살롱 봄");
+        assertThat(request.getValue().businessNo()).isEqualTo("123-45-67890");
+    }
+
+    @Test
+    @DisplayName("수정 오류: 상호 없음·형식 오류 400(서비스 호출 안 함), 없는 거래처 404, 사업자번호 중복 409")
+    void updateErrors() throws Exception {
+        mockMvc.perform(put("/api/v1/customers/5").with(authentication(as(UserRole.USER))).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"salonName\":\" \",\"ownerPhone\":\"02-123-4567\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[*].field", hasItem("salonName")))
+                .andExpect(jsonPath("$.errors[*].field", hasItem("ownerPhone")));
+        verifyNoInteractions(commandService);
+
+        willThrow(new BusinessException(ErrorCode.CUSTOMER_NOT_FOUND)).given(commandService).update(eq(1L), eq(99L), any());
+        mockMvc.perform(put("/api/v1/customers/99").with(authentication(as(UserRole.USER))).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(CREATE_BODY))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("CUSTOMER_NOT_FOUND"));
+
+        willThrow(new BusinessException(ErrorCode.BUSINESS_NO_DUPLICATED)).given(commandService).update(eq(1L), eq(6L), any());
+        mockMvc.perform(put("/api/v1/customers/6").with(authentication(as(UserRole.USER))).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(CREATE_BODY))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("BUSINESS_NO_DUPLICATED"));
+    }
+
+    @Test
+    @DisplayName("상태 변경: 관리자 200 + 상세, 상태 없음·없는 상태 값 400")
+    void changeStatusByAdmin() throws Exception {
+        given(commandService.changeStatus(1L, 5L, new CustomerStatusRequest(CustomerStatus.INACTIVE)))
+                .willReturn(detail(null, false));
+
+        mockMvc.perform(patch("/api/v1/customers/5").with(authentication(as(UserRole.ADMIN))).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"INACTIVE\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.customerId").value(5));
+        mockMvc.perform(patch("/api/v1/customers/5").with(authentication(as(UserRole.ADMIN))).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("status"));
+        mockMvc.perform(patch("/api/v1/customers/5").with(authentication(as(UserRole.ADMIN))).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"DELETED\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("삭제: 관리자 204, 없는 거래처 404")
+    void deleteByAdmin() throws Exception {
+        mockMvc.perform(delete("/api/v1/customers/5").with(authentication(as(UserRole.ADMIN))).with(csrf()))
+                .andExpect(status().isNoContent());
+        verify(commandService).delete(1L, 5L);
+
+        willThrow(new BusinessException(ErrorCode.CUSTOMER_NOT_FOUND)).given(commandService).delete(1L, 99L);
+        mockMvc.perform(delete("/api/v1/customers/99").with(authentication(as(UserRole.ADMIN))).with(csrf()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("일반 사용자 비활성 처리·삭제 → 403 ACCESS_DENIED, 서비스 호출 안 함 (시나리오 5)")
+    void userCannotChangeStatusOrDelete() throws Exception {
+        mockMvc.perform(patch("/api/v1/customers/5").with(authentication(as(UserRole.USER))).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"INACTIVE\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        mockMvc.perform(delete("/api/v1/customers/5").with(authentication(as(UserRole.USER))).with(csrf()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        verifyNoInteractions(commandService);
+    }
+
     // ===== 권한 · CSRF =====
 
     @Test
-    @DisplayName("비로그인: 목록·상세·등록 모두 401 — 서비스 호출 안 함")
+    @DisplayName("비로그인: 목록·상세·등록·수정·삭제 모두 401 — 서비스 호출 안 함")
     void unauthenticated() throws Exception {
         mockMvc.perform(get("/api/v1/customers")).andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/v1/customers/5")).andExpect(status().isUnauthorized());
         mockMvc.perform(post("/api/v1/customers").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(CREATE_BODY))
                 .andExpect(status().isUnauthorized());
+        mockMvc.perform(put("/api/v1/customers/5").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(CREATE_BODY))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(delete("/api/v1/customers/5").with(csrf())).andExpect(status().isUnauthorized());
         verifyNoInteractions(queryService, commandService);
     }
 

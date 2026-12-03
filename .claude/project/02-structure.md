@@ -8,7 +8,7 @@
 com.hairlounge.mirae
 ├─ global/
 │  ├─ common/    PageRequest · PageResponse · Sort · SortColumn · SortDirection   (목록 API 공통, T02-01) · LikePattern (검색어 이스케이프, T03-02)
-│  ├─ config/    SecurityConfig(필터 체인·권한·CSRF·헤더, PRODUCT_MENU_APIS 변경=ADMIN) · AuthConfig(@ConfigurationProperties 등록)
+│  ├─ config/    SecurityConfig(필터 체인·권한·CSRF·헤더, PRODUCT_MENU_APIS 변경=ADMIN, CUSTOMER_MENU_APIS 비활성·삭제=ADMIN) · AuthConfig(@ConfigurationProperties 등록)
 │  │             ClockConfig(Clock 빈) · JwtConfig · RedisConfig · RedisConnectionChecker
 │  │             devdb/ LocalDevDatabaseConfig·Starter·MiraeDatabaseBootstrap (local 전용 embedded DB)
 │  ├─ util/      Masking (개인정보 마스킹 이름·휴대폰, 전화·사업자번호 하이픈 표시 — T04-01)
@@ -35,10 +35,10 @@ com.hairlounge.mirae
    │   mapper/ ProductCategoryMapper · ProductMapper · ProductSkuMapper · *InsertParam · ProductRow · ProductSkuRow · ProductSearchCondition
    │   domain/ ProductUnit · SkuStatus · ProductSortColumn     dto/ 요청·응답 record (ProductCategoryResponse 는 Mapper 가 바로 매핑, SkuResponse 매입가는 관리자만)
    ├─ customer/  거래처 메뉴 (M04) — 개인정보(대표자명·휴대폰) 마스킹, 원문 조회는 기록
-   │   api/ CustomerApiController(/api/v1/customers — 조회·등록 로그인 사용자, 비활성·삭제 ADMIN 은 T04-02)
-   │   service/ CustomerQueryService(목록 마스킹·상세·원문 조회 기록) · CustomerCommandService(등록·코드 채번·번호 숫자만)
-   │   mapper/ CustomerMapper · CustomerInsertParam · CustomerRow(원문, toString 마스킹) · CustomerSearchCondition
-   │   domain/ CustomerStatus · CustomerSortColumn     dto/ CustomerCreateRequest · CustomerSummaryResponse(목록) · CustomerResponse(상세)
+   │   api/ CustomerApiController(/api/v1/customers — 조회·등록·수정 로그인 사용자, 비활성 PATCH·삭제 DELETE 는 ADMIN)
+   │   service/ CustomerQueryService(목록 마스킹·상세·원문 조회 기록) · CustomerCommandService(등록·코드 채번·수정·상태·논리 삭제, 번호 숫자만)
+   │   mapper/ CustomerMapper · CustomerInsertParam · CustomerValues(정리된 입력, 수정용) · CustomerRow(원문, toString 마스킹) · CustomerSearchCondition
+   │   domain/ CustomerStatus · CustomerSortColumn     dto/ CustomerInput(등록·수정 공통 항목) · CustomerCreateRequest · CustomerUpdateRequest · CustomerStatusRequest · CustomerSummaryResponse(목록) · CustomerResponse(상세)
    └─ dashboard/ web/DashboardController
 
 src/main/resources

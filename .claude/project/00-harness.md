@@ -22,7 +22,7 @@
 |---|---|
 | `config/TemplateSecurityRulesTest` | 템플릿의 인라인 `<script>`·`<style>`·`style=`·`on*=`·`th:utext`·외부 스크립트, JS 의 `innerHTML`·`eval` 등 (CSP·XSS) |
 | `config/TableDocsCoverageTest` | 마이그레이션에 있는 테이블의 `docs/tables/{테이블}.md` 누락·DDL 불일치 |
-| `global/security/SecurityRulesIntegrationTest` | URL 권한(비로그인 401, 관리자 경로 403, 본인 정보 경로 허용, 상품 메뉴 변경 요청 ADMIN — 컨트롤러가 없어도 403) |
+| `global/security/SecurityRulesIntegrationTest` | URL 권한(비로그인 401, 관리자 경로 403, 본인 정보 경로 허용, 상품 메뉴 변경 요청 ADMIN — 컨트롤러가 없어도 403, 거래처 비활성·삭제 ADMIN) |
 | `global/config/SecurityHeadersTest` | 화면·API 오류·정적 파일 응답의 보안 헤더(CSP 등) |
 | `global/security/CsrfRealServerIntegrationTest` | **실제 서버**에서 CSRF 쿠키·토큰 흐름 (로그인, 로그인 후 화면 → 조회 → 변경 요청) |
 | `global/error/*Test` | ProblemDetail 형식(`code`·`timestamp`·`errors` 최상위), 오류 코드의 제목·문구·`type` 규칙, `/error` 응답 |

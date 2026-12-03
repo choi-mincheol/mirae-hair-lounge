@@ -3,9 +3,12 @@ package com.hairlounge.mirae.domain.customer.service;
 import com.hairlounge.mirae.domain.customer.domain.CustomerStatus;
 import com.hairlounge.mirae.domain.customer.dto.CustomerCreateRequest;
 import com.hairlounge.mirae.domain.customer.dto.CustomerResponse;
+import com.hairlounge.mirae.domain.customer.dto.CustomerStatusRequest;
+import com.hairlounge.mirae.domain.customer.dto.CustomerUpdateRequest;
 import com.hairlounge.mirae.domain.customer.mapper.CustomerInsertParam;
 import com.hairlounge.mirae.domain.customer.mapper.CustomerMapper;
 import com.hairlounge.mirae.domain.customer.mapper.CustomerRow;
+import com.hairlounge.mirae.domain.customer.mapper.CustomerValues;
 import com.hairlounge.mirae.global.error.BusinessException;
 import com.hairlounge.mirae.global.error.ErrorCode;
 import org.junit.jupiter.api.DisplayName;
@@ -14,6 +17,8 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.dao.DuplicateKeyException;
 
 import java.sql.SQLException;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Optional;
@@ -21,7 +26,9 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.BDDMockito.willThrow;
@@ -30,21 +37,25 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 /**
- * {@link CustomerCommandService} 단위 테스트. (T04-01 — Mapper 는 Mock, 상세 조회는 실제 {@link CustomerQueryService})
+ * {@link CustomerCommandService} 단위 테스트. (T04-01 등록, T04-02 수정·상태 변경·삭제 — Mapper 는 Mock, 고정 시계,
+ * 상세 조회는 실제 {@link CustomerQueryService})
  */
 class CustomerCommandServiceTest {
 
     private static final long ACTOR = 3L;
     private static final OffsetDateTime T = OffsetDateTime.of(2026, 12, 3, 1, 0, 0, 0, ZoneOffset.UTC);
+    private static final Instant NOW = Instant.parse("2026-12-03T05:00:00Z");
+    private static final OffsetDateTime NOW_ODT = NOW.atOffset(ZoneOffset.UTC);
 
     private final CustomerMapper mapper = mock(CustomerMapper.class);
-    private final CustomerCommandService service = new CustomerCommandService(mapper, new CustomerQueryService(mapper));
+    private final CustomerCommandService service = new CustomerCommandService(mapper, new CustomerQueryService(mapper),
+            Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     @DisplayName("등록: 코드 C-0001 채번, 공백 제거·빈 값 null, 전화·사업자번호는 숫자만 저장, 등록자 기록, 응답 휴대폰은 마스킹")
     void create() {
         given(mapper.nextCodeSeq()).willReturn(1L);
-        given(mapper.existsByBusinessNo("1234567890")).willReturn(false);
+        given(mapper.existsByBusinessNo("1234567890", null)).willReturn(false);
         insertAssignsId(10L);
         given(mapper.findById(10L)).willReturn(Optional.of(row(10L, "C-0001", "01012345678")));
 
@@ -85,13 +96,13 @@ class CustomerCommandServiceTest {
         assertThat(param.getValue().getCustomerCode()).isEqualTo("C-12345");
         assertThat(param.getValue().getOwnerPhone()).isNull();
         assertThat(param.getValue().getBusinessNo()).isNull();
-        verify(mapper, never()).existsByBusinessNo(anyString());
+        verify(mapper, never()).existsByBusinessNo(anyString(), any());
     }
 
     @Test
     @DisplayName("등록: 삭제되지 않은 거래처가 쓰는 사업자번호 → 409 BUSINESS_NO_DUPLICATED, 채번·등록하지 않음 (시나리오 F-CUS-01)")
     void createDuplicateBusinessNo() {
-        given(mapper.existsByBusinessNo("1234567890")).willReturn(true);
+        given(mapper.existsByBusinessNo("1234567890", null)).willReturn(true);
 
         assertThatThrownBy(() -> service.create(ACTOR, request("1234567890")))
                 .isInstanceOf(BusinessException.class)
@@ -138,7 +149,105 @@ class CustomerCommandServiceTest {
         assertThat(param.toString()).doesNotContain("김민희", "1234").contains("김*희", "010-****-5678");
     }
 
+    // ===== 수정 (T04-02) =====
+
+    @Test
+    @DisplayName("수정: 같은 규칙으로 정리(공백·빈 값·숫자만), 사업자번호 중복은 자기 자신을 빼고 확인, 수정 시각·수정자 기록, 상세 반환")
+    void update() {
+        given(mapper.findById(10L)).willReturn(Optional.of(row(10L, "C-0001", "01012345678")));
+        given(mapper.existsByBusinessNo("1234567890", 10L)).willReturn(false);
+        given(mapper.update(eq(10L), any(), eq(NOW_ODT), eq(ACTOR))).willReturn(1);
+
+        CustomerResponse updated = service.update(ACTOR, 10L, new CustomerUpdateRequest(" 새 이름 ", "", "010 9876 5432",
+                null, "123-45-67890", null, null, null, " 화성 ", null));
+
+        ArgumentCaptor<CustomerValues> values = ArgumentCaptor.forClass(CustomerValues.class);
+        verify(mapper).update(eq(10L), values.capture(), eq(NOW_ODT), eq(ACTOR));
+        assertThat(values.getValue()).isEqualTo(new CustomerValues("새 이름", null, "01098765432", null, "1234567890",
+                null, null, null, "화성", null));
+        assertThat(updated.customerId()).isEqualTo(10L);
+        assertThat(values.getValue().toString()).doesNotContain("9876");
+    }
+
+    @Test
+    @DisplayName("수정: 없거나 삭제된 거래처 → 404 CUSTOMER_NOT_FOUND, 중복 확인·수정하지 않음")
+    void updateNotFound() {
+        given(mapper.findById(99L)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.update(ACTOR, 99L, updateRequest("1234567890")))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.CUSTOMER_NOT_FOUND);
+        verify(mapper, never()).existsByBusinessNo(anyString(), any());
+        verify(mapper, never()).update(anyLong(), any(), any(), anyLong());
+    }
+
+    @Test
+    @DisplayName("수정: 다른 거래처가 쓰는 사업자번호 → 409 BUSINESS_NO_DUPLICATED, 수정하지 않음")
+    void updateDuplicateBusinessNo() {
+        given(mapper.findById(10L)).willReturn(Optional.of(row(10L, "C-0001", null)));
+        given(mapper.existsByBusinessNo("1234567890", 10L)).willReturn(true);
+
+        assertThatThrownBy(() -> service.update(ACTOR, 10L, updateRequest("1234567890")))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.BUSINESS_NO_DUPLICATED);
+        verify(mapper, never()).update(anyLong(), any(), any(), anyLong());
+    }
+
+    @Test
+    @DisplayName("수정: 확인 뒤 동시 요청으로 사업자번호 유일 인덱스 위반 → 409, 확인과 수정 사이에 삭제됨(0행) → 404")
+    void updateRaces() {
+        given(mapper.findById(10L)).willReturn(Optional.of(row(10L, "C-0001", null)));
+        willThrow(duplicate("duplicate key value violates unique constraint \"uk_customer_business_no\""))
+                .given(mapper).update(eq(10L), any(), any(), anyLong());
+        assertThatThrownBy(() -> service.update(ACTOR, 10L, updateRequest("1234567890")))
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.BUSINESS_NO_DUPLICATED);
+
+        given(mapper.findById(11L)).willReturn(Optional.of(row(11L, "C-0002", null)));
+        given(mapper.update(eq(11L), any(), any(), anyLong())).willReturn(0);
+        assertThatThrownBy(() -> service.update(ACTOR, 11L, updateRequest(null)))
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.CUSTOMER_NOT_FOUND);
+    }
+
+    // ===== 상태 변경 · 삭제 (T04-02) =====
+
+    @Test
+    @DisplayName("상태 변경: 비활성으로 바꾸고 수정 시각·수정자를 기록, 바뀐 상세 반환 / 없는 거래처 404")
+    void changeStatus() {
+        given(mapper.updateStatus(10L, CustomerStatus.INACTIVE, NOW_ODT, ACTOR)).willReturn(1);
+        given(mapper.findById(10L)).willReturn(Optional.of(row(10L, "C-0001", null)));
+
+        assertThat(service.changeStatus(ACTOR, 10L, new CustomerStatusRequest(CustomerStatus.INACTIVE)).customerId()).isEqualTo(10L);
+        verify(mapper).updateStatus(10L, CustomerStatus.INACTIVE, NOW_ODT, ACTOR);
+
+        given(mapper.updateStatus(eq(99L), any(), any(), anyLong())).willReturn(0);
+        assertThatThrownBy(() -> service.changeStatus(ACTOR, 99L, new CustomerStatusRequest(CustomerStatus.ACTIVE)))
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.CUSTOMER_NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("삭제: 논리 삭제(삭제 시각·삭제자) / 없거나 이미 삭제된 거래처 404")
+    void delete() {
+        given(mapper.softDelete(10L, NOW_ODT, ACTOR)).willReturn(1);
+        service.delete(ACTOR, 10L);
+        verify(mapper).softDelete(10L, NOW_ODT, ACTOR);
+
+        given(mapper.softDelete(99L, NOW_ODT, ACTOR)).willReturn(0);
+        assertThatThrownBy(() -> service.delete(ACTOR, 99L))
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.CUSTOMER_NOT_FOUND);
+    }
+
     // ===== 도우미 =====
+
+    private static CustomerUpdateRequest updateRequest(String businessNo) {
+        return new CustomerUpdateRequest("봄", null, null, null, businessNo, null, null, null, null, null);
+    }
+
 
     /** MyBatis 가 생성된 ID 를 채우는 동작을 흉내 낸다 (Mock 은 채우지 않음 → S-031) */
     private void insertAssignsId(long id) {

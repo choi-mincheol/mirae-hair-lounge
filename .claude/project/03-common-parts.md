@@ -27,7 +27,7 @@
 ## 3. 로그인 사용자 · 시간 · 권한
 - 컨트롤러에서 로그인 사용자: `@AuthenticationPrincipal LoginUser actor` → `actor.userId()`, `role()`, `sessionId()`
 - 현재 시각은 **`Clock` 빈 주입** (`OffsetDateTime.now(clock)`) — 테스트에서 고정 시계 사용. `now()` 직접 호출 금지
-- 권한: URL 규칙은 `SecurityConfig.authorizeHttpRequests` (관리자 `/admin/**`, `/api/v1/users/**`, 상품 메뉴 변경 요청 `PRODUCT_MENU_APIS`). 기능별 세부 권한은 컨트롤러 `@PreAuthorize("hasRole('ADMIN')")` (이중 방어)
+- 권한: URL 규칙은 `SecurityConfig.authorizeHttpRequests` (관리자 `/admin/**`, `/api/v1/users/**`, 상품 메뉴 변경 요청 `PRODUCT_MENU_APIS`, 거래처 비활성·삭제 `CUSTOMER_MENU_APIS`). 기능별 세부 권한은 컨트롤러 `@PreAuthorize("hasRole('ADMIN')")` (이중 방어)
   - 조회는 모두, 변경만 ADMIN 인 메뉴는 **URL 규칙(HttpMethod 별)도 꼭** 둔다 — `@PreAuthorize` 만 있으면 권한 없는 사용자가 403 대신 입력 검증 400 을 받는다 (S-042, 보안 설정 변경이라 승인 필요)
 - 등록자·수정자: 테이블의 `created_by`/`updated_by` 에 `actor.userId()`
 - **개인정보 마스킹** (ISMS P-2·L-4): `global/util/Masking` — `name`(김*희)·`phone`(010-****-5678, 숫자만 저장된 값)·`formatPhone`·`formatBusinessNo`. 목록 응답은 항상 마스킹, 원문은 상세의 `unmask=true` 로만 주고 **누가 언제 어느 대상을 봤는지 기록**(audit_log 전에는 애플리케이션 로그, 번호는 남기지 않음). 원문을 담는 record(조회 행·요청·상세 응답)는 `toString` 을 마스킹으로 재정의 (본보기: `CustomerRow`, `CustomerCreateRequest`, `CustomerQueryService.detail`)
@@ -48,6 +48,7 @@
 - **코드 자동 채번**: 부모 행의 번호 칼럼을 `UPDATE … SET n = n + 1 … RETURNING n` 한 문장으로 올린다 (동시 요청에도 안 겹침). `<select flushCache="true" useCache="false">` 필수 → S-043. 이미 쓰인 코드면 다음 번호로 건너뛴다 (본보기: `ProductCategoryMapper#nextProductSeq`, `ProductCommandService.nextProductCode`)
 - **부모 행이 없는 코드 채번**(거래처 `C-0001`): DB 시퀀스 `SELECT nextval('…')` — 같은 이유로 `flushCache="true" useCache="false"` 필수(S-043). 롤백된 번호는 비고 재사용하지 않는다 (본보기: `CustomerMapper#nextCodeSeq`, `CustomerCommandService.nextCode`)
 - **숫자만 저장하는 번호**(전화·사업자번호): 요청 DTO 정규식은 하이픈 선택·빈 문자열 허용(`^$|…`), 서비스가 숫자만 남겨(빈 값 null) 저장, DB CHECK 가 숫자 형식 강제, 응답에서 `Masking.format…` 로 하이픈 표시 (본보기: `CustomerCreateRequest`)
+- **등록·수정 요청의 항목이 같으면**: 두 record 가 같은 인터페이스(접근자)를 구현하게 해 서비스의 정리 로직을 하나로 (본보기: `CustomerInput`, `CustomerCommandService.normalize`). 수정 시 유일값 중복 확인은 자기 자신 제외(`excludeCustomerId`)
 - 마스터 데이터는 물리 삭제 대신 상태값/`is_deleted`
 
 ## 6. 화면 (Thymeleaf + JS)

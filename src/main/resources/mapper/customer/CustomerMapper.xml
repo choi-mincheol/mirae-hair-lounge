@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <!--
-    거래처(customer) SQL — T04-01 (명세: docs/tables/customer.md, 설계: docs/menus/M04-customer.md)
+    거래처(customer) SQL — T04-01 등록·조회, T04-02 수정·상태·논리 삭제 (명세: docs/tables/customer.md, 설계: docs/menus/M04-customer.md)
     - 바인딩은 #{} 만 사용한다. 정렬 컬럼은 CustomerSortColumn enum 을 <choose> 로 바꾼다 (${} 금지 — SQL Injection 방지).
     - 조회는 삭제되지 않은 거래처만 (is_deleted = FALSE).
     - 개인정보(owner_name, owner_phone)는 원문으로 읽는다 — 마스킹은 서비스가 응답을 만들 때 한다.
@@ -68,9 +68,18 @@
            AND is_deleted = FALSE
     </select>
 
-    <!-- 사업자번호 사용 여부 — 삭제된 거래처는 보지 않는다 (부분 유일 인덱스 uk_customer_business_no 와 같은 범위) -->
+    <!--
+        사업자번호 사용 여부 — 삭제된 거래처는 보지 않는다 (부분 유일 인덱스 uk_customer_business_no 와 같은 범위).
+        수정할 때는 자기 자신을 빼고 본다 (excludeCustomerId).
+    -->
     <select id="existsByBusinessNo" resultType="boolean">
-        SELECT EXISTS (SELECT 1 FROM customer WHERE business_no = #{businessNo} AND is_deleted = FALSE)
+        SELECT EXISTS (SELECT 1
+                         FROM customer
+                        WHERE business_no = #{businessNo}
+                          AND is_deleted = FALSE
+                        <if test="excludeCustomerId != null">
+                          AND customer_id &lt;&gt; #{excludeCustomerId}
+                        </if>)
     </select>
 
     <!--
@@ -89,4 +98,45 @@
         VALUES (#{customerCode}, #{salonName}, #{ownerName}, #{ownerPhone}, #{salonTel}, #{businessNo}, #{zipCode},
                 #{address}, #{addressDetail}, #{region}, #{memo}, #{createdBy}, #{createdBy})
     </insert>
+
+    <!-- 전체 수정 (T04-02): 코드·상태·삭제 정보는 바꾸지 않는다. 삭제된 거래처는 고치지 않는다 -->
+    <update id="update">
+        UPDATE customer
+           SET salon_name     = #{v.salonName},
+               owner_name     = #{v.ownerName},
+               owner_phone    = #{v.ownerPhone},
+               salon_tel      = #{v.salonTel},
+               business_no    = #{v.businessNo},
+               zip_code       = #{v.zipCode},
+               address        = #{v.address},
+               address_detail = #{v.addressDetail},
+               region         = #{v.region},
+               memo           = #{v.memo},
+               updated_at     = #{now},
+               updated_by     = #{updatedBy}
+         WHERE customer_id = #{customerId}
+           AND is_deleted = FALSE
+    </update>
+
+    <!-- 상태 변경 (T04-02, 관리자) -->
+    <update id="updateStatus">
+        UPDATE customer
+           SET status     = #{status},
+               updated_at = #{now},
+               updated_by = #{updatedBy}
+         WHERE customer_id = #{customerId}
+           AND is_deleted = FALSE
+    </update>
+
+    <!-- 논리 삭제 (T04-02, 관리자): 코드는 남겨 재사용을 막는다 (uk_customer_code) -->
+    <update id="softDelete">
+        UPDATE customer
+           SET is_deleted = TRUE,
+               deleted_at = #{now},
+               deleted_by = #{deletedBy},
+               updated_at = #{now},
+               updated_by = #{deletedBy}
+         WHERE customer_id = #{customerId}
+           AND is_deleted = FALSE
+    </update>
 </mapper>

@@ -47,7 +47,7 @@ public record CustomerCreateRequest(
         String region,
 
         @Size(max = 1000, message = "메모는 1000자 이하로 입력해 주세요.")
-        String memo) {
+        String memo) implements CustomerInput {
 
     /** 휴대폰: 01X-XXX(X)-XXXX (하이픈 선택) — 저장 형식 {@code ^01[0-9]{8,9}$} */
     static final String PHONE = "^$|^01[0-9]-?[0-9]{3,4}-?[0-9]{4}$";

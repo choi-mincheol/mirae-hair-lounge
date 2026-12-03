@@ -3,7 +3,9 @@ package com.hairlounge.mirae.domain.customer.api;
 import com.hairlounge.mirae.domain.customer.domain.CustomerStatus;
 import com.hairlounge.mirae.domain.customer.dto.CustomerCreateRequest;
 import com.hairlounge.mirae.domain.customer.dto.CustomerResponse;
+import com.hairlounge.mirae.domain.customer.dto.CustomerStatusRequest;
 import com.hairlounge.mirae.domain.customer.dto.CustomerSummaryResponse;
+import com.hairlounge.mirae.domain.customer.dto.CustomerUpdateRequest;
 import com.hairlounge.mirae.domain.customer.service.CustomerCommandService;
 import com.hairlounge.mirae.domain.customer.service.CustomerQueryService;
 import com.hairlounge.mirae.global.common.PageRequest;
@@ -14,10 +16,14 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -26,9 +32,10 @@ import org.springframework.web.bind.annotation.RestController;
 import java.net.URI;
 
 /**
- * 거래처 API. (T04-01 — F-CUS-01·02·03 등록·목록·상세, 명세: docs/menus/M04-customer.md 4장)
+ * 거래처 API. (T04-01 — F-CUS-01·02·03 등록·목록·상세, T04-02 — F-CUS-03·04 수정·비활성·삭제, 명세: docs/menus/M04-customer.md 4장)
  *
- * <p>권한: 조회·등록 모두 로그인 사용자 (SecurityConfig 의 "그 밖의 모든 요청 = 로그인"). 비활성·삭제(ADMIN)는 T04-02.</p>
+ * <p>권한: 조회·등록·수정은 로그인 사용자, 상태 변경(비활성/활성)·삭제는 ADMIN ({@code @PreAuthorize}).
+ * 변경 API 는 갱신된 상세를 돌려준다 — 화면이 다시 조회하지 않고 그 행만 바꿀 수 있게. 삭제는 204.</p>
  *
  * <p>개인정보: 목록은 대표자명·휴대폰 마스킹, 상세는 휴대폰 마스킹 — {@code unmask=true} 일 때만 원문을 주고 조회를 기록한다.</p>
  */
@@ -82,5 +89,28 @@ public class CustomerApiController {
                                                    @Valid @RequestBody CustomerCreateRequest request) {
         CustomerResponse created = commandService.create(actor.userId(), request);
         return ResponseEntity.created(URI.create("/api/v1/customers/" + created.customerId())).body(created);
+    }
+
+    /** 거래처 전체 수정(코드·상태 제외) → 200 상세 / 400 / 404 / 409 {@code BUSINESS_NO_DUPLICATED} */
+    @PutMapping("/{customerId}")
+    public CustomerResponse update(@AuthenticationPrincipal LoginUser actor, @PathVariable long customerId,
+                                   @Valid @RequestBody CustomerUpdateRequest request) {
+        return commandService.update(actor.userId(), customerId, request);
+    }
+
+    /** 거래 상태 변경 ({@code {"status":"INACTIVE"}}) → 200 상세 / 400 / 404 — 관리자 */
+    @PatchMapping("/{customerId}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public CustomerResponse changeStatus(@AuthenticationPrincipal LoginUser actor, @PathVariable long customerId,
+                                         @Valid @RequestBody CustomerStatusRequest request) {
+        return commandService.changeStatus(actor.userId(), customerId, request);
+    }
+
+    /** 거래처 논리 삭제 → 204 / 404 — 관리자 */
+    @DeleteMapping("/{customerId}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Void> delete(@AuthenticationPrincipal LoginUser actor, @PathVariable long customerId) {
+        commandService.delete(actor.userId(), customerId);
+        return ResponseEntity.noContent().build();
     }
 }

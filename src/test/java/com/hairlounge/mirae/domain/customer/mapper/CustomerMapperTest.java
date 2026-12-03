@@ -15,14 +15,17 @@ import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabas
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * {@link CustomerMapper} 테스트 — 실제 PostgreSQL. (T04-01 등록·채번·검색·정렬·상세)
+ * {@link CustomerMapper} 테스트 — 실제 PostgreSQL. (T04-01 등록·채번·검색·정렬·상세, T04-02 수정·상태·논리 삭제)
  *
  * <p>DB 는 테스트 클래스 간 공유된다 — 테스트마다 고유 지역명(region)을 붙여 그 지역으로만 조회한다 (S-033). 각 테스트는 롤백된다.</p>
  */
@@ -31,6 +34,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @UseEmbeddedPostgres
 class CustomerMapperTest {
 
+    private static final OffsetDateTime NOW = OffsetDateTime.of(2026, 12, 3, 10, 0, 0, 0, ZoneOffset.UTC);
     private static final Sort<CustomerSortColumn> BY_CODE = new Sort<>(CustomerSortColumn.CUSTOMER_CODE, SortDirection.ASC);
 
     @Autowired
@@ -98,10 +102,10 @@ class CustomerMapperTest {
     @DisplayName("사업자번호 사용 여부: 삭제되지 않은 거래처만 본다, 동시 등록 충돌은 DuplicateKeyException")
     void existsByBusinessNo() {
         String businessNo = CustomerSchemaTest.randomBusinessNo();
-        assertThat(customerMapper.existsByBusinessNo(businessNo)).isFalse();
+        assertThat(customerMapper.existsByBusinessNo(businessNo, null)).isFalse();
 
         insertWithBusinessNo(businessNo);
-        assertThat(customerMapper.existsByBusinessNo(businessNo)).isTrue();
+        assertThat(customerMapper.existsByBusinessNo(businessNo, null)).isTrue();
         assertThatThrownBy(() -> insertWithBusinessNo(businessNo))
                 .isInstanceOf(DuplicateKeyException.class)
                 .hasMessageContaining("uk_customer_business_no");
@@ -114,7 +118,7 @@ class CustomerMapperTest {
         long id = insertWithBusinessNo(businessNo);
         jdbc.update("UPDATE customer SET is_deleted = TRUE, deleted_at = now() WHERE customer_id = ?", id);
 
-        assertThat(customerMapper.existsByBusinessNo(businessNo)).isFalse();
+        assertThat(customerMapper.existsByBusinessNo(businessNo, null)).isFalse();
     }
 
     @Test
@@ -172,6 +176,73 @@ class CustomerMapperTest {
                 .extracting(CustomerRow::customerId).containsExactly(a, b, c); // 같은 트랜잭션이라 일시가 같으면 ID 순 (S-034)
         assertThat(customerMapper.search(cond(null, null), BY_CODE, 2, 1))
                 .extracting(CustomerRow::customerId).containsExactly(b, c);
+    }
+
+    // ===== 수정 · 상태 · 논리 삭제 (T04-02) =====
+
+    @Test
+    @DisplayName("사업자번호 사용 여부: 자기 자신은 빼고 본다 (수정할 때 내 번호 그대로 저장 가능)")
+    void existsByBusinessNoExcludingSelf() {
+        String businessNo = CustomerSchemaTest.randomBusinessNo();
+        long mine = insertWithBusinessNo(businessNo);
+
+        assertThat(customerMapper.existsByBusinessNo(businessNo, mine)).isFalse();
+        assertThat(customerMapper.existsByBusinessNo(businessNo, mine + 1)).isTrue();
+    }
+
+    @Test
+    @DisplayName("수정: 모든 정보 칼럼을 바꾸고(빈 값은 null) 수정 시각·수정자를 남긴다, 코드·상태는 그대로")
+    void update() {
+        long id = customer("옛 이름", "김민희", "01012345678");
+        jdbc.update("UPDATE customer SET status = 'INACTIVE' WHERE customer_id = ?", id);
+        String code = customerMapper.findById(id).orElseThrow().customerCode();
+
+        int changed = customerMapper.update(id, new CustomerValues("새 이름", null, null, "021234567", null, "06236",
+                "서울 강남구", "3층", region, "메모"), NOW, 5L);
+
+        CustomerRow row = customerMapper.findById(id).orElseThrow();
+        assertThat(changed).isEqualTo(1);
+        assertThat(row.salonName()).isEqualTo("새 이름");
+        assertThat(row.ownerName()).isNull();
+        assertThat(row.ownerPhone()).isNull();
+        assertThat(row.salonTel()).isEqualTo("021234567");
+        assertThat(row.zipCode()).isEqualTo("06236");
+        assertThat(row.memo()).isEqualTo("메모");
+        assertThat(row.customerCode()).isEqualTo(code);
+        assertThat(row.status()).isEqualTo(CustomerStatus.INACTIVE);
+        assertThat(row.updatedAt()).isEqualTo(NOW);
+        assertThat(jdbc.queryForObject("SELECT updated_by FROM customer WHERE customer_id = ?", Long.class, id)).isEqualTo(5L);
+    }
+
+    @Test
+    @DisplayName("상태 변경: INACTIVE ↔ ACTIVE, 수정자 기록 / 없는 거래처 0행")
+    void updateStatus() {
+        long id = customer("상태 미용실", null, null);
+
+        assertThat(customerMapper.updateStatus(id, CustomerStatus.INACTIVE, NOW, 5L)).isEqualTo(1);
+        assertThat(customerMapper.findById(id).orElseThrow().status()).isEqualTo(CustomerStatus.INACTIVE);
+        assertThat(customerMapper.updateStatus(id, CustomerStatus.ACTIVE, NOW, 5L)).isEqualTo(1);
+        assertThat(customerMapper.findById(id).orElseThrow().status()).isEqualTo(CustomerStatus.ACTIVE);
+        assertThat(customerMapper.updateStatus(-1L, CustomerStatus.ACTIVE, NOW, 5L)).isZero();
+    }
+
+    @Test
+    @DisplayName("논리 삭제: 삭제 표시·일시·삭제자, 이후 상세·수정·상태 변경·재삭제는 0행, 사업자번호는 다른 거래처가 다시 쓸 수 있다")
+    void softDelete() {
+        String businessNo = CustomerSchemaTest.randomBusinessNo();
+        long id = insertWithBusinessNo(businessNo);
+
+        assertThat(customerMapper.softDelete(id, NOW, 5L)).isEqualTo(1);
+
+        Map<String, Object> row = jdbc.queryForMap("SELECT is_deleted, deleted_by FROM customer WHERE customer_id = ?", id);
+        assertThat(row.get("is_deleted")).isEqualTo(true);
+        assertThat(row.get("deleted_by")).isEqualTo(5L);
+        assertThat(customerMapper.findById(id)).isEmpty();
+        assertThat(customerMapper.softDelete(id, NOW, 5L)).isZero();
+        assertThat(customerMapper.updateStatus(id, CustomerStatus.INACTIVE, NOW, 5L)).isZero();
+        assertThat(customerMapper.update(id, new CustomerValues("x", null, null, null, null, null, null, null, region, null),
+                NOW, 5L)).isZero();
+        assertThat(customerMapper.existsByBusinessNo(businessNo, null)).isFalse();
     }
 
     // ===== 도우미 =====

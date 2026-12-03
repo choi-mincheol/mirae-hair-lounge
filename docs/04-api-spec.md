@@ -84,9 +84,9 @@ GET /api/v1/products?keyword=파마&categoryId=1&status=ON_SALE&page=0&size=20&s
 | GET | `/customers` | 거래처 목록/검색 (`keyword`·`region`·`status`, 대표자명·휴대폰 마스킹) — T04-01 | 200 | 로그인 |
 | GET | `/customers/{customerId}` | 거래처 상세 (휴대폰 마스킹, `?unmask=true` 원문 + 조회 기록) — T04-01 | 200 | 로그인 |
 | POST | `/customers` | 거래처 등록 (코드 자동 채번 `C-0001`, 사업자번호 중복 409) — T04-01 | 201 | 로그인 |
-| PUT | `/customers/{customerId}` | 거래처 수정 | 200 | 로그인 |
-| PATCH | `/customers/{customerId}` | 상태 변경(비활성/활성) | 200 | ADMIN |
-| DELETE | `/customers/{customerId}` | 거래처 삭제(논리, 거래 없을 때) | 204 | ADMIN |
+| PUT | `/customers/{customerId}` | 거래처 전체 수정 (코드·상태 제외, 보내지 않은 항목은 지워짐) — T04-02 | 200 | 로그인 |
+| PATCH | `/customers/{customerId}` | 상태 변경 `{"status":"INACTIVE"}` / `ACTIVE` — T04-02 | 200 | ADMIN (URL 규칙 + `@PreAuthorize`) |
+| DELETE | `/customers/{customerId}` | 거래처 삭제(논리) — T04-02, 판매 이력 확인(409 `CUSTOMER_HAS_ORDERS`)은 판매 테이블 생성 후 | 204 | ADMIN (URL 규칙 + `@PreAuthorize`) |
 | GET | `/customers/{customerId}/sales-orders` | 거래처별 판매 이력 | 200 | 로그인 |
 
 ### 판매 (M05)

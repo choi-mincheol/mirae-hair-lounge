@@ -34,15 +34,18 @@ import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 거래처 통합 테스트 — 실제 로그인한 <b>일반 사용자</b>의 등록(자동 채번·번호 정리)·목록(마스킹)·상세·원문 조회·사업자번호 중복.
- * (T04-01, docs/menus/M04-customer.md 시나리오 1·2·3)
+ * 거래처 통합 테스트 — 실제 로그인한 <b>일반 사용자</b>의 등록(자동 채번·번호 정리)·목록(마스킹)·상세·원문 조회·사업자번호 중복(T04-01),
+ * 수정(일반 사용자)·비활성·삭제(관리자만, T04-02). (docs/menus/M04-customer.md 시나리오 1·2·3·5)
  *
  * <p>실제 앱 + embedded PostgreSQL + 로컬 Redis(15번 DB). 이 테스트는 데이터를 커밋하므로 테스트마다 <b>고유 지역명</b>으로 등록해
  * 그 지역으로만 조회하고, 끝나면 그 지역의 거래처와 Redis 키를 지운다.</p>
@@ -69,11 +72,13 @@ class CustomerIntegrationTest {
 
     private final List<String> redisKeys = new ArrayList<>();
     private Cookie[] user;
+    private Cookie[] admin;
     private String region;
 
     @BeforeEach
     void setUp() throws Exception {
         user = cookies(login(createUser(UserRole.USER)));
+        admin = cookies(login(createUser(UserRole.ADMIN)));
         region = "통합" + UUID.randomUUID().toString().substring(0, 8);
     }
 
@@ -166,7 +171,83 @@ class CustomerIntegrationTest {
         mockMvc.perform(get("/api/v1/customers")).andExpect(status().isUnauthorized());
     }
 
+    // ===== 수정 · 상태 변경 · 삭제 (T04-02) =====
+
+    @Test
+    @DisplayName("일반 사용자 수정 → 200, 전체 수정(보내지 않은 휴대폰은 지워짐)·번호 숫자만 / 다른 거래처의 사업자번호로 수정 → 409, 내 번호 그대로는 통과")
+    void userUpdates() throws Exception {
+        String mine = randomBusinessNo();
+        String other = randomBusinessNo();
+        long id = id(create("""
+                {"salonName":"봄","ownerName":"김민희","ownerPhone":"01012345678","businessNo":"%s","region":"%s"}"""
+                .formatted(mine, region)).andExpect(status().isCreated()).andReturn());
+        create("""
+                {"salonName":"다른 곳","businessNo":"%s","region":"%s"}""".formatted(other, region)).andExpect(status().isCreated());
+
+        update(id, """
+                {"salonName":" 봄 헤어 ","ownerName":"김민희","salonTel":"02-123-4567","businessNo":"%s","region":"%s"}"""
+                .formatted(dashed(mine), region))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.salonName").value("봄 헤어"))
+                .andExpect(jsonPath("$.ownerPhone").doesNotExist())
+                .andExpect(jsonPath("$.ownerPhoneMasked").value(false))
+                .andExpect(jsonPath("$.salonTel").value("02-123-4567"));
+        assertThat(jdbc.queryForMap("SELECT owner_phone, salon_tel, status FROM customer WHERE customer_id = ?", id))
+                .containsEntry("owner_phone", null)
+                .containsEntry("salon_tel", "021234567")
+                .containsEntry("status", "ACTIVE");
+
+        update(id, """
+                {"salonName":"봄","businessNo":"%s","region":"%s"}""".formatted(other, region))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("BUSINESS_NO_DUPLICATED"));
+    }
+
+    @Test
+    @DisplayName("일반 사용자 비활성·삭제 → 403 (시나리오 5) / 관리자 비활성 → 상태 필터에 반영 → 삭제 204 → 상세·수정·재삭제 404, 사업자번호 재사용 가능")
+    void adminChangesStatusAndDeletes() throws Exception {
+        String businessNo = randomBusinessNo();
+        long id = id(create("""
+                {"salonName":"폐업 예정","businessNo":"%s","region":"%s"}""".formatted(businessNo, region))
+                .andExpect(status().isCreated()).andReturn());
+
+        mockMvc.perform(patch("/api/v1/customers/" + id).with(csrf()).cookie(user)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"INACTIVE\"}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/api/v1/customers/" + id).with(csrf()).cookie(user))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(patch("/api/v1/customers/" + id).with(csrf()).cookie(admin)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"INACTIVE\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("INACTIVE"));
+        mockMvc.perform(get("/api/v1/customers").param("region", region).param("status", "INACTIVE").cookie(user))
+                .andExpect(jsonPath("$.totalElements").value(1));
+
+        mockMvc.perform(delete("/api/v1/customers/" + id).with(csrf()).cookie(admin))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/v1/customers/" + id).cookie(admin))
+                .andExpect(status().isNotFound());
+        update(id, """
+                {"salonName":"되살리기","region":"%s"}""".formatted(region))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(delete("/api/v1/customers/" + id).with(csrf()).cookie(admin))
+                .andExpect(status().isNotFound());
+        create("""
+                {"salonName":"재개업","businessNo":"%s","region":"%s"}""".formatted(businessNo, region))
+                .andExpect(status().isCreated());
+    }
+
     // ===== 도우미 =====
+
+    private ResultActions update(long id, String body) throws Exception {
+        return mockMvc.perform(put("/api/v1/customers/" + id).with(csrf()).cookie(user)
+                .contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    private static long id(MvcResult result) throws Exception {
+        return ((Number) JsonPath.read(result.getResponse().getContentAsString(), "$.customerId")).longValue();
+    }
 
     private ResultActions create(String body) throws Exception {
         return mockMvc.perform(post("/api/v1/customers").with(csrf()).cookie(user)

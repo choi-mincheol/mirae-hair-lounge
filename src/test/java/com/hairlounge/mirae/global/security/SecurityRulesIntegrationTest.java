@@ -237,6 +237,41 @@ class SecurityRulesIntegrationTest {
                 .andExpect(jsonPath("$.errors[0].field").value("status"));
     }
 
+    // ===== 거래처 메뉴 (M04) — 조회·등록·수정은 로그인 사용자, 상태 변경·삭제는 ADMIN (T04-02, 2026-12-03 승인) =====
+
+    @Test
+    @DisplayName("거래처 메뉴: 일반 사용자 비활성(PATCH)·삭제(DELETE)는 본문과 상관없이 URL 규칙 단계에서 403, 등록·수정은 규칙 통과(빈 본문이라 400)")
+    void customerStatusAndDeleteRequireAdmin() throws Exception {
+        Cookie user = tokenFor(UserRole.USER);
+
+        // 빈 본문 '{}' 은 입력 검증에 걸린다 → 403 이면 URL 규칙이 막은 것. @PreAuthorize 만 있었다면 PATCH 는 400 이 나온다 (S-042)
+        mockMvc.perform(request(HttpMethod.PATCH, "/api/v1/customers/1").with(csrf()).cookie(user)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        mockMvc.perform(request(HttpMethod.DELETE, "/api/v1/customers/1").with(csrf()).cookie(user))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+
+        mockMvc.perform(post("/api/v1/customers").with(csrf()).cookie(user)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("salonName"));
+        mockMvc.perform(request(HttpMethod.PUT, "/api/v1/customers/1").with(csrf()).cookie(user)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("salonName"));
+    }
+
+    @Test
+    @DisplayName("거래처 메뉴: 관리자 비활성 요청은 URL 규칙 통과 — 빈 본문이라 입력 검증 400")
+    void adminPassesCustomerMenuRule() throws Exception {
+        mockMvc.perform(request(HttpMethod.PATCH, "/api/v1/customers/1").with(csrf()).cookie(tokenFor(UserRole.ADMIN))
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("status"));
+    }
+
     // ===== CSRF (ISMS W-3) =====
 
     @Test
