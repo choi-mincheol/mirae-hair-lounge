@@ -28,6 +28,7 @@
 | `global/error/*Test` | ProblemDetail 형식(`code`·`timestamp`·`errors` 최상위), 오류 코드의 제목·문구·`type` 규칙, `/error` 응답 |
 | `config/EnvFileEncodingTest`, `ProdLoggingPropertiesTest`, `RedisPropertiesTest`, `DevLoginPropertiesTest` | 설정 키·인코딩·운영 로그·제거된 개발 계정이 되살아나지 않음 |
 | `support/db/FlywayMigrationTest`, `user/mapper/UserSchemaTest` | 마이그레이션 적용, 제약·권한(로그 테이블 수정·삭제 불가 등) |
+| `config/HarnessDocsTest` | **하네스 문서 ↔ 코드 불일치**: 깨진 링크·`@` 자동 로드 경로, 지침의 파일·클래스·메서드 이름, 함정 번호(`S-`/`P-`), 범용·스택 층의 프로젝트 정보, 자동 로드 파일 길이(60줄), 스택 팩 원본과 동기화. 프로젝트 값은 `.claude/project/harness-check.properties` (외부 라이브러리 클래스는 `refs.external` 에) |
 
 ## 3. 빌드 전제
 - 로컬 Redis 실행 중 (`brew services start redis`) — 꺼져 있으면 테스트가 **건너뛰지 않고 실패**한다
