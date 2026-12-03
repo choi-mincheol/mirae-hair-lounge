@@ -72,7 +72,11 @@
         </li>
         <li><span class="nav-link is-disabled" aria-disabled="true">판매 관리 <span class="badge">준비 중</span></span></li>
         <li><span class="nav-link is-disabled" aria-disabled="true">재고 관리 <span class="badge">준비 중</span></span></li>
-        <li><span class="nav-link is-disabled" aria-disabled="true">상품 관리 <span class="badge">준비 중</span></span></li>
+        <li>
+            <a class="nav-link" th:classappend="${active == 'products'} ? 'is-active'"
+               th:attr="aria-current=${active == 'products'} ? 'page' : null"
+               th:href="@{/products}" href="/products">상품 관리</a>
+        </li>
         <li><span class="nav-link is-disabled" aria-disabled="true">거래처 관리 <span class="badge">준비 중</span></span></li>
     </ul>
 
@@ -99,10 +103,11 @@
     </ul>
 </nav>
 
-<!--/* ===== 공통 스크립트 : 알림(notify) → API 호출(api) 순서로 로드 (api.js 가 notify 를 사용) ===== */-->
+<!--/* ===== 공통 스크립트 : 알림(notify) → API 호출(api) → 화면 도우미(ui, T03-04) 순서로 로드 (api.js 가 notify 를 사용) ===== */-->
 <th:block th:fragment="scripts">
     <script th:src="@{/js/common/notify.js}" src="/js/common/notify.js" defer></script>
     <script th:src="@{/js/common/api.js}" src="/js/common/api.js" defer></script>
+    <script th:src="@{/js/common/ui.js}" src="/js/common/ui.js" defer></script>
 </th:block>
 
 </body>

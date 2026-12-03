@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<!--/*
+  카테고리 관리 화면 — T03-04 (설계: docs/menus/M03-product.md 3.1, F-PRD-01)
+  - 서버는 골격만 그린다. 목록·등록·수정·삭제는 static/js/product/categories.js 가 REST API(/api/v1/product-categories)로 처리한다
+  - 카테고리 코드는 상품코드 앞부분(예: CLR-0001)이라 등록 후에는 바꿀 수 없다
+  - 상품이 있는 카테고리는 삭제할 수 없고(409), 숨기려면 [사용 안 함]으로 바꾼다
+  - 등록·수정·삭제는 관리자에게만 그린다(sec:authorize). 실제 통제는 서버 API 권한 검사
+*/-->
+<html lang="ko" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments/layout :: head('카테고리 관리')}"></head>
+<body class="app">
+<header th:replace="~{fragments/layout :: topbar}"></header>
+<div class="app-body">
+    <nav th:replace="~{fragments/layout :: sidebar('products')}"></nav>
+
+    <main class="app-main">
+        <div class="page-header page-header-row">
+            <div>
+                <p class="page-breadcrumb"><a th:href="@{/products}" href="/products">상품 관리</a> › 카테고리</p>
+                <h1 class="page-title">카테고리 관리</h1>
+                <p class="page-desc">상품 분류를 관리합니다. 카테고리 코드는 상품코드 앞부분(예: CLR-0001)에 쓰입니다.</p>
+            </div>
+            <button type="button" class="btn btn-primary" id="category-create-open" sec:authorize="hasRole('ADMIN')">+ 카테고리 등록</button>
+        </div>
+
+        <section class="card table-card">
+            <table class="table" aria-describedby="category-summary">
+                <thead>
+                <tr>
+                    <th scope="col" class="col-num">순서</th>
+                    <th scope="col">코드</th>
+                    <th scope="col">이름</th>
+                    <th scope="col" class="col-num">상품 수</th>
+                    <th scope="col">사용</th>
+                    <th scope="col" class="col-actions-head" sec:authorize="hasRole('ADMIN')">관리</th>
+                </tr>
+                </thead>
+                <tbody id="category-rows">
+                <tr><td colspan="6" class="table-empty">불러오는 중…</td></tr>
+                </tbody>
+            </table>
+            <p id="category-summary" class="pagination pagination-info"></p>
+        </section>
+    </main>
+</div>
+
+<th:block sec:authorize="hasRole('ADMIN')">
+<!--/* ===== 카테고리 등록 / 수정 ===== */-->
+<dialog id="category-dialog" class="dialog" aria-labelledby="category-dialog-title">
+    <form id="category-form" class="form" method="dialog" novalidate>
+        <h2 id="category-dialog-title" class="dialog-title">카테고리 등록</h2>
+        <div class="form-field" id="category-code-field">
+            <label for="category-code">카테고리 코드</label>
+            <input id="category-code" class="input" type="text" maxlength="5" autocomplete="off" autocapitalize="characters"
+                   spellcheck="false" placeholder="예: TRT" required>
+            <p class="form-hint">영문 대문자 2~5자. 상품코드 앞부분이 되며 등록 후에는 바꿀 수 없습니다.</p>
+        </div>
+        <p class="form-hint" id="category-code-view" hidden>카테고리 코드: <strong id="category-code-text"></strong></p>
+        <div class="form-field">
+            <label for="category-name">이름</label>
+            <input id="category-name" class="input" type="text" maxlength="50" autocomplete="off" required>
+        </div>
+        <div class="form-field">
+            <label for="category-sort">정렬 순서</label>
+            <input id="category-sort" class="input" type="number" min="0" max="9999" step="1" inputmode="numeric" required>
+            <p class="form-hint">작은 숫자가 위에 보입니다.</p>
+        </div>
+        <label class="form-check" id="category-active-field" hidden>
+            <input type="checkbox" id="category-active">
+            사용 — 끄면 상품 등록 때 고를 수 없습니다 (기존 상품은 그대로)
+        </label>
+        <div id="category-error" class="form-error" role="alert" hidden></div>
+        <div class="dialog-actions">
+            <button type="button" class="btn btn-ghost" data-dialog-close>취소</button>
+            <button type="submit" class="btn btn-primary" id="category-submit">등록</button>
+        </div>
+    </form>
+</dialog>
+</th:block>
+
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:src="@{/js/product/categories.js}" src="/js/product/categories.js" defer></script>
+</body>
+</html>

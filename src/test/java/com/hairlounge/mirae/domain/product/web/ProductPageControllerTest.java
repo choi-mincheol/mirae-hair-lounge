@@ -1,0 +1,135 @@
+package com.hairlounge.mirae.domain.product.web;
+
+import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
+import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
+import com.hairlounge.mirae.global.config.AuthConfig;
+import com.hairlounge.mirae.global.config.SecurityConfig;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.matchesPattern;
+import static org.hamcrest.Matchers.not;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
+
+/**
+ * {@link ProductPageController} 테스트 — 상품·카테고리 화면 골격, 역할별 관리 기능 노출, 메뉴. (T03-04)
+ *
+ * <p>화면 숨김은 편의일 뿐이고 실제 권한은 API 가 검사한다(ProductApiControllerTest·SecurityRulesIntegrationTest).
+ * 여기서는 일반 사용자 화면에 등록·수정 대화상자 자체가 내려가지 않는지 확인한다.</p>
+ */
+@WebMvcTest(ProductPageController.class)
+@Import({SecurityConfig.class, AuthConfig.class, AuthCookieWriter.class})
+class ProductPageControllerTest {
+
+    /** 사이드바 '상품 관리' 링크가 활성(is-active, aria-current) — 속성 순서와 관계없이 확인 */
+    private static final String ACTIVE_PRODUCT_MENU =
+            "(?s).*<a(?=[^>]*is-active)(?=[^>]*aria-current=\"page\")[^>]*href=\"/products\"[^>]*>\\s*상품 관리\\s*</a>.*";
+
+    @MockitoBean
+    private AuthSessionService authSessionService;
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    @DisplayName("상품 화면 — 관리자: 200 + 검색·표·페이지, 등록 버튼·상품/옵션 대화상자, 화면 스크립트(ui.js → products.js), 메뉴 활성")
+    void adminSeesProductPage() throws Exception {
+        mockMvc.perform(get("/products"))
+                .andExpect(status().isOk())
+                .andExpect(view().name("product/products"))
+                .andExpect(content().string(allOf(
+                        containsString("<title>상품 관리 - 미래미용마트 ERP</title>"),
+                        containsString("id=\"product-search\""),
+                        containsString("id=\"search-category\""),
+                        containsString("id=\"product-rows\""),
+                        containsString("id=\"page-next\""),
+                        containsString("id=\"product-create-open\""),
+                        containsString("<dialog id=\"product-dialog\""),
+                        containsString("<dialog id=\"sku-dialog\""),
+                        containsString("id=\"option-same-price\""),
+                        containsString("href=\"/products/categories\""),
+                        containsString("src=\"/js/common/ui.js\""),
+                        containsString("src=\"/js/product/products.js\""),
+                        containsString("<meta name=\"_csrf\""),
+                        matchesPattern(ACTIVE_PRODUCT_MENU))));
+    }
+
+    @Test
+    @WithMockUser(roles = "USER")
+    @DisplayName("상품 화면 — 일반 사용자: 200 (조회는 모두 가능) + 등록 버튼·대화상자·관리 칸 없음")
+    void userSeesReadOnlyProductPage() throws Exception {
+        mockMvc.perform(get("/products"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(allOf(
+                        containsString("id=\"product-rows\""),
+                        containsString("src=\"/js/product/products.js\""),
+                        not(containsString("product-create-open")),
+                        not(containsString("<dialog")),
+                        not(containsString("col-actions-head")),
+                        matchesPattern(ACTIVE_PRODUCT_MENU))));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    @DisplayName("카테고리 화면 — 관리자: 200 + 표·등록 버튼·대화상자, 스크립트 연결, 메뉴는 '상품 관리' 활성")
+    void adminSeesCategoryPage() throws Exception {
+        mockMvc.perform(get("/products/categories"))
+                .andExpect(status().isOk())
+                .andExpect(view().name("product/categories"))
+                .andExpect(content().string(allOf(
+                        containsString("<title>카테고리 관리 - 미래미용마트 ERP</title>"),
+                        containsString("id=\"category-rows\""),
+                        containsString("id=\"category-create-open\""),
+                        containsString("<dialog id=\"category-dialog\""),
+                        containsString("src=\"/js/common/ui.js\""),
+                        containsString("src=\"/js/product/categories.js\""),
+                        matchesPattern(ACTIVE_PRODUCT_MENU))));
+    }
+
+    @Test
+    @WithMockUser(roles = "USER")
+    @DisplayName("카테고리 화면 — 일반 사용자: 200 + 등록 버튼·대화상자 없음")
+    void userSeesReadOnlyCategoryPage() throws Exception {
+        mockMvc.perform(get("/products/categories"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(allOf(
+                        containsString("id=\"category-rows\""),
+                        not(containsString("category-create-open")),
+                        not(containsString("<dialog")))));
+    }
+
+    @Test
+    @WithMockUser(roles = "USER")
+    @DisplayName("사이드바의 '상품 관리'는 '준비 중'이 아닌 링크다 (판매·재고·거래처는 아직 준비 중)")
+    void sidebarLink() throws Exception {
+        mockMvc.perform(get("/products"))
+                .andExpect(content().string(allOf(
+                        not(containsString("상품 관리 <span class=\"badge\">준비 중</span>")),
+                        containsString("판매 관리 <span class=\"badge\">준비 중</span>"),
+                        containsString("거래처 관리 <span class=\"badge\">준비 중</span>"))));
+    }
+
+    @Test
+    @DisplayName("비로그인: 두 화면 모두 로그인 화면으로 이동")
+    void anonymousRedirected() throws Exception {
+        mockMvc.perform(get("/products"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/login"));
+        mockMvc.perform(get("/products/categories"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/login"));
+    }
+}

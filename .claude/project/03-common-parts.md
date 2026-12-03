@@ -1,6 +1,6 @@
 # 03. 공통 부품 — 새로 만들지 말고 이것을 쓴다
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-03, T03-01 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-03, T03-04 완료 시점)
 > **언제 읽나**: 구현 전 (매 기능 개발) — 같은 기능을 다시 만들지 않기 위해
 > **언제 고치나**: 새 공통 부품·패턴을 만들거나 사용법이 바뀔 때 — 코드와 같은 커밋에서. 목차: [README.md](README.md) · 갱신 규칙: [../harness/maintenance.md](../harness/maintenance.md)
 
@@ -48,15 +48,19 @@
 - 마스터 데이터는 물리 삭제 대신 상태값/`is_deleted`
 
 ## 6. 화면 (Thymeleaf + JS)
-- 골격: `templates/{도메인}/*.html` — `fragments/layout :: head('제목')`, `topbar`, `sidebar('메뉴키')`, `scripts` 조립 (본보기: `templates/user/admin-users.html`)
+- 골격: `templates/{도메인}/*.html` — `fragments/layout :: head('제목')`, `topbar`, `sidebar('메뉴키')`, `scripts` 조립 (본보기: 관리자 전용 `templates/user/admin-users.html`, 조회는 모두·변경은 관리자 `templates/product/products.html`)
+- **역할별 화면**(조회는 모두·변경은 관리자): 등록 버튼·관리 칸·대화상자를 `sec:authorize="hasRole('ADMIN')"` 로 감싸 일반 사용자 HTML 에 아예 내려보내지 않고, JS 는 대화상자 존재로 관리자 여부를 판단(`const isAdmin = !!$('…-dialog')`)해 이벤트 연결을 건너뛴다. 화면 숨김은 편의 — 실제 통제는 API 권한 (본보기: `products.html`, `products.js`)
 - 사이드바 메뉴 활성화: `layout.html` 의 "준비 중" `<span>` 을 `<a class="nav-link" th:classappend="${active == '키'} ? 'is-active'" …>` 로 교체
 - 데이터: `static/js/{도메인}/*.js` 에서 `window.api.get/post/put/patch/delete(url, body, { query, silent })`
   - CSRF 헤더 자동, 401 → 로그인 화면, 403 `PASSWORD_CHANGE_REQUIRED` → 비밀번호 변경 화면, 그 외 오류는 공통 알림 (`silent: true` 면 화면에서 직접 표시)
   - 오류 객체: `e.status`, `e.code`, `e.detail`, `e.errors[{field, reason}]`
 - 알림: `window.notify.success|info|error(message, title?)`
+- **화면 도우미 `window.ui`** (`static/js/common/ui.js`, `scripts` 조각이 자동 로드 — T03-04): `el(tag, class, text)`, `button(text, class, onClick)`, `showError(box, apiError)`/`clearError(box)`(대화상자 오류 상자), `formatNumber(n)`("9,000"), `intValue(input)`(정수·null·NaN), `emptyRow(message, colSpan)`, `bindDialogClose()`. 새 화면은 이것을 쓰고 다시 만들지 않는다 (`admin-users.js` 는 이전에 만들어져 자체 사본 보유)
 - DOM: `createElement` + `textContent` 만 (`innerHTML` 금지). 이벤트는 `addEventListener` (인라인 금지)
-- 대화상자: 브라우저 기본 `<dialog class="dialog">` + `showModal()`, 닫기 버튼 `data-dialog-close`
-- CSS: `static/css/app.css` 의 기존 클래스 우선 — `.card`, `.btn(-primary|-secondary|-ghost|-danger|-sm)`, `.form`, `.form-field`, `.input`, `.form-error`, `.form-hint`, `.form-warning`, `.toolbar`, `.table`, `.table-card`, `.pagination`, `.tag(-success|-danger|-warning|-info|-muted)`, `.alert-warning`, `.dialog`. 새 스타일은 **새 섹션 번호**로 파일 끝에 추가
+- 대화상자: 브라우저 기본 `<dialog class="dialog">`(넓게: `.dialog-wide`) + `showModal()`, 닫기 버튼 `data-dialog-close` (`ui.bindDialogClose()`)
+- 숨김은 `hidden` 속성 — `app.css` 의 `[hidden] { display: none !important; }` 가 `display` 를 지정한 클래스(`.form-grid`·`.alert` 등)보다 우선한다
+- 부모-자식 목록(상품-옵션): 부모 행 + [▶] 펼치기로 자식 행(`.option-row`). 펼침 상태는 JS 의 `Set` 에 두고 마지막 응답으로 다시 그린다(펼칠 때마다 재조회하지 않음). 역할별 칸(매입가)은 응답에 값이 있을 때만 그린다 (본보기: `products.js`)
+- CSS: `static/css/app.css` 의 기존 클래스 우선 — `.card`, `.btn(-primary|-secondary|-ghost|-danger|-sm)`, `.form`, `.form-field`, `.input`, `.form-error`, `.form-hint`, `.form-warning`, `.toolbar`, `.table`, `.table-card`, `.pagination`, `.tag(-success|-danger|-warning|-info|-muted)`, `.alert-warning`, `.dialog`, (T03-04) `.form-grid(-3|-full)`, `.form-section`, `.form-check`, `.form-optional`, `.col-num`·`.col-code`·`.col-muted`, `.btn-icon`, `.btn-danger-text`, `.sr-only`, `.page-header-actions`. 새 스타일은 **새 섹션 번호**로 파일 끝에 추가
 - 일회성 비밀 값(임시 비밀번호 등)은 전용 대화상자에서만 보여 주고 닫으면 지운다
 
 ---

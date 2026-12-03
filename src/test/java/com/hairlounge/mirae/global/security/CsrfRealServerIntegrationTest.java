@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.io.IOException;
@@ -65,6 +66,11 @@ class CsrfRealServerIntegrationTest {
     private PasswordEncoder passwordEncoder;
     @Autowired
     private JwtProvider jwtProvider;
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    /** 상품 화면 흐름 테스트가 만든 카테고리 코드 (끝나면 옵션·상품·카테고리를 지운다) */
+    private final List<String> categoryCodes = new ArrayList<>();
 
     /** 로그인 흐름 테스트가 만든 Redis 키 (세션·사용자 세션 목록·블랙리스트) */
     private final List<String> redisKeys = new ArrayList<>();
@@ -74,6 +80,12 @@ class CsrfRealServerIntegrationTest {
         // 실제 서버 요청은 127.0.0.1 에서 오므로 이 IP 의 로그인 요청 카운터를 지운다 (15번 DB)
         redisKeys.add("auth:login-rate:127.0.0.1");
         redis.delete(redisKeys);
+        for (String code : categoryCodes) {
+            jdbc.update("DELETE FROM product_sku WHERE product_id IN (SELECT p.product_id FROM product p "
+                    + "JOIN product_category c ON c.category_id = p.category_id WHERE c.category_code = ?)", code);
+            jdbc.update("DELETE FROM product WHERE category_id IN (SELECT category_id FROM product_category WHERE category_code = ?)", code);
+            jdbc.update("DELETE FROM product_category WHERE category_code = ?", code);
+        }
     }
 
     @Test
@@ -221,6 +233,68 @@ class CsrfRealServerIntegrationTest {
                 "{\"status\":\"DISABLED\"}", metaToken);
         assertThat(patch.statusCode()).as(patch.body()).isEqualTo(200);
         assertThat(patch.body()).contains("\"status\":\"DISABLED\"");
+    }
+
+    @Test
+    @DisplayName("상품 화면(T03-04): 카테고리 화면 → 등록 201 → 상품 화면 → 목록 조회 → 상품 등록 201 → 옵션 추가 201·수정·판매중지·삭제 → 상품 삭제 204 (화면의 토큰 하나로)")
+    void productPageFlow() throws Exception {
+        Browser browser = loggedInBrowser(false, UserRole.ADMIN);
+
+        // 카테고리 관리 화면: 목록 조회 → 등록
+        HttpResponse<String> categoryPage = browser.get("/products/categories");
+        assertThat(categoryPage.statusCode()).isEqualTo(200);
+        String metaToken = find(META_TOKEN, categoryPage.body());
+        assertThat(browser.get("/api/v1/product-categories").statusCode()).isEqualTo(200);
+        String code = randomCategoryCode();
+        categoryCodes.add(code);
+        HttpResponse<String> category = browser.send("POST", "/api/v1/product-categories", "application/json",
+                "{\"categoryCode\":\"" + code + "\",\"categoryName\":\"화면" + code + "\",\"sortOrder\":900}", metaToken);
+        assertThat(category.statusCode()).as(category.body()).isEqualTo(201);
+        long categoryId = Long.parseLong(category.headers().firstValue("Location").orElseThrow().replaceAll(".*/", ""));
+
+        // 상품 화면으로 이동 (새 화면의 토큰) → products.js 가 여는 조회
+        HttpResponse<String> productPage = browser.get("/products");
+        assertThat(productPage.statusCode()).isEqualTo(200);
+        metaToken = find(META_TOKEN, productPage.body());
+        assertThat(browser.get("/api/v1/product-categories").statusCode()).isEqualTo(200);
+        assertThat(browser.get("/api/v1/products?page=0&size=20").statusCode()).isEqualTo(200);
+
+        // 등록 대화상자: 옵션 2개
+        HttpResponse<String> created = browser.send("POST", "/api/v1/products", "application/json", """
+                {"productCode":null,"categoryId":%d,"productName":"화면 염모제","brand":null,"spec":"80g","unit":"EA","memo":null,
+                 "skus":[{"optionName":"6N","purchasePrice":5000,"salePrice":9000,"safetyStock":5},
+                         {"optionName":"7N","purchasePrice":5000,"salePrice":9000,"safetyStock":0}]}""".formatted(categoryId), metaToken);
+        assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+        String productPath = created.headers().firstValue("Location").orElseThrow().replaceAll("^https?://[^/]+", "");
+        assertThat(created.body()).contains("\"skuCode\":\"" + code + "-0001-02\"");
+
+        // 옵션 추가 → 수정(이름·가격·순서) → 판매중지 → 삭제
+        HttpResponse<String> added = browser.send("POST", productPath + "/skus", "application/json",
+                "{\"optionName\":\"8N\",\"purchasePrice\":5000,\"salePrice\":9500,\"safetyStock\":0}", metaToken);
+        assertThat(added.statusCode()).as(added.body()).isEqualTo(201);
+        String skuPath = added.headers().firstValue("Location").orElseThrow().replaceAll("^https?://[^/]+", "");
+        HttpResponse<String> updated = browser.send("PUT", skuPath, "application/json",
+                "{\"optionName\":\"8N\",\"purchasePrice\":5000,\"salePrice\":9900,\"safetyStock\":2,\"sortOrder\":2}", metaToken);
+        assertThat(updated.statusCode()).as(updated.body()).isEqualTo(200);
+        assertThat(browser.send("PATCH", skuPath, "application/json", "{\"status\":\"STOPPED\"}", metaToken).statusCode())
+                .isEqualTo(200);
+        assertThat(browser.send("DELETE", skuPath, "application/json", "", metaToken).statusCode()).isEqualTo(204);
+
+        // 상품 전체 판매중지 → 삭제
+        assertThat(browser.send("PATCH", productPath, "application/json", "{\"status\":\"STOPPED\"}", metaToken).statusCode())
+                .isEqualTo(200);
+        assertThat(browser.send("DELETE", productPath, "application/json", "", metaToken).statusCode()).isEqualTo(204);
+        assertThat(browser.get(productPath).statusCode()).isEqualTo(404);
+    }
+
+    /** 영문 대문자 5자 카테고리 코드 (기본 카테고리는 3자라 겹치지 않음) */
+    private static String randomCategoryCode() {
+        StringBuilder code = new StringBuilder("Z");
+        java.util.concurrent.ThreadLocalRandom random = java.util.concurrent.ThreadLocalRandom.current();
+        for (int i = 0; i < 4; i++) {
+            code.append((char) ('A' + random.nextInt(26)));
+        }
+        return code.toString();
     }
 
     /** 로그인까지 마친 브라우저 (일반 사용자) */

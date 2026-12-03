@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<!--/*
+  상품 관리 화면 — T03-04 (설계: docs/menus/M03-product.md 0·1장, F-PRD-02~06)
+  - 서버는 골격만 그린다. 목록·등록·수정·판매중지·삭제·옵션 관리는 static/js/product/products.js 가 REST API 로 처리한다
+  - 상품 단위로 묶어 보여 주고, 옵션이 있는 상품은 [▶] 로 펼쳐 옵션별로 본다
+  - 등록·수정 버튼과 대화상자는 관리자에게만 그린다(sec:authorize). 화면 숨김은 편의일 뿐, 실제 통제는 서버 API 권한 검사
+  - 매입가는 API 가 관리자에게만 보내며, 값이 없으면 화면도 칸을 그리지 않는다
+  - 현재고 칸은 재고 기능(T05)에서 추가한다
+*/-->
+<html lang="ko" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments/layout :: head('상품 관리')}"></head>
+<body class="app">
+<header th:replace="~{fragments/layout :: topbar}"></header>
+<div class="app-body">
+    <nav th:replace="~{fragments/layout :: sidebar('products')}"></nav>
+
+    <main class="app-main">
+        <div class="page-header page-header-row">
+            <div>
+                <h1 class="page-title">상품 관리</h1>
+                <p class="page-desc">상품과 옵션(색상·호수·사이즈)을 관리합니다. 재고·판매는 옵션 단위로 셉니다.</p>
+            </div>
+            <div class="page-header-actions">
+                <a class="btn btn-secondary" th:href="@{/products/categories}" href="/products/categories">카테고리 관리</a>
+                <button type="button" class="btn btn-primary" id="product-create-open" sec:authorize="hasRole('ADMIN')">+ 상품 등록</button>
+            </div>
+        </div>
+
+        <form id="product-search" class="toolbar card" novalidate>
+            <div class="form-field">
+                <label for="search-keyword">검색</label>
+                <input id="search-keyword" class="input" type="search" maxlength="50" placeholder="상품명·코드·브랜드·옵션명">
+            </div>
+            <div class="form-field">
+                <label for="search-category">카테고리</label>
+                <select id="search-category" class="input">
+                    <option value="">전체</option>
+                </select>
+            </div>
+            <div class="form-field">
+                <label for="search-status">상태</label>
+                <select id="search-status" class="input">
+                    <option value="">전체</option>
+                    <option value="ON_SALE">판매중</option>
+                    <option value="STOPPED">판매중지</option>
+                </select>
+            </div>
+            <div class="toolbar-actions">
+                <button type="submit" class="btn btn-primary">조회</button>
+                <button type="button" class="btn btn-ghost" id="search-reset">초기화</button>
+            </div>
+        </form>
+
+        <section class="card table-card">
+            <table class="table product-table" aria-describedby="product-page-info">
+                <thead>
+                <tr id="product-head">
+                    <th scope="col" class="col-toggle"><span class="sr-only">옵션 펼치기</span></th>
+                    <th scope="col">상품코드</th>
+                    <th scope="col">상품명 / 옵션</th>
+                    <th scope="col">카테고리</th>
+                    <th scope="col">브랜드 · 규격</th>
+                    <th scope="col" class="col-num" data-col="purchase" hidden>매입가</th>
+                    <th scope="col" class="col-num">판매가</th>
+                    <th scope="col" class="col-num">안전재고</th>
+                    <th scope="col">상태</th>
+                    <th scope="col" class="col-actions-head" sec:authorize="hasRole('ADMIN')">관리</th>
+                </tr>
+                </thead>
+                <tbody id="product-rows">
+                <tr><td colspan="10" class="table-empty">불러오는 중…</td></tr>
+                </tbody>
+            </table>
+            <div class="pagination">
+                <button type="button" class="btn btn-secondary btn-sm" id="page-prev">이전</button>
+                <span id="product-page-info" class="pagination-info"></span>
+                <button type="button" class="btn btn-secondary btn-sm" id="page-next">다음</button>
+            </div>
+        </section>
+    </main>
+</div>
+
+<th:block sec:authorize="hasRole('ADMIN')">
+<!--/* ===== 상품 등록 / 공통 정보 수정 ===== */-->
+<dialog id="product-dialog" class="dialog dialog-wide" aria-labelledby="product-dialog-title">
+    <form id="product-form" class="form" method="dialog" novalidate>
+        <h2 id="product-dialog-title" class="dialog-title">상품 등록</h2>
+
+        <div class="form-grid">
+            <div class="form-field">
+                <label for="product-category">카테고리</label>
+                <select id="product-category" class="input" required></select>
+            </div>
+            <div class="form-field" id="product-code-field">
+                <label for="product-code">상품코드 <span class="form-optional">(선택)</span></label>
+                <input id="product-code" class="input" type="text" maxlength="16" autocomplete="off" autocapitalize="characters"
+                       spellcheck="false" placeholder="비우면 자동 (예: CLR-0001)">
+            </div>
+            <p class="form-hint form-grid-full" id="product-code-view" hidden>상품코드: <strong id="product-code-text"></strong>
+                (등록 후에는 바꿀 수 없습니다)</p>
+            <div class="form-field form-grid-full">
+                <label for="product-name">상품명</label>
+                <input id="product-name" class="input" type="text" maxlength="100" autocomplete="off" required>
+            </div>
+            <div class="form-field">
+                <label for="product-brand">브랜드 <span class="form-optional">(선택)</span></label>
+                <input id="product-brand" class="input" type="text" maxlength="50" autocomplete="off">
+            </div>
+            <div class="form-field">
+                <label for="product-spec">규격 <span class="form-optional">(선택)</span></label>
+                <input id="product-spec" class="input" type="text" maxlength="50" autocomplete="off" placeholder="예: 80g, 1000ml">
+            </div>
+            <div class="form-field">
+                <label for="product-unit">단위</label>
+                <select id="product-unit" class="input">
+                    <option value="EA">개</option>
+                    <option value="BOTTLE">병</option>
+                    <option value="BOX">박스</option>
+                    <option value="SET">세트</option>
+                </select>
+            </div>
+            <div class="form-field form-grid-full">
+                <label for="product-memo">메모 <span class="form-optional">(선택)</span></label>
+                <textarea id="product-memo" class="input" maxlength="500" rows="2"></textarea>
+            </div>
+        </div>
+
+        <!--/* 등록할 때만: 가격·옵션 (수정은 옵션별로 따로 한다) */-->
+        <fieldset id="product-sku-section" class="form-section">
+            <legend>가격 · 옵션</legend>
+            <label class="form-check">
+                <input type="checkbox" id="product-has-options">
+                옵션 있음 — 색상·호수·사이즈별로 재고와 가격을 따로 관리합니다
+            </label>
+
+            <div id="single-price" class="form-grid form-grid-3">
+                <div class="form-field">
+                    <label for="single-purchase">매입가 <span class="form-optional">(선택)</span></label>
+                    <input id="single-purchase" class="input" type="number" min="0" max="99999999" step="1" inputmode="numeric">
+                </div>
+                <div class="form-field">
+                    <label for="single-sale">판매가</label>
+                    <input id="single-sale" class="input" type="number" min="0" max="99999999" step="1" inputmode="numeric" required>
+                </div>
+                <div class="form-field">
+                    <label for="single-safety">안전재고 <span class="form-optional">(선택)</span></label>
+                    <input id="single-safety" class="input" type="number" min="0" max="99999" step="1" inputmode="numeric">
+                </div>
+            </div>
+
+            <div id="option-editor" hidden>
+                <table class="table option-table">
+                    <thead>
+                    <tr>
+                        <th scope="col">옵션명</th>
+                        <th scope="col">매입가</th>
+                        <th scope="col">판매가</th>
+                        <th scope="col">안전재고</th>
+                        <th scope="col"><span class="sr-only">삭제</span></th>
+                    </tr>
+                    </thead>
+                    <tbody id="option-rows"></tbody>
+                </table>
+                <div class="form-inline-actions">
+                    <button type="button" class="btn btn-secondary btn-sm" id="option-add-row">+ 옵션 행 추가</button>
+                    <button type="button" class="btn btn-ghost btn-sm" id="option-same-price">첫 줄 가격을 모든 옵션에 적용</button>
+                </div>
+                <p class="form-hint">옵션 코드는 상품코드 뒤에 -01, -02 … 로 자동으로 붙습니다. 옵션은 최대 100개까지 등록할 수 있습니다.</p>
+            </div>
+        </fieldset>
+
+        <div id="product-error" class="form-error" role="alert" hidden></div>
+        <div class="dialog-actions">
+            <button type="button" class="btn btn-ghost" data-dialog-close>취소</button>
+            <button type="submit" class="btn btn-primary" id="product-submit">등록</button>
+        </div>
+    </form>
+</dialog>
+
+<!--/* ===== 옵션 추가 / 수정 (옵션 없는 상품의 가격 수정 포함) ===== */-->
+<dialog id="sku-dialog" class="dialog" aria-labelledby="sku-dialog-title">
+    <form id="sku-form" class="form" method="dialog" novalidate>
+        <h2 id="sku-dialog-title" class="dialog-title">옵션 추가</h2>
+        <p class="form-hint" id="sku-product-text"></p>
+
+        <!--/* 옵션 없는 상품에 처음 옵션을 추가할 때: 지금 옵션에도 이름이 필요하다 */-->
+        <div class="form-field" id="sku-current-name-field" hidden>
+            <label for="sku-current-name">지금 옵션의 이름</label>
+            <input id="sku-current-name" class="input" type="text" maxlength="50" autocomplete="off" placeholder="예: 6N">
+            <p class="form-hint">옵션이 2개 이상이 되면 모든 옵션에 이름이 있어야 합니다. 지금 가격·코드는 그대로입니다.</p>
+        </div>
+        <div class="form-field" id="sku-name-field">
+            <label for="sku-name" id="sku-name-label">옵션명</label>
+            <input id="sku-name" class="input" type="text" maxlength="50" autocomplete="off" placeholder="예: 7N">
+            <p class="form-hint" id="sku-name-hint" hidden>옵션이 하나뿐이면 비워 둘 수 있습니다 (옵션 없는 상품).</p>
+        </div>
+        <p class="form-hint" id="sku-code-view" hidden>옵션 코드: <strong id="sku-code-text"></strong></p>
+        <div class="form-grid form-grid-3">
+            <div class="form-field">
+                <label for="sku-purchase">매입가</label>
+                <input id="sku-purchase" class="input" type="number" min="0" max="99999999" step="1" inputmode="numeric">
+            </div>
+            <div class="form-field">
+                <label for="sku-sale">판매가</label>
+                <input id="sku-sale" class="input" type="number" min="0" max="99999999" step="1" inputmode="numeric" required>
+            </div>
+            <div class="form-field">
+                <label for="sku-safety">안전재고</label>
+                <input id="sku-safety" class="input" type="number" min="0" max="99999" step="1" inputmode="numeric">
+            </div>
+        </div>
+        <div class="form-field" id="sku-sort-field" hidden>
+            <label for="sku-sort">표시 순서</label>
+            <input id="sku-sort" class="input" type="number" min="0" max="9999" step="1" inputmode="numeric">
+            <p class="form-hint">작은 숫자가 위에 보입니다.</p>
+        </div>
+        <p class="form-hint">가격을 바꿔도 이미 등록한 판매의 금액은 바뀌지 않습니다.</p>
+
+        <div id="sku-error" class="form-error" role="alert" hidden></div>
+        <div class="dialog-actions">
+            <button type="button" class="btn btn-ghost" data-dialog-close>취소</button>
+            <button type="submit" class="btn btn-primary" id="sku-submit">저장</button>
+        </div>
+    </form>
+</dialog>
+</th:block>
+
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:src="@{/js/product/products.js}" src="/js/product/products.js" defer></script>
+</body>
+</html>

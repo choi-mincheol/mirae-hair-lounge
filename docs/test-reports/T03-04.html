@@ -1,0 +1,1046 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>T03-04 테스트 실행 기록 - 미래미용마트 ERP</title>
+<style>
+  :root { --ok:#1a7f37; --ok-soft:#e6f4ea; --ng:#cf222e; --ng-soft:#fdecee; --muted:#656d76; --border:#e1e4e8; --bg:#f5f6f8; --new:#2f5bea; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:24px; font-family:-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif; background:var(--bg); color:#1f2328; line-height:1.55; }
+  main { max-width:1100px; margin:0 auto; }
+  h1 { margin:0 0 4px; font-size:24px; } h2 { margin:28px 0 12px; font-size:18px; }
+  .sub { color:var(--muted); margin:0 0 20px; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; }
+  .card { background:#fff; border:1px solid var(--border); border-radius:8px; padding:14px 16px; }
+  .card b { display:block; font-size:26px; } .card span { color:var(--muted); font-size:13px; }
+  .ok b { color:var(--ok); } .ng b { color:var(--ng); }
+  .verdict { margin:16px 0 0; padding:12px 16px; border-radius:8px; font-weight:700; }
+  .verdict.ok { background:var(--ok-soft); color:var(--ok); } .verdict.ng { background:var(--ng-soft); color:var(--ng); }
+  table { width:100%; border-collapse:collapse; background:#fff; border:1px solid var(--border); border-radius:8px; overflow:hidden; font-size:14px; }
+  th, td { padding:8px 10px; border-bottom:1px solid var(--border); text-align:left; vertical-align:top; }
+  th { background:#fafbfc; font-weight:600; } td.num { text-align:right; white-space:nowrap; }
+  .tag { display:inline-block; padding:0 6px; border-radius:10px; font-size:11px; font-weight:700; background:#eaf0fe; color:var(--new); margin-left:6px; }
+  .st-통과 { color:var(--ok); font-weight:600; } .st-실패 { color:var(--ng); font-weight:700; } .st-건너뜀 { color:var(--muted); }
+  details { background:#fff; border:1px solid var(--border); border-radius:8px; margin:8px 0; }
+  summary { cursor:pointer; padding:10px 14px; font-weight:600; } summary small { color:var(--muted); font-weight:400; }
+  details table { border:0; border-top:1px solid var(--border); border-radius:0; }
+  pre { margin:6px 0 0; padding:8px; background:var(--ng-soft); white-space:pre-wrap; word-break:break-all; font-size:12px; }
+  ul.notes { background:#fff; border:1px solid var(--border); border-radius:8px; padding:12px 12px 12px 32px; margin:0; }
+  ul.interim { background:#fff8e6; border:1px solid #f0d58c; border-radius:8px; padding:12px 12px 12px 32px; margin:0; }
+  p.hint { color:var(--muted); font-size:13px; margin:-6px 0 10px; }
+  dl.meta { display:grid; grid-template-columns:max-content 1fr; gap:4px 16px; background:#fff; border:1px solid var(--border); border-radius:8px; padding:12px 16px; margin:0; font-size:14px; }
+  dt { color:var(--muted); } dd { margin:0; } code { font-family:ui-monospace,Menlo,monospace; font-size:13px; }
+</style>
+</head>
+<body>
+<main>
+<h1>T03-04 테스트 실행 기록</h1>
+<p class="sub">미래미용마트 ERP · 이 파일은 실제 테스트 실행 결과(JUnit XML)를 그대로 옮긴 것입니다.</p>
+
+<section class="cards">
+  <div class="card"><b>549</b><span>전체 테스트</span></div>
+  <div class="card ok"><b>549</b><span>통과</span></div>
+  <div class="card "><b>0</b><span>실패·오류</span></div>
+  <div class="card"><b>0</b><span>건너뜀</span></div>
+  <div class="card"><b>68.7초</b><span>테스트 소요 시간 합계</span></div>
+</section>
+<p class="verdict ok">모든 테스트가 통과했습니다. (실패·건너뜀 0건)</p>
+
+<h2>실행 정보</h2>
+<dl class="meta">
+  <dt>테스트 실행 시작</dt><dd>2026-12-03 12:19:23 (한국 시간)</dd>
+  <dt>기록 생성</dt><dd>2026-12-03 12:20:44</dd>
+  <dt>실행 명령</dt><dd><code>./gradlew clean build</code> → <code>./gradlew testRecord -PtaskId=T03-04</code></dd>
+  <dt>브랜치 / 커밋</dt><dd><code>feature/T03-04-product-page</code> / <code>0633086</code> (커밋 전 변경 포함)</dd>
+  <dt>Java / Gradle</dt><dd>25.0.5+10-LTS / 9.9.2</dd>
+  <dt>테스트 환경</dt><dd>DB 테스트: embedded PostgreSQL 18 (테스트마다 임시 DB) · Redis 테스트: 이 PC 의 로컬 Redis 15번 DB</dd>
+</dl>
+
+<h2>작업 중 실패와 조치 (최종 실행 전)</h2>
+<p class="hint">위 결과는 최종 실행이다. 그 전에 의도하지 않게 실패했던 테스트와 원인·조치를 남긴다. (일부러 낸 실패는 아래 "추가 검증")</p>
+<ul class="interim">
+  <li>없음 — 작업 중 의도하지 않은 테스트 실패 없음. (작성 단계에서 옵션 삭제 응답을 200 으로 잘못 단언한 것을 실행 전 API 확인으로 204 로 바로잡음)</li>
+</ul>
+
+<h2>추가 검증 (자동 테스트 외)</h2>
+<ul class="notes">
+  <li>일부러 고장 내기: (1) 관리 대화상자의 sec:authorize 제거 (2) 사이드바 '상품 관리'를 '준비 중'으로 되돌림 → ProductPageControllerTest 4개 실패 확인 → 원복 후 전체 clean build (549개 통과)</li>
+  <li>JS 정적 점검: node --check 로 ui.js·products.js·categories.js 문법 확인, JS 가 찾는 요소 id 69개가 템플릿에 모두 있음을 대조 (브라우저 실행 확인은 사용자 육안 확인으로)</li>
+  <li>Redis 15번 DB 남은 키 0개</li>
+</ul>
+
+<h2>테스트 클래스별 결과</h2>
+<table>
+  <thead><tr><th>테스트 클래스</th><th>패키지</th><th>테스트 수</th><th>실패</th><th>시간(초)</th></tr></thead>
+  <tbody>
+    <tr><td>ProductPageControllerTest<span class="tag">이번 작업</span></td><td><code>domain.product.web</code></td><td class="num">6</td><td class="num ">0</td><td class="num">0.214</td></tr>
+    <tr><td>CsrfRealServerIntegrationTest<span class="tag">이번 작업</span></td><td><code>global.security</code></td><td class="num">10</td><td class="num ">0</td><td class="num">6.523</td></tr>
+    <tr><td>검사기 자체 — 위반을 실제로 잡는다</td><td><code></code></td><td class="num">6</td><td class="num ">0</td><td class="num">0.026</td></tr>
+    <tr><td>하네스 문서 검사 (지침 ↔ 코드 일치)</td><td><code></code></td><td class="num">7</td><td class="num ">0</td><td class="num">0.184</td></tr>
+    <tr><td>MiraeApplicationTests</td><td><code>com.hairlounge.mirae</code></td><td class="num">4</td><td class="num ">0</td><td class="num">4.596</td></tr>
+    <tr><td>DevLoginPropertiesTest</td><td><code>config</code></td><td class="num">2</td><td class="num ">0</td><td class="num">0.042</td></tr>
+    <tr><td>EnvFileEncodingTest</td><td><code>config</code></td><td class="num">2</td><td class="num ">0</td><td class="num">0.035</td></tr>
+    <tr><td>ProdLoggingPropertiesTest</td><td><code>config</code></td><td class="num">3</td><td class="num ">0</td><td class="num">0.003</td></tr>
+    <tr><td>RedisPropertiesTest</td><td><code>config</code></td><td class="num">3</td><td class="num ">0</td><td class="num">0.006</td></tr>
+    <tr><td>TableDocsCoverageTest</td><td><code>config</code></td><td class="num">2</td><td class="num ">0</td><td class="num">0.01</td></tr>
+    <tr><td>TemplateSecurityRulesTest</td><td><code>config</code></td><td class="num">5</td><td class="num ">0</td><td class="num">0.022</td></tr>
+    <tr><td>LoginFlowIntegrationTest</td><td><code>domain.auth</code></td><td class="num">5</td><td class="num ">0</td><td class="num">11.326</td></tr>
+    <tr><td>LoginHistoryIntegrationTest</td><td><code>domain.auth</code></td><td class="num">4</td><td class="num ">0</td><td class="num">4.432</td></tr>
+    <tr><td>TokenLifecycleIntegrationTest</td><td><code>domain.auth</code></td><td class="num">6</td><td class="num ">0</td><td class="num">4.547</td></tr>
+    <tr><td>AuthApiControllerTest</td><td><code>domain.auth.api</code></td><td class="num">6</td><td class="num ">0</td><td class="num">0.564</td></tr>
+    <tr><td>LoginHistoryMapperTest</td><td><code>domain.auth.mapper</code></td><td class="num">3</td><td class="num ">0</td><td class="num">0.21</td></tr>
+    <tr><td>AuthSessionServiceTest</td><td><code>domain.auth.service</code></td><td class="num">14</td><td class="num ">0</td><td class="num">0.165</td></tr>
+    <tr><td>LoginHistoryRecorderTest</td><td><code>domain.auth.service</code></td><td class="num">6</td><td class="num ">0</td><td class="num">0.102</td></tr>
+    <tr><td>LoginRateLimiterTest</td><td><code>domain.auth.service</code></td><td class="num">3</td><td class="num ">0</td><td class="num">0.135</td></tr>
+    <tr><td>LoginServiceTest</td><td><code>domain.auth.service</code></td><td class="num">10</td><td class="num ">0</td><td class="num">0.078</td></tr>
+    <tr><td>RedisSessionStoreTest</td><td><code>domain.auth.service</code></td><td class="num">12</td><td class="num ">0</td><td class="num">0.137</td></tr>
+    <tr><td>LoginPageControllerTest</td><td><code>domain.auth.web</code></td><td class="num">3</td><td class="num ">0</td><td class="num">0.308</td></tr>
+    <tr><td>DashboardControllerTest</td><td><code>domain.dashboard.web</code></td><td class="num">6</td><td class="num ">0</td><td class="num">0.292</td></tr>
+    <tr><td>ProductCategoryIntegrationTest</td><td><code>domain.product</code></td><td class="num">3</td><td class="num ">0</td><td class="num">3.731</td></tr>
+    <tr><td>ProductIntegrationTest</td><td><code>domain.product</code></td><td class="num">5</td><td class="num ">0</td><td class="num">6.192</td></tr>
+    <tr><td>ProductApiControllerTest</td><td><code>domain.product.api</code></td><td class="num">13</td><td class="num ">0</td><td class="num">0.36</td></tr>
+    <tr><td>ProductCategoryApiControllerTest</td><td><code>domain.product.api</code></td><td class="num">11</td><td class="num ">0</td><td class="num">0.282</td></tr>
+    <tr><td>ProductCategoryMapperTest</td><td><code>domain.product.mapper</code></td><td class="num">8</td><td class="num ">0</td><td class="num">0.09</td></tr>
+    <tr><td>ProductMapperTest</td><td><code>domain.product.mapper</code></td><td class="num">14</td><td class="num ">0</td><td class="num">0.081</td></tr>
+    <tr><td>ProductSchemaTest</td><td><code>domain.product.mapper</code></td><td class="num">27</td><td class="num ">0</td><td class="num">0.106</td></tr>
+    <tr><td>ProductCategoryCommandServiceTest</td><td><code>domain.product.service</code></td><td class="num">14</td><td class="num ">0</td><td class="num">0.055</td></tr>
+    <tr><td>ProductCategoryQueryServiceTest</td><td><code>domain.product.service</code></td><td class="num">2</td><td class="num ">0</td><td class="num">0.002</td></tr>
+    <tr><td>ProductCommandServiceTest</td><td><code>domain.product.service</code></td><td class="num">26</td><td class="num ">0</td><td class="num">0.169</td></tr>
+    <tr><td>ProductQueryServiceTest</td><td><code>domain.product.service</code></td><td class="num">5</td><td class="num ">0</td><td class="num">0.005</td></tr>
+    <tr><td>PasswordChangeIntegrationTest</td><td><code>domain.user</code></td><td class="num">4</td><td class="num ">0</td><td class="num">7.183</td></tr>
+    <tr><td>UserAdminIntegrationTest</td><td><code>domain.user</code></td><td class="num">5</td><td class="num ">0</td><td class="num">8.068</td></tr>
+    <tr><td>UserAdminApiControllerTest</td><td><code>domain.user.api</code></td><td class="num">12</td><td class="num ">0</td><td class="num">0.296</td></tr>
+    <tr><td>UserMeApiControllerTest</td><td><code>domain.user.api</code></td><td class="num">7</td><td class="num ">0</td><td class="num">0.188</td></tr>
+    <tr><td>PasswordHistoryMapperTest</td><td><code>domain.user.mapper</code></td><td class="num">3</td><td class="num ">0</td><td class="num">0.021</td></tr>
+    <tr><td>UserMapperTest</td><td><code>domain.user.mapper</code></td><td class="num">16</td><td class="num ">0</td><td class="num">0.043</td></tr>
+    <tr><td>UserSchemaTest</td><td><code>domain.user.mapper</code></td><td class="num">22</td><td class="num ">0</td><td class="num">0.043</td></tr>
+    <tr><td>UserSearchMapperTest</td><td><code>domain.user.mapper</code></td><td class="num">7</td><td class="num ">0</td><td class="num">0.041</td></tr>
+    <tr><td>InitialAdminBootstrapDbTest</td><td><code>domain.user.service</code></td><td class="num">3</td><td class="num ">0</td><td class="num">1.193</td></tr>
+    <tr><td>InitialAdminBootstrapTest</td><td><code>domain.user.service</code></td><td class="num">11</td><td class="num ">0</td><td class="num">0.006</td></tr>
+    <tr><td>PasswordChangeServiceTest</td><td><code>domain.user.service</code></td><td class="num">11</td><td class="num ">0</td><td class="num">0.046</td></tr>
+    <tr><td>TemporaryPasswordGeneratorTest</td><td><code>domain.user.service</code></td><td class="num">2</td><td class="num ">0</td><td class="num">0.03</td></tr>
+    <tr><td>UserCommandServiceTest</td><td><code>domain.user.service</code></td><td class="num">13</td><td class="num ">0</td><td class="num">0.049</td></tr>
+    <tr><td>UserQueryServiceTest</td><td><code>domain.user.service</code></td><td class="num">5</td><td class="num ">0</td><td class="num">0.007</td></tr>
+    <tr><td>UserAdminPageControllerTest</td><td><code>domain.user.web</code></td><td class="num">4</td><td class="num ">0</td><td class="num">0.161</td></tr>
+    <tr><td>LikePatternTest</td><td><code>global.common</code></td><td class="num">2</td><td class="num ">0</td><td class="num">0.0</td></tr>
+    <tr><td>PagingTest</td><td><code>global.common</code></td><td class="num">9</td><td class="num ">0</td><td class="num">0.003</td></tr>
+    <tr><td>PasswordEncoderTest</td><td><code>global.config</code></td><td class="num">3</td><td class="num ">0</td><td class="num">1.758</td></tr>
+    <tr><td>RedisConfigTest</td><td><code>global.config</code></td><td class="num">2</td><td class="num ">0</td><td class="num">0.028</td></tr>
+    <tr><td>RedisConnectionCheckerTest</td><td><code>global.config</code></td><td class="num">2</td><td class="num ">0</td><td class="num">0.225</td></tr>
+    <tr><td>RedisIntegrationTest</td><td><code>global.config</code></td><td class="num">6</td><td class="num ">0</td><td class="num">0.924</td></tr>
+    <tr><td>SecurityHeadersTest</td><td><code>global.config</code></td><td class="num">5</td><td class="num ">0</td><td class="num">0.045</td></tr>
+    <tr><td>LocalDevDatabaseConfigTest</td><td><code>global.config.devdb</code></td><td class="num">6</td><td class="num ">0</td><td class="num">1.032</td></tr>
+    <tr><td>ErrorCodeTest</td><td><code>global.error</code></td><td class="num">13</td><td class="num ">0</td><td class="num">0.011</td></tr>
+    <tr><td>ErrorDispatchIntegrationTest</td><td><code>global.error</code></td><td class="num">8</td><td class="num ">0</td><td class="num">0.94</td></tr>
+    <tr><td>GlobalErrorControllerTest</td><td><code>global.error</code></td><td class="num">7</td><td class="num ">0</td><td class="num">0.151</td></tr>
+    <tr><td>GlobalExceptionHandlerTest</td><td><code>global.error</code></td><td class="num">10</td><td class="num ">0</td><td class="num">0.148</td></tr>
+    <tr><td>JwtAuthenticationFilterTest</td><td><code>global.security</code></td><td class="num">6</td><td class="num ">0</td><td class="num">0.005</td></tr>
+    <tr><td>PasswordChangeRequiredFilterTest</td><td><code>global.security</code></td><td class="num">13</td><td class="num ">0</td><td class="num">0.005</td></tr>
+    <tr><td>PasswordPolicyTest</td><td><code>global.security</code></td><td class="num">28</td><td class="num ">0</td><td class="num">0.007</td></tr>
+    <tr><td>SecurityRulesIntegrationTest</td><td><code>global.security</code></td><td class="num">14</td><td class="num ">0</td><td class="num">0.97</td></tr>
+    <tr><td>JwtPropertiesTest</td><td><code>global.security.jwt</code></td><td class="num">6</td><td class="num ">0</td><td class="num">0.01</td></tr>
+    <tr><td>JwtProviderTest</td><td><code>global.security.jwt</code></td><td class="num">19</td><td class="num ">0</td><td class="num">0.011</td></tr>
+    <tr><td>FlywayMigrationTest</td><td><code>support.db</code></td><td class="num">6</td><td class="num ">0</td><td class="num">0.036</td></tr>
+    <tr><td>MybatisMapperTest</td><td><code>support.db</code></td><td class="num">3</td><td class="num ">0</td><td class="num">0.006</td></tr>
+  </tbody>
+</table>
+
+<h2>테스트 항목 (클래스를 누르면 펼쳐집니다)</h2>
+<details open>
+  <summary>ProductPageControllerTest<span class="tag">이번 작업</span> <small>— 6개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>비로그인: 두 화면 모두 로그인 화면으로 이동</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>상품 화면 — 관리자: 200 + 검색·표·페이지, 등록 버튼·상품/옵션 대화상자, 화면 스크립트(ui.js → products.js), 메뉴 활성</td><td class="num">0.035</td></tr>
+    <tr><td class="st-통과">통과</td><td>상품 화면 — 일반 사용자: 200 (조회는 모두 가능) + 등록 버튼·대화상자·관리 칸 없음</td><td class="num">0.008</td></tr>
+    <tr><td class="st-통과">통과</td><td>카테고리 화면 — 일반 사용자: 200 + 등록 버튼·대화상자 없음</td><td class="num">0.008</td></tr>
+    <tr><td class="st-통과">통과</td><td>사이드바의 '상품 관리'는 '준비 중'이 아닌 링크다 (판매·재고·거래처는 아직 준비 중)</td><td class="num">0.006</td></tr>
+    <tr><td class="st-통과">통과</td><td>카테고리 화면 — 관리자: 200 + 표·등록 버튼·대화상자, 스크립트 연결, 메뉴는 '상품 관리' 활성</td><td class="num">0.006</td></tr>
+  </tbody></table>
+</details>
+<details open>
+  <summary>CsrfRealServerIntegrationTest<span class="tag">이번 작업</span> <small>— 10개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>비밀번호 변경 화면: 화면을 연 뒤 내 정보 조회가 오가도 [변경] 요청이 통과한다 (204) — 사용자 신고 버그 재현</td><td class="num">1.523</td></tr>
+    <tr><td class="st-통과">통과</td><td>로그인 성공 시에만 CSRF 토큰을 버린다 (토큰 고정 방어) — 실패한 로그인은 토큰 유지, 다음 화면은 새 토큰</td><td class="num">0.906</td></tr>
+    <tr><td class="st-통과">통과</td><td>로그인 화면은 CSRF 토큰을 HttpOnly·SameSite=Strict 쿠키(XSRF-TOKEN)로 주고, 화면 meta 에 토큰·헤더 이름(X-XSRF-TOKEN)을 넣는다. 서버 세션(JSESSIONID)은 없다</td><td class="num">0.006</td></tr>
+    <tr><td class="st-통과">통과</td><td>CSRF 헤더 없이 보내면 403 ACCESS_DENIED (다른 사이트가 만든 요청 차단)</td><td class="num">0.007</td></tr>
+    <tr><td class="st-통과">통과</td><td>로그인 후 일반 요청은 CSRF 쿠키를 바꾸지 않는다 (요청마다 교체하면 화면의 토큰이 낡아 403)</td><td class="num">0.609</td></tr>
+    <tr><td class="st-통과">통과</td><td>상품 화면(T03-04): 카테고리 화면 → 등록 201 → 상품 화면 → 목록 조회 → 상품 등록 201 → 옵션 추가 201·수정·판매중지·삭제 → 상품 삭제 204 (화면의 토큰 하나로)</td><td class="num">0.703</td></tr>
+    <tr><td class="st-통과">통과</td><td>사용자 관리 화면(T02-03): 화면 → 내 정보·목록 조회 → 등록 201 → 비밀번호 초기화 200 → 수정 200 (화면의 토큰 하나로)</td><td class="num">1.235</td></tr>
+    <tr><td class="st-통과">통과</td><td>로그아웃: 대시보드에서 서버 상태 조회가 오간 뒤 [로그아웃] 폼을 보내도 로그인 화면으로 이동한다 — 사용자 신고 버그 재현</td><td class="num">0.614</td></tr>
+    <tr><td class="st-통과">통과</td><td>쿠키 + 화면 토큰을 함께 보내면 CSRF 검사를 통과한다 (없는 계정이라 로그인은 401 LOGIN_FAILED)</td><td class="num">0.302</td></tr>
+    <tr><td class="st-통과">통과</td><td>CSRF 쿠키 없이 헤더만 보내면 403 (토큰을 훔쳐도 쿠키가 없으면 실패)</td><td class="num">0.005</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>검사기 자체 — 위반을 실제로 잡는다 <small>— 6개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>깨진 링크와 @ 경로를 잡는다 (http·앵커 링크는 무시)</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>범용 층의 금지어(프로젝트 정보)를 줄 번호와 함께 잡는다</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>복사용 원본이 다르면 잡는다 (패키지 선언 차이는 무시)</td><td class="num">0.004</td></tr>
+    <tr><td class="st-통과">통과</td><td>없는 파일(../ 상대 경로 포함)·클래스·메서드를 잡고, 외부 클래스 예외 목록과 자리표시자는 건너뛴다</td><td class="num">0.008</td></tr>
+    <tr><td class="st-통과">통과</td><td>함정 번호: 없는 번호 참조·중복·목차 누락을 잡는다</td><td class="num">0.005</td></tr>
+    <tr><td class="st-통과">통과</td><td>자동 로드 파일이 상한 줄 수를 넘으면 잡는다</td><td class="num">0.003</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>하네스 문서 검사 (지침 ↔ 코드 일치) <small>— 7개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>6. 자동 로드 지침은 짧게 유지된다 (매 대화 맥락 차지)</td><td class="num">0.004</td></tr>
+    <tr><td class="st-통과">통과</td><td>7. 스택 팩의 복사용 원본과 이 테스트 파일이 같다 (패키지 선언 제외)</td><td class="num">0.06</td></tr>
+    <tr><td class="st-통과">통과</td><td>4. 함정 번호(S-/P-)는 참조 대상이 있고, 중복이 없고, 목차에 모두 실려 있다</td><td class="num">0.018</td></tr>
+    <tr><td class="st-통과">통과</td><td>1. 지침·README 의 마크다운 상대 링크가 실제 파일을 가리킨다</td><td class="num">0.006</td></tr>
+    <tr><td class="st-통과">통과</td><td>5. 범용·스택 층에 프로젝트 정보(이름·패키지·Task ID 등)가 없다</td><td class="num">0.015</td></tr>
+    <tr><td class="st-통과">통과</td><td>3. 프로젝트 지침에 적은 파일 경로·클래스·클래스#메서드 가 실제로 존재한다</td><td class="num">0.076</td></tr>
+    <tr><td class="st-통과">통과</td><td>2. CLAUDE.md 의 @ 자동 로드 경로가 모두 존재한다 (깨지면 지침이 조용히 빠짐)</td><td class="num">0.0</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>MiraeApplicationTests <small>— 4개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>health 외의 Actuator 엔드포인트(env)는 노출되지 않아 404 를 반환한다</td><td class="num">0.382</td></tr>
+    <tr><td class="st-통과">통과</td><td>Actuator health 엔드포인트는 노출되어 200 을 반환한다</td><td class="num">0.054</td></tr>
+    <tr><td class="st-통과">통과</td><td>스프링 컨텍스트가 정상적으로 기동된다</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>일반 JSON 응답의 Content-Type 에 charset=UTF-8 이 붙는다 (spring.servlet.encoding 설정 적용 확인)</td><td class="num">0.009</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>DevLoginPropertiesTest <small>— 2개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>Spring Boot 기본 계정 자동 생성(UserDetailsServiceAutoConfiguration)을 끈다</td><td class="num">0.034</td></tr>
+    <tr><td class="st-통과">통과</td><td>어떤 프로파일에도 Spring 기본 계정 비밀번호(임시 개발 로그인) 설정이 없다</td><td class="num">0.008</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>EnvFileEncodingTest <small>— 2개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>인코딩 지정([encoding=utf-8])이 빠지면 한글이 깨진다 — 이 설정이 필요한 이유</td><td class="num">0.023</td></tr>
+    <tr><td class="st-통과">통과</td><td>application-local.yml 의 설정대로 읽으면 mirae.env 의 한글 값이 깨지지 않는다</td><td class="num">0.012</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>ProdLoggingPropertiesTest <small>— 3개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>운영 로그는 30일간 보관한다</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>운영 로그 전체 보관 용량 상한은 1GB 이다</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>운영 로그 파일 하나의 최대 크기는 10MB 이다</td><td class="num">0.0</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>RedisPropertiesTest <small>— 3개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>공통 설정: 127.0.0.1:6379 의 0번 DB 에 접속하고, 접속·응답 제한 시간은 2초이다</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>prod: Redis 비밀번호는 기본값 없는 환경변수 참조이다</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>local: 저장소 밖 ~/.mirae/mirae.env 를 읽고, 비밀번호는 기본값 없는 참조이다</td><td class="num">0.003</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>TableDocsCoverageTest <small>— 2개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>마이그레이션으로 만든 모든 테이블은 docs/tables 에 명세서·DDL 문서가 있고, README 목록에 올라 있다</td><td class="num">0.004</td></tr>
+    <tr><td class="st-통과">통과</td><td>문서의 CREATE TABLE DDL 은 마이그레이션 SQL 과 같다 (주석·공백 제외)</td><td class="num">0.004</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>TemplateSecurityRulesTest <small>— 5개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>모든 CSS 는 외부 주소의 자원을 불러오지 않는다</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>모든 템플릿은 인라인 스크립트·스타일, 이벤트 속성, th:utext, 외부 스크립트를 쓰지 않는다</td><td class="num">0.006</td></tr>
+    <tr><td class="st-통과">통과</td><td>검사 규칙 자체가 위반을 잡아낸다 (규칙이 고장 나 항상 통과하는 상황 방지)</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>검사 대상 파일이 실제로 존재한다 (경로가 틀려 아무것도 검사하지 않는 상황 방지)</td><td class="num">0.005</td></tr>
+    <tr><td class="st-통과">통과</td><td>모든 JS 는 innerHTML·eval 등 문자열을 HTML/코드로 해석하는 API 를 쓰지 않는다</td><td class="num">0.005</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>LoginFlowIntegrationTest <small>— 5개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>비활성 계정은 올바른 비밀번호여도 LOGIN_FAILED</td><td class="num">0.671</td></tr>
+    <tr><td class="st-통과">통과</td><td>시나리오 2·3: 비밀번호 틀림과 없는 아이디는 같은 코드·제목·문구로 응답한다 (계정 존재 여부 비노출)</td><td class="num">0.896</td></tr>
+    <tr><td class="st-통과">통과</td><td>시나리오 4: 5회 연속 실패 → 1~4회 LOGIN_FAILED, 5회째 ACCOUNT_LOCKED, DB 에 잠금이 커밋되고 이후 올바른 비밀번호도 거부</td><td class="num">1.808</td></tr>
+    <tr><td class="st-통과">통과</td><td>시나리오 1: 올바른 계정 → 201, HttpOnly 쿠키 2개, Redis 세션 생성(sid 일치·RT 해시), 최근 로그인 시각 기록</td><td class="num">0.645</td></tr>
+    <tr><td class="st-통과">통과</td><td>같은 IP 에서 1분에 20회를 넘으면 올바른 계정도 LOGIN_FAILED, 다른 IP 에서는 로그인된다</td><td class="num">6.567</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>LoginHistoryIntegrationTest <small>— 4개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>없는 아이디: 사용자 ID 없이 LOGIN_FAIL(BAD_CREDENTIALS) 이 남는다</td><td class="num">0.309</td></tr>
+    <tr><td class="st-통과">통과</td><td>실패 → 성공 → 로그아웃: LOGIN_FAIL(BAD_CREDENTIALS)·LOGIN_SUCCESS·LOGOUT 이 IP·브라우저 정보와 함께 순서대로 남는다</td><td class="num">0.912</td></tr>
+    <tr><td class="st-통과">통과</td><td>5회 연속 실패: 5번째에 LOGIN_FAIL + ACCOUNT_LOCKED(LOCKED), 이후 시도는 LOGIN_FAIL(LOCKED) — 실패 횟수도 정상 반영</td><td class="num">1.799</td></tr>
+    <tr><td class="st-통과">통과</td><td>폐기된 Refresh Token 재사용: TOKEN_REUSE 가 남는다</td><td class="num">0.744</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>TokenLifecycleIntegrationTest <small>— 6개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>동시 로그인 2개 제한: 3번째 로그인 시 가장 오래된 세션은 더 이상 인증되지 않는다 (ISMS A-9)</td><td class="num">1.22</td></tr>
+    <tr><td class="st-통과">통과</td><td>시나리오 8: 로그아웃(DELETE) 후 기존 Access Token 으로 API 호출 → 401 (블랙리스트), Refresh Token 도 무효</td><td class="num">0.605</td></tr>
+    <tr><td class="st-통과">통과</td><td>화면 로그아웃(POST /logout 폼)도 세션 삭제 + 블랙리스트 후 로그인 화면으로 이동</td><td class="num">0.601</td></tr>
+    <tr><td class="st-통과">통과</td><td>요청마다 세션 유휴 시간이 다시 30분으로 연장된다 (슬라이딩, ISMS A-8)</td><td class="num">0.605</td></tr>
+    <tr><td class="st-통과">통과</td><td>시나리오 6: 만료된 Access Token + 유효 Refresh Token 으로 화면 요청 → 새 쿠키 2개가 발급되고 정상 응답</td><td class="num">0.605</td></tr>
+    <tr><td class="st-통과">통과</td><td>시나리오 7: 회전된(폐기된) Refresh Token 을 다시 쓰면 401 + 그 사용자의 모든 세션 삭제 + 쿠키 삭제</td><td class="num">0.907</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>AuthApiControllerTest <small>— 6개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>로그인 API 는 인증 없이 호출할 수 있지만, 같은 경로의 다른 메서드(GET)는 여전히 인증이 필요하다</td><td class="num">0.034</td></tr>
+    <tr><td class="st-통과">통과</td><td>CSRF 토큰 없이 로그인 요청하면 403 (로그인 API 도 CSRF 보호 유지)</td><td class="num">0.006</td></tr>
+    <tr><td class="st-통과">통과</td><td>계정 잠김: 401 ProblemDetail ACCOUNT_LOCKED</td><td class="num">0.006</td></tr>
+    <tr><td class="st-통과">통과</td><td>아이디·비밀번호 누락: 400 INVALID_INPUT, 필드별 사유 (입력값은 응답에 없음), 서비스 호출 안 함</td><td class="num">0.018</td></tr>
+    <tr><td class="st-통과">통과</td><td>로그인 실패: 401 ProblemDetail LOGIN_FAILED (아이디·비밀번호 중 무엇이 틀렸는지 알려 주지 않음), 쿠키 없음</td><td class="num">0.007</td></tr>
+    <tr><td class="st-통과">통과</td><td>로그인 성공: 201 + Location + HttpOnly·SameSite=Strict 세션 쿠키 2개 + 사용자 요약 (본문에 토큰 없음)</td><td class="num">0.015</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>LoginHistoryMapperTest <small>— 3개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>Java enum 값이 모두 DB CHECK 제약에 허용된다 (enum 과 제약이 어긋나면 실패)</td><td class="num">0.017</td></tr>
+    <tr><td class="st-통과">통과</td><td>없는 아이디 시도: 사용자 ID·실패 사유·브라우저 정보 없이도 저장된다</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>모든 칼럼이 저장되고 발생 일시는 DB 기본값으로 채워진다</td><td class="num">0.002</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>AuthSessionServiceTest <small>— 14개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>Access Token 쿠키가 없어도 Refresh Token 만으로 재발급된다</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>12시간 지난 세션은 Refresh Token 이 맞아도 재발급하지 않는다</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>만료된 Access Token + 유효 Refresh Token → 회전 성공: 새 Access·Refresh Token 발급, 새 RT 도 {세션ID}.{난수} 형식</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>비밀번호 변경이 필요한 세션은 재발급된 Access Token 에도 변경 필요 표시가 유지된다 (T01-06)</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>로그아웃: 세션 삭제 + Access Token 을 남은 유효시간(5분)만큼 블랙리스트</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>로그아웃해서 블랙리스트에 오른 Access Token → 인증하지 않음 (Refresh Token 이 있어도 재발급 안 함)</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>위조된 Access Token → 인증하지 않고 재발급도 하지 않음 (시크릿 교체 시 모든 로그인 종료)</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>이미 쓴 Refresh Token 재사용(탈취 의심) → 그 사용자의 모든 세션 종료 + 쿠키 삭제</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>유예 시간 안의 이전 토큰(여러 탭) → Access Token 만 새로, Refresh Token 은 그대로</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>세션이 없어진(유휴 30분 만료·강제 종료) 유효 토큰 → 인증하지 않음</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>유효한 Access Token + 세션 → 인증, 세션 유휴 시간 30분 연장 (재발급 없음)</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>일치하지 않는 Refresh Token → 쿠키 삭제, 세션 일괄 종료는 하지 않음</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>로그인 후 12시간이 지난 세션 → 세션을 지우고 쿠키 삭제 (절대 시간, ISMS A-8)</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>형식이 틀린 Refresh Token(세션 ID 없음)·없는 세션 → 쿠키 삭제</td><td class="num">0.0</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>LoginHistoryRecorderTest <small>— 6개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>별도 트랜잭션(REQUIRES_NEW)으로 저장한다 — 로그인 실패로 바깥 트랜잭션이 롤백돼도 기록은 남는다</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>이벤트별 저장값: 성공 / 실패(사유) / 잠김(LOCKED) — 앞뒤 공백 제거</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>로그아웃·토큰 재사용은 DB 에서 아이디를 찾아 기록, 계정이 없으면 (unknown)</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>저장이 실패해도 예외를 밖으로 던지지 않는다 (로그인·로그아웃은 계속 진행)</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>길이 제한: 아이디 50자, IP 45자, 브라우저 정보 300자로 자른다</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>빈 아이디·빈 IP 는 (unknown) 으로 저장 (NOT NULL 칼럼 저장 실패 방지)</td><td class="num">0.0</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>LoginRateLimiterTest <small>— 3개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>IP 가 다르면 따로 센다 (한 IP 가 막혀도 다른 IP 는 영향 없음)</td><td class="num">0.017</td></tr>
+    <tr><td class="st-통과">통과</td><td>같은 IP 는 1분에 20번까지 허용하고 21번째부터 거부한다</td><td class="num">0.014</td></tr>
+    <tr><td class="st-통과">통과</td><td>카운터에는 항상 1분 이하의 만료 시간이 걸려 있다 (영구 차단되는 일 없음)</td><td class="num">0.004</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>LoginServiceTest <small>— 10개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>IP 요청 제한에 걸리면 사용자를 조회하지도 않고 LOGIN_FAILED</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>해제 시각이 없는 잠금은 계속 잠긴 것으로 본다 (안전한 쪽)</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>비활성 계정은 비밀번호가 맞아도 LOGIN_FAILED (없는 아이디와 같은 응답)</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>없는 아이디는 LOGIN_FAILED 이며, 응답 시간을 맞추기 위해 가짜 해시와 비교를 한 번 수행한다</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>비밀번호가 틀리면 실패 횟수를 올리고(잠금 기준: 지금+30분) LOGIN_FAILED, 세션·토큰은 만들지 않는다</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>잠금 시간이 지난 계정은 잠금을 풀고(실패 횟수 0부터) 정상 로그인된다</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>이번 실패로 5회에 도달해 잠기면 ACCOUNT_LOCKED</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>잠금 시간이 남은 계정은 비밀번호가 맞아도 ACCOUNT_LOCKED (비밀번호 비교·실패 기록 안 함)</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>아이디 앞뒤 공백은 제거하고 조회한다</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>성공: 실패 횟수 초기화·최근 로그인 기록, Redis 세션 생성(RT 는 해시만), 토큰 발급, 응답에 사용자 요약</td><td class="num">0.004</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>RedisSessionStoreTest <small>— 12개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>블랙리스트: 남은 시간만큼 TTL 로 저장, 0 이하이면 저장하지 않음</td><td class="num">0.007</td></tr>
+    <tr><td class="st-통과">통과</td><td>사용자 세션 일괄 종료: 남길 세션만 남기고 종료, null 이면 전부 종료</td><td class="num">0.004</td></tr>
+    <tr><td class="st-통과">통과</td><td>세션은 auth:session:{sid} Hash 로 저장되고 사용자 ID·RT 해시·로그인 시각·IP·브라우저가 담긴다</td><td class="num">0.004</td></tr>
+    <tr><td class="st-통과">통과</td><td>세션 조회: 사용자 ID·역할·이름·로그인 시각을 돌려준다 (DB 없이 재발급용)</td><td class="num">0.005</td></tr>
+    <tr><td class="st-통과">통과</td><td>동시 세션 한도 2: 3번째 로그인 시 가장 오래된 세션이 종료되고 그 ID 를 돌려준다 (ISMS A-9)</td><td class="num">0.012</td></tr>
+    <tr><td class="st-통과">통과</td><td>회전: 현재 토큰 → ROTATED, 방금 바뀐 이전 토큰(유예 안) → GRACE, 유예 지나서 → REUSED, 엉뚱한 토큰 → INVALID, 없는 세션 → NOT_FOUND</td><td class="num">0.005</td></tr>
+    <tr><td class="st-통과">통과</td><td>세션에는 유휴 타임아웃(30분) TTL 이 걸려, 활동이 없으면 자동으로 사라진다</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>touch: 남은 TTL 이 줄어든 세션을 다시 30분으로 늘린다, 없는 세션은 false</td><td class="num">0.004</td></tr>
+    <tr><td class="st-통과">통과</td><td>세션 존재 확인: 만든 세션은 true, 없는(삭제·만료된) 세션은 false (T01-04)</td><td class="num">0.004</td></tr>
+    <tr><td class="st-통과">통과</td><td>세션 삭제는 사용자 목록에서도 빠진다</td><td class="num">0.004</td></tr>
+    <tr><td class="st-통과">통과</td><td>비밀번호 변경 필요 표시: 세션에 저장되어 조회되고, 변경 완료 표시 후 false (T01-06)</td><td class="num">0.005</td></tr>
+    <tr><td class="st-통과">통과</td><td>브라우저 정보는 300자까지만 저장하고, 없으면 빈 값으로 저장한다</td><td class="num">0.004</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>LoginPageControllerTest <small>— 3개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>이미 로그인한 사용자가 로그인 화면을 열면 대시보드로 보낸다</td><td class="num">0.008</td></tr>
+    <tr><td class="st-통과">통과</td><td>로그인 화면은 로그인 없이 열리고, 아이디·비밀번호 입력 칸, CSRF meta, 로그인 스크립트가 있다</td><td class="num">0.034</td></tr>
+    <tr><td class="st-통과">통과</td><td>로그아웃 후(?logout)에는 '로그아웃되었습니다' 안내가 보인다</td><td class="num">0.006</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>DashboardControllerTest <small>— 6개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>api.js 가 쓸 CSRF 토큰이 메타 태그로 들어가고, 로그아웃은 CSRF 토큰을 포함한 POST 폼이다</td><td class="num">0.043</td></tr>
+    <tr><td class="st-통과">통과</td><td>일반 사용자에게는 관리자 메뉴가 보이지 않는다</td><td class="num">0.008</td></tr>
+    <tr><td class="st-통과">통과</td><td>대시보드는 공통 레이아웃(상단 바·메뉴)과 저장소 내부의 CSS·JS 로 렌더링된다</td><td class="num">0.007</td></tr>
+    <tr><td class="st-통과">통과</td><td>로그인하지 않고 화면을 열면 로그인 화면으로 이동한다</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>관리자에게는 관리자 메뉴가 보인다</td><td class="num">0.007</td></tr>
+    <tr><td class="st-통과">통과</td><td>처음 화면(/)은 대시보드로 이동한다</td><td class="num">0.004</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>ProductCategoryIntegrationTest <small>— 3개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>일반 사용자: 조회는 되고(기본 카테고리 포함) 등록·수정·삭제는 403</td><td class="num">1.268</td></tr>
+    <tr><td class="st-통과">통과</td><td>코드·이름 중복 409 — 기본 카테고리(PRM 파마약)와 겹치면 거부된다</td><td class="num">1.209</td></tr>
+    <tr><td class="st-통과">통과</td><td>관리자: 등록(201) → 목록에 보임 → 사용 안 함으로 수정하면 active=true 목록에서 빠짐 → 상품 연결 시 삭제 409 → 상품 없으면 삭제 204 → 404</td><td class="num">1.244</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>ProductIntegrationTest <small>— 5개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>일반 사용자 조회: 매입가 없음(시나리오 6), 키워드 7n 으로 옵션명 일치 상품만(시나리오 7), 관리자 상세에는 매입가</td><td class="num">1.275</td></tr>
+    <tr><td class="st-통과">통과</td><td>거부: 옵션명 7N/7n 409(시나리오 10), 이미 쓰인 상품코드 409(시나리오 3), 사용 안 함 카테고리 400, 일반 사용자 등록 403(시나리오 2)</td><td class="num">1.214</td></tr>
+    <tr><td class="st-통과">통과</td><td>수명 주기: 옵션 추가(-03) → 옵션명 중복 409 → 옵션 판매중지 → 상태 필터 → 전체 중지 → 옵션 삭제 → 마지막 옵션 409 → 상품 삭제 → 404·목록 제외·코드 재사용 안 함</td><td class="num">1.278</td></tr>
+    <tr><td class="st-통과">통과</td><td>관리자 등록: 옵션 3개 → {카테고리}-0001 + -01~-03, 옵션 없는 상품 → -0002 + 옵션 코드 = 상품코드, 201 + Location (시나리오 1·4)</td><td class="num">1.206</td></tr>
+    <tr><td class="st-통과">통과</td><td>기본 옵션 상품에 옵션 추가: 이름 없는 기본 옵션이 있으면 409 → 기본 옵션에 이름을 붙이면 추가됨, 상품 수정은 코드 그대로</td><td class="num">1.216</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>ProductApiControllerTest <small>— 13개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>등록: 201 + Location + 상세, 등록자 = 로그인한 관리자, 요청 값을 그대로 전달 (시나리오 1)</td><td class="num">0.017</td></tr>
+    <tr><td class="st-통과">통과</td><td>수정·옵션 입력 오류 400 + errors[].field: 빈 상품명·단위 없음, 상태 없음·잘못된 상태, 옵션 판매가 음수·정렬 없음·매입가 없음 — 서비스 호출 안 함</td><td class="num">0.022</td></tr>
+    <tr><td class="st-통과">통과</td><td>등록 권한: 일반 사용자 403 ACCESS_DENIED(시나리오 2), 비로그인 401, CSRF 없음 403 — 서비스 호출 안 함</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>업무 오류 ProblemDetail: 마지막 옵션 삭제 409 PRODUCT_SKU_REQUIRED, 없는 옵션 404, 기본 옵션 이름 없음 409</td><td class="num">0.006</td></tr>
+    <tr><td class="st-통과">통과</td><td>상세: 없는 상품 404 PRODUCT_NOT_FOUND / 비로그인 401</td><td class="num">0.007</td></tr>
+    <tr><td class="st-통과">통과</td><td>일반 사용자: 조회 200 이지만 매입가 표시 요청은 false, 응답에 purchasePrice 필드 자체가 없다 (시나리오 6)</td><td class="num">0.009</td></tr>
+    <tr><td class="st-통과">통과</td><td>상품 수정 200 + 상세 / 판매중지 200 / 삭제 204 본문 없음 — 수정자 = 로그인한 관리자, 요청 값 그대로</td><td class="num">0.007</td></tr>
+    <tr><td class="st-통과">통과</td><td>등록: 없는 단위 값(KG)은 400 / 코드 중복 409 PRODUCT_CODE_DUPLICATED / 카테고리 없음 404</td><td class="num">0.007</td></tr>
+    <tr><td class="st-통과">통과</td><td>목록: 공통 페이지 응답 + 옵션 포함, 조건·페이지·정렬을 서비스에 그대로, 관리자는 매입가 표시 요청(true)</td><td class="num">0.004</td></tr>
+    <tr><td class="st-통과">통과</td><td>옵션 추가 201 + Location(새 옵션) + 상품 상세 / 옵션 수정 200 / 판매재개 200 / 옵션 삭제 204</td><td class="num">0.007</td></tr>
+    <tr><td class="st-통과">통과</td><td>등록 입력 오류 400 + errors[].field — 음수 판매가(skus[0].salePrice, 시나리오 5)·소수 가격·빈 상품명·카테고리 없음·잘못된 코드·옵션 0개·안전재고 초과 — 서비스 호출 안 함</td><td class="num">0.018</td></tr>
+    <tr><td class="st-통과">통과</td><td>변경 권한: 일반 사용자의 수정·판매상태·삭제·옵션 변경 모두 403 — 서비스 호출 안 함</td><td class="num">0.005</td></tr>
+    <tr><td class="st-통과">통과</td><td>목록 입력 오류 400: 없는 상태 값, size 101, page -1, 검색어 51자 — 서비스 호출 안 함</td><td class="num">0.011</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>ProductCategoryApiControllerTest <small>— 11개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>수정 입력 오류 400: 사용 여부 없음, 빈 이름 — 서비스 호출 안 함 / 없는 카테고리 404</td><td class="num">0.015</td></tr>
+    <tr><td class="st-통과">통과</td><td>비로그인: 조회 401 — 서비스 호출 안 함</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>삭제: 204 본문 없음 / 상품이 연결된 카테고리 409 CATEGORY_IN_USE</td><td class="num">0.005</td></tr>
+    <tr><td class="st-통과">통과</td><td>등록: 201 + Location + 상세, 등록자 = 로그인한 관리자, 요청 값을 서비스에 그대로 전달</td><td class="num">0.006</td></tr>
+    <tr><td class="st-통과">통과</td><td>상세: 200 / 없는 카테고리 404 CATEGORY_NOT_FOUND (ProblemDetail)</td><td class="num">0.01</td></tr>
+    <tr><td class="st-통과">통과</td><td>수정: 200 + 상세, 요청에 코드를 넣어도 서비스에는 이름·정렬·사용 여부만 전달된다</td><td class="num">0.005</td></tr>
+    <tr><td class="st-통과">통과</td><td>목록: 일반 사용자도 200 + 배열(페이지 없음), 기본은 전체(active=false)</td><td class="num">0.006</td></tr>
+    <tr><td class="st-통과">통과</td><td>목록: active=true 면 사용 중만 요청 / 잘못된 값(abc)은 400</td><td class="num">0.005</td></tr>
+    <tr><td class="st-통과">통과</td><td>등록 중복: 409 CATEGORY_CODE_DUPLICATED / CATEGORY_NAME_DUPLICATED</td><td class="num">0.005</td></tr>
+    <tr><td class="st-통과">통과</td><td>변경 권한: 일반 사용자의 등록·수정·삭제 403 ACCESS_DENIED, 비로그인 401, CSRF 토큰 없으면 403 — 서비스 호출 안 함</td><td class="num">0.005</td></tr>
+    <tr><td class="st-통과">통과</td><td>등록 입력 오류 400 + errors[].field: 소문자·1자·6자·숫자 코드, 빈 이름, 51자 이름, 정렬 -1·10000·없음 — 서비스 호출 안 함</td><td class="num">0.012</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>ProductCategoryMapperTest <small>— 8개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>등록하면 생성 ID 가 채워지고, 상세에 코드·이름·정렬·사용 여부(기본 사용)·상품 수 0 이 보인다</td><td class="num">0.005</td></tr>
+    <tr><td class="st-통과">통과</td><td>삭제: 상품 없으면 1건 삭제, 상품이 있으면 DataIntegrityViolationException (FK)</td><td class="num">0.056</td></tr>
+    <tr><td class="st-통과">통과</td><td>수정: 이름·정렬·사용 여부·수정자만 바뀌고 코드는 그대로, 없는 ID 는 0건</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>코드·이름 존재 확인 — 이름 확인은 수정 대상 자신을 뺄 수 있다</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>상품 수: 응답의 productCount 는 삭제되지 않은 상품만, countAllProducts 는 삭제된 상품까지 센다</td><td class="num">0.004</td></tr>
+    <tr><td class="st-통과">통과</td><td>목록: 정렬 순서 → 이름 순, active=true 면 사용 안 함 카테고리는 빠진다</td><td class="num">0.005</td></tr>
+    <tr><td class="st-통과">통과</td><td>같은 코드로 등록하면 DuplicateKeyException — 메시지에 위반한 제약 이름이 담긴다 (서비스가 코드/이름 중복을 구분하는 근거)</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>없는 카테고리 조회는 빈 Optional</td><td class="num">0.001</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>ProductMapperTest <small>— 14개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>상품 수정: 카테고리·이름·브랜드·규격·단위·메모·수정자만 바뀌고 상품코드·채번 순번은 그대로, 삭제된 상품은 0건</td><td class="num">0.006</td></tr>
+    <tr><td class="st-통과">통과</td><td>코드 존재 확인은 삭제된 상품·옵션까지 본다 (코드 재사용 금지)</td><td class="num">0.007</td></tr>
+    <tr><td class="st-통과">통과</td><td>옵션 수정·판매상태: 옵션명·가격·안전재고·정렬이 바뀌고 코드는 그대로, 상품 단위 상태 변경은 삭제된 옵션을 건드리지 않는다</td><td class="num">0.011</td></tr>
+    <tr><td class="st-통과">통과</td><td>등록 → 상세: 상품 정보·카테고리 코드/이름·채번 순번이 저장되고, 옵션은 정렬 순서대로·기본값(판매중)으로 읽힌다</td><td class="num">0.005</td></tr>
+    <tr><td class="st-통과">통과</td><td>옵션 순번 채번: 마지막 순번(등록 시 2)에서 3, 4 로 이어진다 — 한 트랜잭션 연속 호출 (S-043)</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>상품·옵션 논리 삭제: 삭제 표시·일시·삭제자 기록, 이미 삭제된 행은 다시 건드리지 않는다(0건)</td><td class="num">0.005</td></tr>
+    <tr><td class="st-통과">통과</td><td>검색어의 _ 와 % 는 글자 그대로 찾는다 (와일드카드 아님 — S-018)</td><td class="num">0.006</td></tr>
+    <tr><td class="st-통과">통과</td><td>정렬: 상품명 내림차순·상품코드 오름차순, 페이지(limit/offset)</td><td class="num">0.006</td></tr>
+    <tr><td class="st-통과">통과</td><td>상품코드 채번: 같은 트랜잭션에서 여러 번 불러도 1, 2, 3 으로 올라간다 (MyBatis 1차 캐시에 막히지 않음 — S-043), 없는 카테고리는 null</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>옵션 수정으로 같은 상품의 다른 옵션명(대소문자 무시)과 겹치면 DuplicateKeyException — 메시지에 uk_product_sku_option</td><td class="num">0.004</td></tr>
+    <tr><td class="st-통과">통과</td><td>삭제된 상품은 상세·목록에서 빠지고, 삭제된 옵션은 옵션 목록에서 빠진다</td><td class="num">0.005</td></tr>
+    <tr><td class="st-통과">통과</td><td>상품 잠금: 삭제되지 않은 상품이면 상품코드, 삭제됐거나 없으면 빈 Optional</td><td class="num">0.004</td></tr>
+    <tr><td class="st-통과">통과</td><td>상태 필터: ON_SALE = 판매중 옵션이 하나라도 있는 상품, STOPPED = 판매중 옵션이 없는 상품</td><td class="num">0.005</td></tr>
+    <tr><td class="st-통과">통과</td><td>검색어: 상품명·상품코드·브랜드·옵션명·옵션 코드 부분 일치(대소문자 무시), 삭제된 옵션의 이름으로는 찾지 않는다</td><td class="num">0.007</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>ProductSchemaTest <small>— 27개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;P&quot;&quot; → 거부</td><td class="num">0.006</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;prm&quot;&quot; → 거부</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;P1&quot;&quot; → 거부</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;PRMXYZ&quot;&quot; → 거부</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;가나&quot;&quot; → 거부</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;PR-M&quot;&quot; → 거부</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;AB&quot;&quot; → 거부</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;clr-0001&quot;&quot; → 거부</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;CLR_0001&quot;&quot; → 거부</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;CLR 0001&quot;&quot; → 거부</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;ABCDEFGHIJKLMNOPQ&quot;&quot; → 거부</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>상품이 없는 카테고리는 앱 계정으로 실제 삭제할 수 있다</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>product_sku: 코드 형식·음수 가격·안전재고 범위·허용 외 상태·없는 상품은 거부된다</td><td class="num">0.008</td></tr>
+    <tr><td class="st-통과">통과</td><td>카테고리 코드·이름은 각각 유일하고, 이름은 공백만으로 둘 수 없다</td><td class="num">0.004</td></tr>
+    <tr><td class="st-통과">통과</td><td>product: 없는 카테고리·허용 외 단위·삭제 일시 없는 삭제 표시는 거부된다</td><td class="num">0.005</td></tr>
+    <tr><td class="st-통과">통과</td><td>product_sku: 필수 값만 넣으면 매입가 0, 안전재고 0, 판매중, 순서 0, 삭제 안 됨 (기본 옵션 = 옵션명 NULL)</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>상품이 연결된 카테고리는 삭제할 수 없다 — 상품이 논리 삭제되어 있어도 (FK, CATEGORY_IN_USE 의 근거)</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;&quot;&quot; → 거부</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot; 7N&quot;&quot; → 거부</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;7N &quot;&quot; → 거부</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;   &quot;&quot; → 거부</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>삭제한 옵션의 옵션명은 다시 쓸 수 있지만, 옵션 코드는 삭제 후에도 재사용할 수 없다</td><td class="num">0.004</td></tr>
+    <tr><td class="st-통과">통과</td><td>product: 필수 값만 넣으면 단위 EA, 옵션 순번 0, 삭제 안 됨, 등록·수정 일시가 기본값으로 채워진다</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>기본 옵션(옵션명 NULL)도 상품당 하나만 — NULL 끼리도 중복으로 본다</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>V3 는 마이그레이션 계정으로 성공 적용되었고, 테이블 3개의 소유자는 mirae_owner 이다</td><td class="num">0.013</td></tr>
+    <tr><td class="st-통과">통과</td><td>기본 카테고리 8개가 정해진 코드·이름·정렬 순서로 들어 있고, 모두 사용 중·채번 번호 0 이다</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>한 상품 안에서 옵션명은 대소문자 무시하고 유일하다 (7N / 7n 거부), 다른 상품은 같은 옵션명 허용</td><td class="num">0.003</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>ProductCategoryCommandServiceTest <small>— 14개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>등록 전 이름 중복 확인은 등록일 때 제외 ID 없이(null) 호출한다</td><td class="num">0.005</td></tr>
+    <tr><td class="st-통과">통과</td><td>등록: 이름 앞뒤 공백 제거, 등록자 기록, 등록된 카테고리 상세를 돌려준다</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>삭제: 연결된 상품이 없으면 삭제한다</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>수정: 다른 카테고리와 이름 중복 → 409 CATEGORY_NAME_DUPLICATED, 수정하지 않음</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>삭제: 상품이 연결돼 있으면(삭제된 상품 포함) 409 CATEGORY_IN_USE, 삭제하지 않음</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>수정: 이름(공백 제거)·정렬·사용 여부·수정 시각·수정자를 넘기고, 자기 자신은 이름 중복 확인에서 뺀다</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>수정: 없는 카테고리 → 404 CATEGORY_NOT_FOUND, 수정하지 않음</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>수정: 동시 수정으로 이름 유일 제약 위반 → CATEGORY_NAME_DUPLICATED</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>등록: 사전 확인 뒤 동시 등록으로 코드 유일 제약 위반 → 공통 409 가 아니라 CATEGORY_CODE_DUPLICATED</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>등록: 동시 등록으로 이름 유일 제약 위반 → CATEGORY_NAME_DUPLICATED</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>등록: 코드 중복 → 409 CATEGORY_CODE_DUPLICATED, 등록하지 않음</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>등록: 이름 중복(공백 제거 후 비교) → 409 CATEGORY_NAME_DUPLICATED, 등록하지 않음</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>삭제: 없는 카테고리 → 404 CATEGORY_NOT_FOUND</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>삭제: 확인 뒤 상품이 등록돼 FK 위반 → CATEGORY_IN_USE</td><td class="num">0.001</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>ProductCategoryQueryServiceTest <small>— 2개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>상세: 있으면 돌려주고, 없으면 404 CATEGORY_NOT_FOUND</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>목록: 사용 중만/전체 조건을 그대로 넘기고 Mapper 결과를 그대로 돌려준다</td><td class="num">0.001</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>ProductCommandServiceTest <small>— 26개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>자동 채번이 이미 쓰인 코드(직접 입력·삭제된 상품)와 겹치면 다음 번호로 건너뛴다 — 상품·옵션 모두</td><td class="num">0.048</td></tr>
+    <tr><td class="st-통과">통과</td><td>상품 수정: 다른 카테고리로 이동 — 사용 안 함이면 400(categoryId), 없으면 404, 사용 중이면 이동</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>옵션 추가: 직접 입력한 코드는 그대로(순번 안 씀), 이미 쓰였으면 409 PRODUCT_CODE_DUPLICATED</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>기본 옵션 상품은 상품코드가 옵션 코드로도 비어 있어야 채번한다 (다른 옵션이 그 코드를 쓰고 있으면 건너뜀)</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>옵션 수정: 값·시각·수정자를 넘기고, 자기 옵션명의 대소문자만 바꾸는 것은 허용(7n → 7N)</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>옵션 추가: 채번 코드가 20자를 넘으면 400(skuCode) / 동시 추가 경쟁의 옵션명 인덱스 위반 → PRODUCT_OPTION_DUPLICATED</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>상품 수정: 잠근 뒤 수정 — 같은 카테고리면(사용 안 함이어도) 카테고리 조회 없이, 이름·빈 값 정리, 수정 시각·수정자, 상세 반환</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>옵션 없는 상품(옵션명 없는 1개): 기본 옵션 코드 = 상품코드, 순번 0, 빈 매입가·안전재고는 0, 상품명·브랜드 공백 정리</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>옵션 추가: 코드 = 상품코드-(상품 순번+1), 이미 쓰인 코드는 건너뜀, 정렬은 맨 뒤, 빈 매입가·안전재고 0, 새 옵션 ID + 상세 반환</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>옵션 판매상태: 그 옵션만 변경 / 없는 옵션 404</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>요청 안 옵션명 중복(7N/7n, 대소문자 무시) → 409 PRODUCT_OPTION_DUPLICATED (시나리오 10)</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>동시 등록 경쟁: 옵션명 인덱스 위반 → PRODUCT_OPTION_DUPLICATED, 코드 제약 위반 → PRODUCT_CODE_DUPLICATED</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>옵션 추가 거부: 옵션명 없음 400(optionName) / 기본 옵션(옵션명 없음)이 남아 있음 409 PRODUCT_OPTION_NAME_REQUIRED / 옵션명 대소문자 중복 409</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>옵션 코드가 20자를 넘게 되면(이미 쓰인 코드를 건너뛰다 -1000) → 400 errors[].field=skus[0].skuCode (직접 입력 안내)</td><td class="num">0.012</td></tr>
+    <tr><td class="st-통과">통과</td><td>옵션 삭제: 옵션이 2개 이상이면 논리 삭제 / 마지막 옵션 409 PRODUCT_SKU_REQUIRED (시나리오 11) / 없는 옵션 404</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>직접 입력한 코드: 상품코드·옵션 코드를 그대로 쓰고, 코드 없는 옵션만 채번하며 직접 입력한 코드는 피한다 (카테고리 번호는 쓰지 않음)</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>코드 중복 → 409 PRODUCT_CODE_DUPLICATED: 이미 쓰인 상품코드 / 이미 쓰인 옵션 코드 / 요청 안 옵션 코드 중복 (시나리오 3)</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>없는 카테고리 404 / 사용 안 함 카테고리 400(errors[].field=categoryId) — 등록하지 않음</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>옵션 3개·코드 미입력: 상품코드 CLR-0001, 옵션 코드 -01~-03, 순번 3 저장, 정렬 순서 = 입력 순서, 상세(매입가 포함) 반환 (시나리오 1·4)</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>옵션 코드 길이 경계: 16자 상품코드 + 옵션 100개 → 마지막 옵션 코드 -100 은 정확히 20자로 통과</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>직접 입력한 상품코드가 기본 옵션 코드로 이미 쓰였으면 409</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>옵션이 2개 이상인데 옵션명이 빈 옵션 → 400 errors[].field=skus[1].optionName</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>옵션 수정: 상품의 유일한 옵션은 옵션명을 비울 수 있다 (기본 옵션으로)</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>없거나 삭제된 상품의 수정·판매상태·삭제·옵션 변경 → 404 PRODUCT_NOT_FOUND, 아무것도 바꾸지 않음</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>상품 판매중지: 모든 옵션에 같은 상태·시각·수정자 / 상품 삭제: 옵션과 상품을 같은 시각으로 논리 삭제</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>옵션 수정 거부: 다른 옵션과 이름 중복 409 / 옵션이 2개 이상인데 옵션명 비움 400 / 다른 상품의(없는) 옵션 404 / 경쟁 → 409</td><td class="num">0.001</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>ProductQueryServiceTest <small>— 5개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>상세: 없거나 삭제된 상품 → 404 PRODUCT_NOT_FOUND, 옵션 조회 안 함</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>목록: 옵션은 한 번의 조회로 읽어 상품별로 묶고(상품·옵션 순서 유지), 조건·정렬·페이지를 그대로 넘긴다</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>목록: 검색어의 % _ 를 이스케이프하고, 0건이면 상품·옵션 목록 조회를 하지 않는다</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>목록: 기본 정렬은 상품코드 오름차순, 허용되지 않은 정렬은 400 INVALID_INPUT (SQL Injection 방지 — 시나리오 9)</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>매입가: 관리자 응답에는 있고, 일반 사용자 응답에는 없다 (null — JSON 에서 필드가 빠짐, 시나리오 6)</td><td class="num">0.001</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>PasswordChangeIntegrationTest <small>— 4개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>변경 후 Access Token 이 만료돼 재발급돼도 변경 강제 표시가 되살아나지 않는다 (세션 표시도 해제)</td><td class="num">1.509</td></tr>
+    <tr><td class="st-통과">통과</td><td>재사용 금지: 직전 비밀번호로 되돌리면 400 PASSWORD_REUSED, 현재 비밀번호 틀림은 400 CURRENT_PASSWORD_MISMATCH</td><td class="num">2.672</td></tr>
+    <tr><td class="st-통과">통과</td><td>변경 성공: 새 토큰으로 바로 대시보드 이용, 다른 세션 종료, 이전 비밀번호 로그인 실패·새 비밀번호 로그인 성공, 이력 1건</td><td class="num">2.381</td></tr>
+    <tr><td class="st-통과">통과</td><td>변경 강제: 첫 로그인 계정은 화면 → 비밀번호 변경 화면으로 이동, 다른 API → 403 PASSWORD_CHANGE_REQUIRED, 변경 화면·내 정보는 허용</td><td class="num">0.61</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>UserAdminIntegrationTest <small>— 5개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>본인 계정: 역할 변경·비밀번호 초기화 409 SELF_CHANGE_NOT_ALLOWED</td><td class="num">0.605</td></tr>
+    <tr><td class="st-통과">통과</td><td>등록 → 임시 비밀번호로 로그인하면 비밀번호 변경이 강제된다 / 같은 아이디 재등록 409 (시나리오 2)</td><td class="num">1.196</td></tr>
+    <tr><td class="st-통과">통과</td><td>역할 변경: 대상의 기존 토큰은 401, 다시 로그인하면 새 역할로 관리자 API 사용 가능</td><td class="num">1.503</td></tr>
+    <tr><td class="st-통과">통과</td><td>잠금 해제: 5회 실패로 잠긴 계정을 ACTIVE 로 바꾸면 바로 로그인된다 (시나리오 4)</td><td class="num">2.681</td></tr>
+    <tr><td class="st-통과">통과</td><td>비밀번호 초기화: 대상의 기존 세션 401, 이전 비밀번호 실패, 임시 비밀번호 로그인 + 변경 강제 (시나리오 5)</td><td class="num">2.079</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>UserAdminApiControllerTest <small>— 12개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>등록: 201 + Location + 임시 비밀번호(1회), 캐시 금지 헤더, 등록자 = 로그인한 관리자</td><td class="num">0.008</td></tr>
+    <tr><td class="st-통과">통과</td><td>상세: 200 + 응답에 passwordHash 없음 / 없는 사용자 404 USER_NOT_FOUND</td><td class="num">0.006</td></tr>
+    <tr><td class="st-통과">통과</td><td>잘못된 입력은 400: 없는 역할 값, size 101, page -1, 검색어 51자, 미접속 일수 0 — 서비스 호출 안 함</td><td class="num">0.012</td></tr>
+    <tr><td class="st-통과">통과</td><td>수정: 200 + 상세 / 마지막 관리자 409 / 공백 이름 400</td><td class="num">0.013</td></tr>
+    <tr><td class="st-통과">통과</td><td>등록 아이디 중복: 409 LOGIN_ID_DUPLICATED (M02 시나리오 2)</td><td class="num">0.004</td></tr>
+    <tr><td class="st-통과">통과</td><td>등록 입력 오류 400: 대문자·3자·특수문자 아이디, 빈 이름, 51자 이름, 역할 없음 — 서비스 호출 안 함</td><td class="num">0.009</td></tr>
+    <tr><td class="st-통과">통과</td><td>허용되지 않은 정렬: 400 + errors[0].field=sort</td><td class="num">0.004</td></tr>
+    <tr><td class="st-통과">통과</td><td>비밀번호 초기화: 200 + 임시 비밀번호, 캐시 금지 / 본인 계정 409</td><td class="num">0.005</td></tr>
+    <tr><td class="st-통과">통과</td><td>목록: 200 + 공통 페이지 응답(content·page·size·totalElements·totalPages), 조건을 서비스에 그대로 전달</td><td class="num">0.015</td></tr>
+    <tr><td class="st-통과">통과</td><td>변경 API 권한: 일반 사용자 403, CSRF 토큰 없으면 403 — 서비스 호출 안 함</td><td class="num">0.005</td></tr>
+    <tr><td class="st-통과">통과</td><td>권한: 일반 사용자 403 ACCESS_DENIED, 비로그인 401 — 서비스 호출 안 함 (M02 시나리오 1)</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>목록 기본값: page=0, size=20, 조건·정렬 없음</td><td class="num">0.004</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>UserMeApiControllerTest <small>— 7개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>로그인하지 않으면 401, CSRF 토큰이 없으면 403</td><td class="num">0.004</td></tr>
+    <tr><td class="st-통과">통과</td><td>빈 값: 400 INVALID_INPUT (서비스 호출 안 함), 오류 응답에 비밀번호 값이 나오지 않음</td><td class="num">0.006</td></tr>
+    <tr><td class="st-통과">통과</td><td>변경 필요 사용자라도 내 정보·비밀번호 변경 API 는 막히지 않는다 (PasswordChangeRequiredFilter 허용 목록)</td><td class="num">0.007</td></tr>
+    <tr><td class="st-통과">통과</td><td>내 정보: 200 + 아이디·변경 필요·90일 경과 (비밀번호 해시 없음)</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>현재 비밀번호 불일치는 401 이 아니라 400 (화면이 로그인 화면으로 튕기지 않게)</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>규칙 위반: 400 ProblemDetail PASSWORD_POLICY_VIOLATION + errors[] 위반 항목</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>비밀번호 변경 성공: 204 + 변경 필요 표시가 없는 새 Access Token 쿠키 (변경 강제 즉시 해제)</td><td class="num">0.003</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>PasswordHistoryMapperTest <small>— 3개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>최신 2개만 남기고 오래된 이력을 지운다 (다른 사용자 이력은 그대로)</td><td class="num">0.006</td></tr>
+    <tr><td class="st-통과">통과</td><td>같은 시각이면 나중에 넣은 이력이 최신으로 취급된다</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>최근 이력은 최신순으로 limit 개만 돌려주고, 다른 사용자의 이력은 섞이지 않는다</td><td class="num">0.003</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>UserMapperTest <small>— 16개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>잠금 해제는 잠금 시간이 지난 경우에만 되고, 풀리면 실패 횟수가 0 으로 초기화된다</td><td class="num">0.004</td></tr>
+    <tr><td class="st-통과">통과</td><td>관리자 수정: 보낸 항목만 바뀌고, clearLock 이면 실패 횟수·잠금 시각을 비운다</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>아이디는 대소문자를 구분해 저장된 그대로만 조회된다 (DB 에는 소문자만 존재)</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>아이디로 조회하면 모든 컬럼이 AppUser 로 매핑된다 (enum·시각·DB 기본값 포함)</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>AppUser·UserInsertParam 을 문자열로 출력해도 비밀번호 해시는 보이지 않는다 (로그 노출 방지, ISMS L-4)</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>사용자 ID 로 조회할 수 있고, 등록자 ID 가 등록자·수정자에 함께 기록된다</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>비밀번호 초기화: 새 해시·변경 강제·실패 0, 잠긴 계정은 ACTIVE, 비활성 계정은 그대로</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>실패 횟수가 한도(5)에 도달하는 순간 같은 문장에서 LOCKED 가 되고 해제 예정 시각이 기록된다</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>로그인 성공을 기록하면 실패 횟수 0, 최근 로그인 시각이 저장된다</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>없는 아이디·ID 로 조회하면 빈 결과를 돌려준다 (예외 아님)</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>사용자를 등록하면 DB 가 만든 사용자 ID 가 파라미터에 채워진다</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>이미 있는 아이디로 등록하면 DuplicateKeyException 이 발생한다 (공통 409 처리 대상)</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>관리자 행 잠금: 비활성이 아닌 관리자만(잠긴 관리자 포함) 사용자 ID 순으로 돌려준다</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>잠기지 않은 계정에는 잠금 해제가 아무것도 바꾸지 않는다 (비활성 계정을 실수로 살리지 않음)</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>비밀번호 변경: 새 해시·변경 시각 저장, 변경 필요 해제, 수정자 기록 (T01-06)</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>로그인 실패를 기록하면 실패 횟수가 1씩 늘고, 한도(5) 전까지는 ACTIVE 로 남는다</td><td class="num">0.003</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>UserSchemaTest <small>— 22개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>app_user: 상태는 ACTIVE/LOCKED/DISABLED 만 허용한다</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>password_history: 있는 사용자에게만 이력을 남길 수 있다 (외래키)</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>login_history: 앱 계정은 접속기록을 삭제할 수 없다 (위변조 방지, ISMS L-3)</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>login_history: 앱 계정은 접속기록을 수정할 수 없다 (위변조 방지, ISMS L-3)</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>app_user: 로그인 실패 횟수는 0 이상만 허용한다</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>app_user: 역할은 ADMIN/USER 만 허용한다</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>V2 마이그레이션은 마이그레이션 계정으로 성공 적용되었고, 테이블 3개의 소유자는 mirae_owner 이다</td><td class="num">0.007</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;abcd&quot;&quot; → 허용</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;staff01&quot;&quot; → 허용</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;a1b2c3d4e5f6g7h8i9j0&quot;&quot; → 허용</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>login_history: 실패 사유는 정해진 값만 허용한다</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>app_user: 필수 값만 넣으면 상태 ACTIVE, 실패 0회, 비밀번호 변경 강제, 등록·수정 일시가 기본값으로 채워진다</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>login_history: 앱 계정은 접속기록을 등록·조회할 수 있다 (없는 아이디 시도는 user_id 없이 기록)</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>login_history: 이벤트 종류는 정해진 값만 허용한다</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>app_user: 사용자 ID 는 DB 가 만든다 (앱이 직접 지정 불가 — IDENTITY ALWAYS)</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>app_user: 같은 아이디는 두 번 등록할 수 없다 (DuplicateKeyException → 공통 409)</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;abc&quot;&quot; → 거부</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;Admin&quot;&quot; → 거부</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;admin!&quot;&quot; → 거부</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;한글아이디&quot;&quot; → 거부</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;a_bcd&quot;&quot; → 거부</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;abcdefghijklmnopqrstu&quot;&quot; → 거부</td><td class="num">0.001</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>UserSearchMapperTest <small>— 7개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>정렬: 허용 컬럼별 오름/내림, 최근 로그인 없는 계정은 방향과 관계없이 맨 뒤</td><td class="num">0.008</td></tr>
+    <tr><td class="st-통과">통과</td><td>페이지: LIMIT/OFFSET 으로 나눠 가져오고 페이지 사이에 겹치거나 빠지는 행이 없다</td><td class="num">0.006</td></tr>
+    <tr><td class="st-통과">통과</td><td>이름 검색 (한글 부분 일치)</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>검색어: 아이디·이름 부분 일치, 대소문자 무시 / 역할·상태 필터 / 건수와 목록이 같은 조건</td><td class="num">0.005</td></tr>
+    <tr><td class="st-통과">통과</td><td>목록 항목에 모든 요약 칼럼이 매핑된다 (비밀번호 해시는 칼럼 자체가 없음)</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>검색어의 % 와 _ 는 글자 그대로 — 이스케이프된 패턴으로 다른 계정과 일치하지 않음</td><td class="num">0.005</td></tr>
+    <tr><td class="st-통과">통과</td><td>미접속 필터: 마지막 로그인이 기준 이전이거나, 로그인 기록이 없으면 등록 일시가 기준 이전인 계정</td><td class="num">0.004</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>InitialAdminBootstrapDbTest <small>— 3개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>관리자 수는 상태와 관계없이 센다 — 비활성 관리자만 있어도 새로 만들지 않는다</td><td class="num">0.298</td></tr>
+    <tr><td class="st-통과">통과</td><td>만들어진 관리자: ADMIN·ACTIVE, 비밀번호는 BCrypt(12) 해시로 저장되어 원래 비밀번호와 일치, 첫 로그인 때 변경 강제</td><td class="num">0.588</td></tr>
+    <tr><td class="st-통과">통과</td><td>관리자가 없으면 1번만 만들고, 다시 실행해도(재기동) 더 만들지 않는다</td><td class="num">0.296</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>InitialAdminBootstrapTest <small>— 11개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>이름을 비워 두면 '관리자'로, 아이디 앞뒤 공백은 제거해 만든다</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>관리자도 없고 설정도 없으면 만들지 않고 설정 방법을 안내한다 (앱은 계속 기동)</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>이름이 50자를 넘으면 기동을 중단한다</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>관리자가 이미 있는데 설정이 남아 있으면 만들지 않고 'mirae.env 에서 지우세요' 경고를 남긴다</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>관리자가 없고 설정이 올바르면 ADMIN 을 만든다 — BCrypt 해시, 첫 로그인 때 비밀번호 변경 강제, 비밀번호는 로그에 없음</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>아이디 형식이 틀리면(대문자) 기동을 중단한다</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>설정 객체를 문자열로 출력해도 비밀번호는 보이지 않는다</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>비밀번호에 아이디가 들어 있으면 기동을 중단한다</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>관리자가 이미 있으면 아무것도 만들지 않는다 (평상시, 경고 없음)</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>같은 아이디의 일반 사용자가 이미 있으면 다른 아이디를 쓰라고 안내하며 기동을 중단한다</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>비밀번호가 규칙에 맞지 않으면 기동을 중단하고 위반 항목을 알려 준다 (비밀번호는 메시지에 없음)</td><td class="num">0.0</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>PasswordChangeServiceTest <small>— 11개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>규칙 위반이면 400 PASSWORD_POLICY_VIOLATION + 위반 항목을 모두 errors[] 로 (비밀번호 값은 담지 않음)</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>최근 2개 이력 중 하나와 같으면 400 PASSWORD_REUSED (ISMS A-7)</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>새 비밀번호가 현재 비밀번호와 같으면 400 PASSWORD_REUSED</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>새 비밀번호와 확인 입력이 다르면 400 PASSWORD_CONFIRM_MISMATCH</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>이전 변경 시각을 모르면(최초 등록) 이력 시각은 지금으로 저장한다</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>아이디가 들어간 새 비밀번호는 규칙 위반 (로그인 사용자의 아이디로 검사)</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>DB 에 계정이 없으면(비정상) 401 UNAUTHORIZED</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>내 정보: 변경 필요 여부, 90일 경과 여부(경과·미경과·변경 이력 없음)</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>요청 객체 toString 에 비밀번호가 나오지 않는다 (ISMS L-4)</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>정상 변경: 새 해시 저장 → 이전 해시 이력 보관 → 이력 2개로 정리 → 다른 세션 종료(현재 세션 유지) → 변경 필요 해제</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>현재 비밀번호가 틀리면 400 CURRENT_PASSWORD_MISMATCH, 아무것도 바꾸지 않음</td><td class="num">0.0</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>TemporaryPasswordGeneratorTest <small>— 2개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>2000번 만들어도 모두 12자, 대문자·소문자·숫자·특수문자 포함, 비밀번호 규칙 통과, 헷갈리는 글자(0 O 1 l I) 없음, 중복 없음</td><td class="num">0.024</td></tr>
+    <tr><td class="st-통과">통과</td><td>규칙에 걸리는 후보(아이디 포함 등)는 버리고 다시 만든다 — 짧은 아이디로 많이 만들어도 아이디가 들어가지 않음</td><td class="num">0.005</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>UserCommandServiceTest <small>— 13개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>본인 계정: 역할 변경·비활성화는 409 SELF_CHANGE_NOT_ALLOWED, 이름 변경은 가능</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>등록: 임시 비밀번호 해시 저장, 첫 로그인 변경 강제, 등록자 기록, 이름 앞뒤 공백 제거, 응답에 임시 비밀번호</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>이미 비활성인 관리자는 관리자 수에 영향 없음 — 일반 사용자로 바꿔도 마지막 관리자 검사에 걸리지 않음</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>입력 오류 400: 바꿀 항목 없음, LOCKED 지정 / 없는 사용자 404</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>잠금 해제(LOCKED → ACTIVE): 실패 횟수·잠금 시각 비움, 세션 종료 (M02 F-USER-04)</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>역할 변경: 대상 세션 모두 종료 (토큰의 역할이 바로 반영되도록)</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>등록: 이미 있는 아이디는 409 LOGIN_ID_DUPLICATED, 동시 등록으로 DB 중복 오류가 나도 409</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>값이 그대로인 역할·상태는 변경으로 보지 않음 → 세션 유지, 잠금 해제 처리 없음</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>초기화: 임시 비밀번호 저장 → 이전 해시 이력 보관 → 이력 2개 정리 → 대상 세션 모두 종료 (M02 F-USER-05)</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>초기화: 본인 계정 409 (내 비밀번호 변경 메뉴 사용), 없는 사용자 404</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>관리자가 2명 이상이면 다른 관리자를 일반 사용자로 바꿀 수 있다 (관리자 행 잠금 후 판단)</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>이름만 변경: 관리자 행 잠금·세션 종료 없음, 앞뒤 공백 제거</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>마지막 관리자: 일반 사용자로 변경·비활성화 모두 409 LAST_ADMIN_REQUIRED, 아무것도 바꾸지 않음 (M02 시나리오 3)</td><td class="num">0.0</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>UserQueryServiceTest <small>— 5개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>목록: 조건이 없으면 모두 null, 정렬 없으면 최근 등록순, 0건이면 목록 조회를 생략</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>상세: 해시를 뺀 상세 응답, 없으면 404 USER_NOT_FOUND</td><td class="num">0.006</td></tr>
+    <tr><td class="st-통과">통과</td><td>검색어 LIKE 이스케이프: % _ \ 는 글자 그대로 찾도록 앞에 \ 를 붙인다</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>허용되지 않은 정렬은 DB 조회 전에 400 INVALID_INPUT</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>목록: 조건·정렬·LIMIT/OFFSET 을 Mapper 에 넘기고 전체 건수로 페이지 응답을 만든다</td><td class="num">0.0</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>UserAdminPageControllerTest <small>— 4개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>비로그인: 로그인 화면으로 이동</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>일반 사용자: 403 (M02 권한)</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>관리자 메뉴의 '사용자 관리'는 '준비 중'이 아닌 링크다 (감사 로그·접속 기록은 아직 준비 중)</td><td class="num">0.015</td></tr>
+    <tr><td class="st-통과">통과</td><td>관리자: 200 + 검색·표·페이지·대화상자 3종 골격, 화면 스크립트 연결, 메뉴 '사용자 관리' 활성</td><td class="num">0.009</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>LikePatternTest <small>— 2개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>\ % _ 를 이스케이프하고 앞뒤 공백을 지운다 — 와일드카드가 아니라 글자 그대로 찾게</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>null·빈 문자열·공백뿐이면 null (검색 조건 없음)</td><td class="num">0.0</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>PagingTest <small>— 9개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>페이지 응답: 전체 페이지 수 올림 계산, 0건이면 0페이지, 항목 변환 시 페이지 정보 유지</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>페이지 요청: OFFSET 계산, page 음수·size 0/101 거부 (최대 100)</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>정렬: 비어 있으면 기본값, 방향 생략 시 오름차순, 대소문자 무시한 방향</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;password_hash&quot;</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;login_id&quot;</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;loginId,up&quot;</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;loginId,asc,x&quot;</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;loginId;DROP TABLE app_user&quot;</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;,&quot;</td><td class="num">0.0</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>PasswordEncoderTest <small>— 3개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>평문({noop})이나 방식 식별자가 없는 값은 비밀번호로 인정하지 않는다 (DB 에 평문이 들어가도 로그인 불가)</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>같은 비밀번호도 매번 다른 해시가 만들어지고(무작위 salt), 둘 다 원래 비밀번호와 일치한다</td><td class="num">1.464</td></tr>
+    <tr><td class="st-통과">통과</td><td>저장 형식은 {bcrypt}$2a$12$... 이다 (BCrypt, 강도 12, 방식 식별자 포함)</td><td class="num">0.293</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>RedisConfigTest <small>— 2개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>redisTemplate 빈은 키·값·Hash·기본 직렬화가 모두 문자열이다 (Java 직렬화 미사용)</td><td class="num">0.018</td></tr>
+    <tr><td class="st-통과">통과</td><td>Spring Boot 기본 redisTemplate 은 만들어지지 않고, StringRedisTemplate 은 그대로 제공된다</td><td class="num">0.008</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>RedisConnectionCheckerTest <small>— 2개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>Redis 에 연결할 수 없으면 해결 방법을 담은 경고를 남기고, 예외를 던지지 않는다 (기동 계속)</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>Redis 가 응답하면 연결 확인 완료 로그를 남기고, 사용한 연결을 닫는다</td><td class="num">0.18</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>RedisIntegrationTest <small>— 6개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>문자열 저장·조회와 TTL: 지정한 시간이 남아 있고, 시간이 지나면 자동 삭제된다 (블랙리스트 용도)</td><td class="num">0.72</td></tr>
+    <tr><td class="st-통과">통과</td><td>PING 에 PONG 으로 응답하고, 테스트는 15번 DB 에 접속한다 (앱의 0번 DB 와 분리)</td><td class="num">0.004</td></tr>
+    <tr><td class="st-통과">통과</td><td>Hash 로 여러 필드를 묶어 저장·조회하고, TTL 을 다시 연장할 수 있다 (로그인 세션 용도)</td><td class="num">0.006</td></tr>
+    <tr><td class="st-통과">통과</td><td>Sorted Set 은 점수(생성 시각) 순으로 정렬되고, 가장 오래된 항목을 지울 수 있다 (동시 세션 제한 용도)</td><td class="num">0.008</td></tr>
+    <tr><td class="st-통과">통과</td><td>INCR 카운터는 1씩 증가하고 TTL 을 걸 수 있다 (로그인 요청 횟수 제한 용도)</td><td class="num">0.004</td></tr>
+    <tr><td class="st-통과">통과</td><td>비밀번호 없이 접속하면 Redis 가 거부한다 (requirepass 동작 확인, ISMS O-2)</td><td class="num">0.112</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>SecurityHeadersTest <small>— 5개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>정적 파일(CSS·JS·아이콘)은 저장소 안에서 올바른 형식으로 제공되고 보안 헤더가 붙는다</td><td class="num">0.016</td></tr>
+    <tr><td class="st-통과">통과</td><td>미인증 요청도 지금처럼 401 이며(인증 동작 무변경), 보안 헤더가 붙는다</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>actuator health 응답에도 보안 헤더가 붙는다</td><td class="num">0.007</td></tr>
+    <tr><td class="st-통과">통과</td><td>화면(대시보드) 응답에 보안 헤더 5종이 붙는다</td><td class="num">0.012</td></tr>
+    <tr><td class="st-통과">통과</td><td>API 오류 응답에도 보안 헤더가 붙는다</td><td class="num">0.002</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>LocalDevDatabaseConfigTest <small>— 6개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>local 프로파일이면 DataSource 생성 시 개발 DB 가 켜지고, 앱 계정으로 접속되며, 앱 종료 시 함께 꺼진다</td><td class="num">1.018</td></tr>
+    <tr><td class="st-통과">통과</td><td>mirae.dev-db.enabled=false 면 개발 DB 설정이 등록되지 않는다 (테스트·실제 PostgreSQL 사용 시)</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>embedded-postgres 라이브러리가 없으면(운영 jar) local 프로파일이어도 개발 DB 설정이 등록되지 않는다</td><td class="num">0.004</td></tr>
+    <tr><td class="st-통과">통과</td><td>이전에 띄운 개발 DB 프로세스가 살아 있으면 PID 와 종료 방법을 안내하고 기동을 멈춘다</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>prod 프로파일이면 개발 DB 설정이 등록되지 않는다</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>DataSource 가 없는 컨텍스트(예: @WebMvcTest)에서는 개발 DB 를 띄우지 않는다</td><td class="num">0.002</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>ErrorCodeTest <small>— 13개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>&quot;400&quot; → &quot;INVALID_INPUT&quot;</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;401&quot; → &quot;UNAUTHORIZED&quot;</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;403&quot; → &quot;ACCESS_DENIED&quot;</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;404&quot; → &quot;RESOURCE_NOT_FOUND&quot;</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;405&quot; → &quot;METHOD_NOT_ALLOWED&quot;</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;415&quot; → &quot;UNSUPPORTED_MEDIA_TYPE&quot;</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;409&quot; → &quot;DUPLICATE_RESOURCE&quot;</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;500&quot; → &quot;INTERNAL_ERROR&quot;</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;503&quot; → &quot;INTERNAL_ERROR&quot;</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;406&quot; → &quot;INVALID_INPUT&quot;</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;413&quot; → &quot;INVALID_INPUT&quot;</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>모든 오류 코드는 제목과 기본 문구를 가진다 (빈 문구로 응답하지 않기 위함)</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>type 은 코드 이름을 소문자 kebab-case 로 바꿔 /problems/ 뒤에 붙인다</td><td class="num">0.0</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>ErrorDispatchIntegrationTest <small>— 8개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>로그인 세션이 없어진 토큰(로그아웃·유휴 만료)은 401 로 거부한다 (T01-04)</td><td class="num">0.064</td></tr>
+    <tr><td class="st-통과">통과</td><td>브라우저로 없는 API 경로를 열어도 JSON(ProblemDetail)으로 응답한다</td><td class="num">0.013</td></tr>
+    <tr><td class="st-통과">통과</td><td>없는 API 경로는 404 ProblemDetail(application/problem+json)로 응답한다</td><td class="num">0.007</td></tr>
+    <tr><td class="st-통과">통과</td><td>error dispatch 를 거친 ProblemDetail 도 Content-Type 에 charset=UTF-8 을 명시해 한글이 깨지지 않는다</td><td class="num">0.006</td></tr>
+    <tr><td class="st-통과">통과</td><td>로그인하지 않고 화면을 열면 로그인 화면으로 이동한다 (T01-04)</td><td class="num">0.004</td></tr>
+    <tr><td class="st-통과">통과</td><td>없는 화면 경로는 404 공통 오류 페이지로 응답하고 Whitelabel 페이지는 나오지 않는다</td><td class="num">0.015</td></tr>
+    <tr><td class="st-통과">통과</td><td>로그인하지 않고 API 를 호출하면 401 ProblemDetail(UNAUTHORIZED)로 응답한다 (T01-04)</td><td class="num">0.005</td></tr>
+    <tr><td class="st-통과">통과</td><td>실제 서버의 오류 페이지(error dispatch)에도 보안 헤더가 붙는다 (T00-06)</td><td class="num">0.007</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>GlobalErrorControllerTest <small>— 7개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>API 경로의 500 은 INTERNAL_ERROR 로 응답하고 예외 메시지를 노출하지 않는다</td><td class="num">0.009</td></tr>
+    <tr><td class="st-통과">통과</td><td>화면 경로의 500 은 error/5xx 페이지를 보여주고 예외 메시지를 노출하지 않는다</td><td class="num">0.013</td></tr>
+    <tr><td class="st-통과">통과</td><td>원래 요청이 POST 여도 /error 는 메서드와 무관하게 처리한다</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>화면 경로의 404 는 공통 오류 페이지(error/4xx)를 보여준다</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>API 경로의 405 는 ProblemDetail(METHOD_NOT_ALLOWED)로 응답한다</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>/error 를 직접 열면(오류 정보 없음) 404 오류 페이지로 응답한다</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>API 경로의 404 는 ProblemDetail(RESOURCE_NOT_FOUND)로 응답한다</td><td class="num">0.002</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>GlobalExceptionHandlerTest <small>— 10개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>예상하지 못한 예외는 500 INTERNAL_ERROR 이며 예외 메시지·클래스명·스택트레이스를 노출하지 않는다</td><td class="num">0.006</td></tr>
+    <tr><td class="st-통과">통과</td><td>@Valid 본문 검증 실패는 400 이며 errors[] 에 필드별 사유를 담고, 입력값은 노출하지 않는다</td><td class="num">0.01</td></tr>
+    <tr><td class="st-통과">통과</td><td>필수 요청 파라미터가 없으면 400 으로 응답한다</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>BusinessException 은 오류 코드의 상태와 ProblemDetail 규격 필드로 응답한다</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>인가 예외는 500 으로 삼키지 않고 Spring Security 에 위임되어 403 으로 응답한다</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>DB 유일 제약 위반(DuplicateKeyException)은 409 DUPLICATE_RESOURCE 이며 제약조건명·SQL·입력값을 노출하지 않는다</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>경로 변수 타입이 맞지 않으면 400 이며 detail 에 입력값·변환 내부 메시지를 되돌려 주지 않는다</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>파라미터 제약(@Min) 위반은 400 이며 errors[] 에 파라미터 이름을 담는다</td><td class="num">0.004</td></tr>
+    <tr><td class="st-통과">통과</td><td>JSON 형식이 잘못되면 400 이며 파서 내부 메시지는 노출하지 않는다</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>BusinessException 에 상세 문구를 지정하면 그 문구가 detail 로 응답된다</td><td class="num">0.003</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>JwtAuthenticationFilterTest <small>— 6개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>Redis 장애면 인증하지 않는다 (안전한 쪽으로 실패, 요청 처리는 계속)</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>유예 시간 재발급(Refresh Token 회전 없음)이면 Access Token 쿠키만 새로 싣는다</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>재발급(회전)되면 인증하고 새 Access·Refresh Token 쿠키를 응답에 싣는다 (사용자 모르게 계속 이용)</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>인증 쿠키가 하나도 없으면 아무것도 하지 않는다 (로그인 안 한 요청)</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>인증 성공이면 LoginUser 와 역할 권한(ROLE_ADMIN)을 설정하고, 쿠키는 건드리지 않는다</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>무효·탈취 의심이면 인증하지 않고 인증 쿠키 2개를 지운다 (Max-Age=0)</td><td class="num">0.001</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>PasswordChangeRequiredFilterTest <small>— 13개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>/my/password 와 비슷한 다른 경로(/my/password-x)는 허용 목록에 해당하지 않는다</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>변경 필요 사용자가 다른 화면을 열면 비밀번호 변경 화면으로 이동</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;/my/password&quot;</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;/api/v1/users/me&quot;</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;/api/v1/users/me/password&quot;</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;/api/v1/auth/sessions/current&quot;</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;/logout&quot;</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;/error&quot;</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;/css/app.css&quot;</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;/js/user/password.js&quot;</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;/favicon.svg&quot;</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>변경이 필요 없는 사용자·비로그인 요청은 그대로 통과 (비로그인은 뒤의 인가 규칙이 처리)</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>변경 필요 사용자가 다른 API 를 호출하면 403 ProblemDetail PASSWORD_CHANGE_REQUIRED, 다음 단계로 넘기지 않음</td><td class="num">0.001</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>PasswordPolicyTest <small>— 28개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>같은 문자 2번 연속까지는 허용한다</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;Abcd 12!@xy&quot;&quot; → 허용하지 않는 문자</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;비밀번호Abc12!@&quot;&quot; → 허용하지 않는 문자</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;Abcd12!@\t&quot;&quot; → 허용하지 않는 문자</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;Abcd12!@é&quot;&quot; → 허용하지 않는 문자</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;Abc12!@&quot;&quot; → 조합 부족</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;abcd12345&quot;&quot; → 조합 부족</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;abcdefghijkl&quot;&quot; → 조합 부족</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;1234567890123&quot;&quot; → 조합 부족</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;ABCDEFGHIJabcd&quot;&quot; → 조합 부족</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>64자를 넘으면 TOO_LONG (BCrypt 72바이트 제한 대비)</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>빈 값 → REQUIRED 하나만</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>빈 값 → REQUIRED 하나만</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>아이디를 모르는 경우(null·빈 값)에는 아이디 포함 검사를 하지 않는다</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;staff01!@Ab&quot;&quot; → 아이디 포함</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;xyStaff01!@&quot;&quot; → 아이디 포함</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;!@STAFF01ab&quot;&quot; → 아이디 포함</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;Abccc12!@x&quot;&quot; → 3회 연속</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;Ab12!@111x&quot;&quot; → 3회 연속</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;Ab12!!!@xy&quot;&quot; → 3회 연속</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>모든 위반 항목에 사용자 안내 문구가 있고, 문구에 비밀번호가 들어가지 않는다</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>여러 규칙을 동시에 어기면 위반 항목을 모두 돌려준다 (화면에서 한 번에 안내)</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;Abcd12!@&quot;&quot; → 통과</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;abcd1234ef&quot;&quot; → 통과</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;abcdefgh!@&quot;&quot; → 통과</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;1234567!@#&quot;&quot; → 통과</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;Mirae#2026Erp&quot;&quot; → 통과</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;a1!b2@c3#d4$e5%f6^g7&amp;h8*i9(j0)k1-l2_m3+n4=o5[p6]q7{r8}s9;t0:u1'v&quot;&quot; → 통과</td><td class="num">0.0</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>SecurityRulesIntegrationTest <small>— 14개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>유효한 토큰 + 세션 → 화면이 열리고 상단 바에 토큰의 사용자 이름이 보인다</td><td class="num">0.009</td></tr>
+    <tr><td class="st-통과">통과</td><td>로그인 화면·정적 파일·상태 확인은 로그인 없이 열린다 (상태 확인은 상세 없이 UP/DOWN 만)</td><td class="num">0.011</td></tr>
+    <tr><td class="st-통과">통과</td><td>로그인 없이 화면 → 로그인 화면으로 이동</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>일반 사용자도 내 정보 API(/api/v1/users/me)는 권한 통과 (관리자 전용 규칙보다 우선)</td><td class="num">0.298</td></tr>
+    <tr><td class="st-통과">통과</td><td>일반 사용자 → 사용자 관리 API 403 ProblemDetail(ACCESS_DENIED), 관리자 화면 403</td><td class="num">0.005</td></tr>
+    <tr><td class="st-통과">통과</td><td>변조된 토큰 → 401</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>로그인 API 로 받은 쿠키로 대시보드가 열린다 (로그인 → 인증 전체 흐름)</td><td class="num">0.596</td></tr>
+    <tr><td class="st-통과">통과</td><td>관리자 → 사용자 관리 API 권한 통과: 200 페이지 응답 (T02-01 에서 API 생성 — 이전에는 404)</td><td class="num">0.006</td></tr>
+    <tr><td class="st-통과">통과</td><td>상품 메뉴: 관리자 변경 요청은 URL 규칙 통과 — 빈 본문이라 입력 검증 400 (등록·옵션 판매상태)</td><td class="num">0.007</td></tr>
+    <tr><td class="st-통과">통과</td><td>로그인한 사용자라도 CSRF 토큰 없이 변경 요청하면 403 ProblemDetail</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>상품 메뉴: 일반 사용자도 조회는 통과(카테고리·상품 200), 변경 요청은 URL 규칙 단계에서 403</td><td class="num">0.019</td></tr>
+    <tr><td class="st-통과">통과</td><td>로그인 없이 API 호출 → 401 ProblemDetail(UNAUTHORIZED, code 가 최상위 필드)</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>Redis 세션이 없어진 토큰(로그아웃·유휴 만료) → 401</td><td class="num">0.002</td></tr>
+    <tr><td class="st-통과">통과</td><td>Spring 기본 로그인 폼·HTTP Basic·기본 계정은 없다 (Basic 인증 헤더 → 401, 폼 로그인 POST /login → 처리되지 않고 로그인 화면으로)</td><td class="num">0.001</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>JwtPropertiesTest <small>— 6개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>시크릿이 없으면 기동되지 않고, 원인과 생성 방법을 알려 준다</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>application.yml 의 시크릿은 기본값 없는 환경변수 참조이고, 유효시간은 15분이다</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>시크릿이 256bit 미만이면 기동되지 않는다 (31바이트 거부, 오류 메시지에 시크릿 값 없음)</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>올바른 시크릿(256bit 이상 Base64)이면 기동되고 JwtProvider 가 등록된다</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>설정 객체를 문자열로 출력해도 시크릿은 보이지 않는다</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>시크릿이 Base64 형식이 아니면 기동되지 않는다 (예: 문서 예시 문구를 그대로 둔 경우)</td><td class="num">0.001</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>JwtProviderTest <small>— 19개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>헤더는 HS256 서명이며, 토큰 안에 시크릿이 들어가지 않는다</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>발급한 토큰을 검증하면 사용자 ID·역할·세션 ID·토큰 ID·발급/만료 시각(15분)을 그대로 돌려준다</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>만료 1초 전까지는 통과하고, 만료 시각이 되면 EXPIRED 로 거부한다 (재발급 판단용으로 위조와 구분)</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>검증 실패 예외 메시지에 토큰 원문이 들어가지 않는다 (로그 노출 방지)</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>필수 클레임(sid)이 없거나, 역할 값이 정해진 값이 아니거나, 사용자 ID 가 숫자가 아니면 INVALID</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>토큰마다 고유 ID(jti)가 달라 로그아웃 블랙리스트를 토큰 단위로 걸 수 있다</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>내용(payload)을 바꿔치기한 토큰은 서명이 맞지 않아 INVALID (예: 일반 사용자가 ADMIN 으로 위조)</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>역할·세션 ID·사용자 이름 없이 발급하려 하면 거부한다 (프로그래밍 오류 방지)</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>발급자(iss)가 다른 토큰은 같은 시크릿으로 서명했어도 INVALID</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>비밀번호 변경 필요 표시(pwc)가 토큰에 담기고, 4개 인자 발급·표시 없는 토큰은 false 로 읽힌다 (T01-06)</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>다른 시크릿으로 서명한 토큰은 INVALID</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>서명 없는 토큰(alg: none)은 INVALID — 대표적인 JWT 위조 공격</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;null&quot; → INVALID</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;&quot;&quot; → INVALID</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;abc&quot;&quot; → INVALID</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;a.b.c&quot;&quot; → INVALID</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;eyJhbGciOiJIUzI1NiJ9.e30.xxx&quot;&quot; → INVALID</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>&quot;&quot;   &quot;&quot; → INVALID</td><td class="num">0.0</td></tr>
+    <tr><td class="st-통과">통과</td><td>같은 시크릿이라도 HS256 이 아닌 알고리즘(HS512)으로 서명한 토큰은 INVALID</td><td class="num">0.001</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>FlywayMigrationTest <small>— 6개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>앱 계정(mirae_app)은 public 스키마에도 테이블을 만들 수 없다 (우회 경로 차단)</td><td class="num">0.003</td></tr>
+    <tr><td class="st-통과">통과</td><td>소유자가 나중에 만든 테이블에 앱 계정은 자동으로 조회·등록·수정·삭제 권한을 가진다 (기본 권한 부여)</td><td class="num">0.009</td></tr>
+    <tr><td class="st-통과">통과</td><td>앱 계정은 소유자가 만든 테이블을 삭제(DROP)할 수 없다</td><td class="num">0.007</td></tr>
+    <tr><td class="st-통과">통과</td><td>유일 제약 위반은 Spring 의 DuplicateKeyException 으로 변환된다 (→ 409 DUPLICATE_RESOURCE 응답의 전제)</td><td class="num">0.004</td></tr>
+    <tr><td class="st-통과">통과</td><td>Flyway V1 이 성공으로 기록되고, mirae 스키마의 소유자는 마이그레이션 계정(mirae_owner)이다</td><td class="num">0.004</td></tr>
+    <tr><td class="st-통과">통과</td><td>앱 계정(mirae_app)은 mirae 스키마에 테이블을 만들 수 없다 (DDL 권한 없음)</td><td class="num">0.001</td></tr>
+  </tbody></table>
+</details>
+<details>
+  <summary>MybatisMapperTest <small>— 3개, 실패 0</small></summary>
+  <table><thead><tr><th>결과</th><th>테스트 (무엇을 확인하는지)</th><th>시간(초)</th></tr></thead><tbody>
+    <tr><td class="st-통과">통과</td><td>테스트 DB 는 운영과 같은 PostgreSQL 18 이다</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>XML Mapper 가 등록되고, snake_case 컬럼이 record 의 camelCase 인자로 이름 기준 매핑된다</td><td class="num">0.001</td></tr>
+    <tr><td class="st-통과">통과</td><td>앱은 실행 계정(mirae_app)으로 접속하고 기본 스키마는 mirae 이다</td><td class="num">0.001</td></tr>
+  </tbody></table>
+</details>
+</main>
+</body>
+</html>

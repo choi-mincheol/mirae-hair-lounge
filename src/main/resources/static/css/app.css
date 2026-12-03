@@ -64,6 +64,9 @@ h1, h2, h3 { margin: 0; line-height: 1.3; }
 
 a { color: var(--color-primary); }
 
+/* hidden 속성은 항상 숨긴다 — .form-grid·.alert 처럼 display 를 지정한 클래스가 브라우저 기본 숨김을 이기지 않게 (T03-04) */
+[hidden] { display: none !important; }
+
 /* 키보드 사용자를 위한 포커스 표시 (마우스 클릭 시에는 표시 안 함) */
 :focus-visible {
     outline: 2px solid var(--color-primary);
@@ -514,3 +517,63 @@ td > .tag:first-child { margin-left: 0; }
     user-select: all;
 }
 
+
+/* ---------- 15. 상품 관리: 묶음 목록·옵션 행·넓은 대화상자·입력 격자 — T03-04 ---------- */
+/* 화면 읽기 프로그램에만 읽히는 글자 (표 머리글의 아이콘 칸 등) */
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.page-header-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.page-breadcrumb { margin: 0 0 var(--space-1); color: var(--color-text-muted); font-size: 13px; }
+
+/* 표의 칸 종류 */
+.table .col-num { text-align: right; font-variant-numeric: tabular-nums; }
+.table .col-code { font-family: var(--font-mono); font-size: 13px; }
+.table .col-muted { color: var(--color-text-muted); }
+.table .col-toggle { width: 40px; padding-right: 0; }
+.table .col-actions-head { width: 1%; }
+.option-row { background: var(--color-bg); }
+.option-row .col-option { padding-left: var(--space-5); color: var(--color-text-muted); }
+
+/* 아이콘 버튼 (옵션 펼치기 ▶/▼), 위험 동작 글자 버튼 (삭제) */
+.btn-icon { min-width: 28px; padding: var(--space-1); justify-content: center; }
+.btn-danger-text { color: var(--color-danger); }
+.btn-danger-text:hover { background: var(--color-danger-soft); }
+
+/* 넓은 대화상자 (상품 등록 — 옵션 표 포함) */
+.dialog-wide { width: min(760px, calc(100vw - 2 * var(--space-4))); }
+
+/* 입력 칸 격자: 기본 2열, 3열, 한 줄 전체 */
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3) var(--space-4); }
+.form-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.form-grid-full { grid-column: 1 / -1; }
+@media (max-width: 560px) {
+    .form-grid, .form-grid-3 { grid-template-columns: minmax(0, 1fr); }
+}
+.form-optional { color: var(--color-text-muted); font-size: 12px; font-weight: 400; }
+.form-section {
+    display: grid;
+    gap: var(--space-3);
+    margin: 0;
+    padding: var(--space-3) var(--space-4) var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+}
+.form-section legend { padding: 0 var(--space-1); font-size: 14px; font-weight: 600; }
+.form-check { display: flex; align-items: center; gap: var(--space-2); font-size: 14px; }
+.form-inline-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+textarea.input { resize: vertical; }
+
+/* 상품 등록의 옵션 입력 표 */
+.option-table th, .option-table td { padding: var(--space-1) var(--space-2); }
+.option-table .input { min-width: 90px; padding: var(--space-1) var(--space-2); }
+.option-table tbody tr:hover { background: transparent; }

@@ -1,6 +1,6 @@
 # 04. 테스트 작성 기준
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-03, T03-01 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-03, T03-04 완료 시점)
 > **언제 읽나**: 테스트를 쓰기 전 (매 기능 개발)
 > **언제 고치나**: 테스트 방식·본보기·주의점이 바뀔 때 — 코드와 같은 커밋에서. 목차: [README.md](README.md) · 갱신 규칙: [../harness/maintenance.md](../harness/maintenance.md)
 
@@ -10,7 +10,7 @@
 | Mapper | `@MybatisTest` + `@AutoConfigureTestDatabase(replace = NONE)` + `@UseEmbeddedPostgres` | `UserSearchMapperTest` | **DB 는 테스트 클래스 간 공유** — 다른 테스트가 커밋한 행이 있다. 고유 접두어로 내 데이터만 조회 → S-033. 트랜잭션 내 `now()` 동일 → S-034 |
 | 스키마(제약) | 위와 같음 + 앱 계정 `JdbcTemplate` 으로 직접 SQL | `ProductSchemaTest`, `UserSchemaTest` | 한 테스트에서 제약 여러 개 확인 시 실패 SQL 은 세이브포인트 도우미(`failureState` — `PROPAGATION_NESTED`)로 → S-011. 코드·이름은 무작위 (공유 DB) |
 | REST 컨트롤러 | `@WebMvcTest(X.class)` + `@Import({SecurityConfig, AuthConfig, AuthCookieWriter})` + `@MockitoBean AuthSessionService` | `UserAdminApiControllerTest` | 인증 주체는 `.with(authentication(token(LoginUser)))`. `csrf()` 도우미는 실제 쿠키 흐름을 검증하지 않음 → S-021 |
-| 화면 컨트롤러 | 위와 같음 + `@WithMockUser(roles=…)` | `UserAdminPageControllerTest` | 렌더링 HTML 속성 순서에 의존하지 않기 → S-039 |
+| 화면 컨트롤러 | 위와 같음 + `@WithMockUser(roles=…)` | `UserAdminPageControllerTest`, `ProductPageControllerTest`(역할별 노출: 일반 사용자 HTML 에 대화상자 없음) | 렌더링 HTML 속성 순서에 의존하지 않기 → S-039 |
 | 흐름 통합 | `@SpringBootTest` + `@AutoConfigureMockMvc` + `@UseEmbeddedPostgres`, `spring.data.redis.database=15`, `mirae.auth.rate-limit-delay=0s` | `UserAdminIntegrationTest`, `TokenLifecycleIntegrationTest` | 실제 로그인 API 로 쿠키 획득, 요청마다 다른 IP(요청 한도 회피). 만든 Redis 키는 모두 `@AfterEach` 에서 삭제 |
 | CSRF·쿠키 | `@SpringBootTest(RANDOM_PORT)` + JDK HttpClient + CookieManager | `CsrfRealServerIntegrationTest` | 화면 기능마다 흐름 1개 추가 |
 | Redis 구현 | `@DataRedisTest(properties = "spring.data.redis.database=15")` | `RedisSessionStoreTest` | 고유 접두어 키, 종료 시 삭제, `FLUSHDB`/`FLUSHALL` 금지 |
