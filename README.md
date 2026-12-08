@@ -25,6 +25,7 @@
 - [설계 문서 목차](docs/README.md)
 - [개발 로드맵](docs/07-roadmap.md)
 - [개인 PC 운영 가이드](docs/06-local-pc-operation.md)
+- [개발 환경 준비 · 맥북/윈도우 두 PC 에서 이어서 작업하기](docs/10-dev-environment.md)
 
 ## 개발 방식
 이 프로젝트의 코드는 AI(Claude Code)가 작성하고 사람이 검토합니다.

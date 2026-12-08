@@ -52,8 +52,10 @@ public class RedisConnectionChecker implements ApplicationRunner {
             // 예외 메시지에는 접속 주소 정도만 들어 있고 비밀번호는 포함되지 않는다. 원인 구분을 위해 예외 종류와 메시지를 남긴다.
             log.warn("""
                     Redis 에 연결할 수 없습니다. 로그인 등 Redis 를 쓰는 기능이 동작하지 않습니다. (원인: {}: {})
-                      1) Redis 실행 여부 확인: brew services list  → 꺼져 있으면 brew services start redis
-                      2) 비밀번호 확인: ~/.mirae/mirae.env 의 MIRAE_REDIS_PASSWORD 가 /opt/homebrew/etc/redis.conf 의 requirepass 와 같은지
+                      1) Redis 실행 여부 확인
+                         - macOS: brew services list  → 꺼져 있으면 brew services start redis
+                         - Windows: 설치한 방식대로 Redis 를 켠다 (WSL2 Ubuntu: sudo service redis-server start / Memurai: 서비스 시작) — docs/10-dev-environment.md
+                      2) 비밀번호 확인: ~/.mirae/mirae.env 의 MIRAE_REDIS_PASSWORD 가 Redis 설정(redis.conf)의 requirepass 와 같은지
                       3) 자세한 설명: docs/09-redis-guide.md""",
                     e.getClass().getSimpleName(), rootMessage(e));
             return false;

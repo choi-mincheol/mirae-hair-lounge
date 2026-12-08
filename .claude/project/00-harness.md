@@ -1,6 +1,6 @@
 # 00. 하네스 지도 — AI 가 따르는 장치
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-03, T05-01 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T00-10 완료 시점)
 > **언제 읽나**: **항상 (CLAUDE.md 가 자동으로 읽음)**
 > **언제 고치나**: 하네스 장치(규칙·절차·지침·가드 테스트)가 바뀔 때 — 코드와 같은 커밋에서. 목차: [README.md](README.md) · 갱신 규칙: [../harness/maintenance.md](../harness/maintenance.md)
 
@@ -31,9 +31,10 @@
 | `config/HarnessDocsTest` | **하네스 문서 ↔ 코드 불일치**: 깨진 링크·`@` 자동 로드 경로, 지침의 파일·클래스·메서드 이름, 함정 번호(`S-`/`P-`), 범용·스택 층의 프로젝트 정보, 자동 로드 파일 길이(60줄), 스택 팩 원본과 동기화. 프로젝트 값은 `.claude/project/harness-check.properties` (외부 라이브러리 클래스는 `refs.external` 에) |
 
 ## 3. 빌드 전제
-- 로컬 Redis 실행 중 (`brew services start redis`) — 꺼져 있으면 테스트가 **건너뛰지 않고 실패**한다
+- 개발 PC 2대 (맥북·윈도우) — OS 별 명령은 `CLAUDE.md` 11장, 윈도우 준비·인수인계는 `docs/10-dev-environment.md`
+- 로컬 Redis 실행 중 (macOS `brew services start redis` / Windows 10번 문서 2.3) — 꺼져 있으면 테스트가 **건너뛰지 않고 실패**한다
 - PostgreSQL 설치 불필요 — 테스트·개발 실행 모두 embedded PostgreSQL 18 이 자동 기동
-- 비밀 값: `~/.mirae/mirae.env` (권한 600) — `MIRAE_JWT_SECRET`, `MIRAE_REDIS_PASSWORD` 등. 저장소에 넣지 않는다
-- 명령: `caffeinate -i ./gradlew clean build` (긴 빌드 중 맥 잠자기 방지) → `./gradlew testRecord ...` (`gradle/test-record.gradle`)
+- 비밀 값: `~/.mirae/mirae.env` (macOS 권한 600) — `MIRAE_JWT_SECRET`, `MIRAE_REDIS_PASSWORD` 등. 저장소에 넣지 않는다
+- 명령: macOS `caffeinate -i ./gradlew clean build` (잠자기 방지) / Windows(Git Bash) `./gradlew clean build` → `./gradlew testRecord ...` (`gradle/test-record.gradle`)
 
 ---

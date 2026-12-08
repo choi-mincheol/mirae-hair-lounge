@@ -35,6 +35,8 @@
 
 ## 2. 개발 환경 준비 (macOS, 지금 단계에서 필요)
 
+> **윈도우 개발 PC** 준비와 맥북 ↔ 윈도우 인수인계는 [10-dev-environment.md](10-dev-environment.md) 를 따른다 (T00-10). 이 장은 맥북 기준이다.
+
 > 아래 명령은 사용자가 직접 실행합니다. (Claude Code에서는 `! 명령어` 로 실행 가능)
 
 ### 2.1 PostgreSQL — 개발 단계에서는 설치하지 않음 (운영 PC 설치 시 참고, T08-03)
@@ -108,7 +110,7 @@ chmod 600 ~/.mirae/mirae.env
   - 규칙에 어긋나면 **앱이 기동되지 않고** 콘솔에 이유가 나온다. 첫 로그인 때 비밀번호를 바꾸게 된다
   - 콘솔에 `초기 관리자 계정을 만들었습니다` 가 나오면 **mirae.env 에서 `MIRAE_INIT_ADMIN_PASSWORD` 줄을 지운다** (비밀번호가 파일에 남지 않게)
 - **운영(prod)**: 실행 스크립트가 `set -a; source ~/.mirae/mirae.env; set +a` 로 환경변수에 넣은 뒤 실행 (T08-03)
-- **빌드 시 Redis 필요**: `./gradlew build` 의 Redis 통합 테스트가 로컬 Redis(15번 DB)를 사용한다. 꺼져 있으면 테스트 실패 → `brew services start redis`
+- **빌드 시 Redis 필요**: `./gradlew build` 의 Redis 통합 테스트가 로컬 Redis(15번 DB)를 사용한다. 꺼져 있으면 테스트 실패 → macOS `brew services start redis` / Windows [10-dev-environment.md](10-dev-environment.md) 2.3
 
 ---
 
@@ -151,6 +153,8 @@ git config user.email "본인 GitHub 이메일 (또는 GitHub noreply 주소)"
 ---
 
 ## 5. Windows PC 에서 운영할 경우 (참고)
+
+> 윈도우 PC 에서 **개발**하는 방법은 [10-dev-environment.md](10-dev-environment.md). 아래는 운영 설치 참고다.
 
 | 항목 | 방법 |
 |---|---|

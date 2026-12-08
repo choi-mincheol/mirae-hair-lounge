@@ -25,7 +25,7 @@ import static org.assertj.core.api.Assertions.fail;
 /**
  * 실제 로컬 Redis 연결 통합 테스트. (T00-05, 테스트 방식 ① 로컬 Redis — 2026-12-01 승인)
  *
- * <p><b>전제:</b> 이 PC 에 Redis 가 실행 중이어야 한다. (brew services start redis)
+ * <p><b>전제:</b> 이 PC 에 Redis 가 실행 중이어야 한다. (macOS: brew services start redis / Windows: docs/10-dev-environment.md)
  * 비밀번호는 application-local.yml 이 읽는 ~/.mirae/mirae.env 의 MIRAE_REDIS_PASSWORD 를 쓴다.
  * Redis 가 꺼져 있으면 건너뛰지 않고 해결 방법과 함께 <b>실패</b>한다. (테스트 비활성화 금지 원칙)</p>
  *
@@ -62,7 +62,8 @@ class RedisIntegrationTest {
         try (RedisConnection connection = connectionFactory.getConnection()) {
             connection.ping();
         } catch (RuntimeException e) {
-            fail("로컬 Redis 에 연결할 수 없습니다. 'brew services start redis' 로 실행하고, "
+            fail("로컬 Redis 에 연결할 수 없습니다. Redis 를 실행하고(macOS: 'brew services start redis', "
+                    + "Windows: docs/10-dev-environment.md 의 Redis 항목), "
                     + "~/.mirae/mirae.env 의 MIRAE_REDIS_PASSWORD 를 확인하세요. (원인: " + e.getClass().getSimpleName() + ")", e);
         }
     }

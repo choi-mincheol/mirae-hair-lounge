@@ -1,3 +1,23 @@
+# =====================================================================
+# 줄바꿈 규칙 — 맥북·윈도우 두 PC 에서 같은 저장소로 작업 (T00-10, 2026-12-08)
+# - 텍스트 파일은 어느 OS 에서 받아도 LF 로 둔다 (윈도우 Git 기본값 core.autocrlf=true 를 덮어씀).
+#   파일 내용을 읽어 검사하는 가드 테스트(HarnessDocsTest·TableDocsCoverageTest·TemplateSecurityRulesTest)가
+#   CRLF 때문에 깨지거나, diff 가 줄바꿈 변경으로 가득 차는 것을 막는다.
+# - 윈도우 배치 파일만 CRLF (cmd.exe 요구), 바이너리는 변환하지 않는다.
+# =====================================================================
+* text=auto eol=lf
+
 /gradlew text eol=lf
 *.bat text eol=crlf
+*.cmd text eol=crlf
+
 *.jar binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.pdf binary

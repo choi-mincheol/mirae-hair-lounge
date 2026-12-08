@@ -52,7 +52,8 @@ class RedisConnectionCheckerTest {
 
         assertThat(output)
                 .contains("Redis 에 연결할 수 없습니다")
-                .contains("brew services start redis")
+                .contains("brew services start redis")          // macOS
+                .contains("docs/10-dev-environment.md")         // Windows (WSL2·Memurai 안내 문서)
                 .contains("~/.mirae/mirae.env")
                 .contains("RedisConnectionFailureException");
     }

@@ -13,6 +13,7 @@
 | 08 | [DB 테이블 정의서](08-table-spec.md) | 테이블별 컬럼·타입·제약·인덱스, DB 계정 권한 (설계 기준) |
 | - | [**생성된 테이블 명세서 · DDL**](tables/README.md) | 실제 생성된 테이블마다 명세 + DDL (`docs/tables/`) |
 | 09 | [Redis 활용 가이드](09-redis-guide.md) | Redis 입문 설명, 키 설계, 기능별 사용 흐름, 코드 구조 (입문자용) |
+| 10 | [개발 환경 준비 · 두 PC 인수인계](10-dev-environment.md) | 맥북·윈도우 PC 개발 준비, 두 PC 를 오가며 이어서 작업하는 절차, 윈도우 첫 점검 |
 | - | [**AI 개발 하네스 ① 범용** → `.claude/harness/`](../.claude/harness/README.md) | 원칙(자동 로드)·지침 유지보수 규칙·템플릿(CLAUDE.md·계획서·작업 기록·보고·보안 체크리스트) — **다른 프로젝트에 재사용** |
 | - | [**② 스택 공통** → `.claude/stacks/spring-boot4-mybatis-pg/`](../.claude/stacks/spring-boot4-mybatis-pg/README.md) | Spring Boot 4·MyBatis·PostgreSQL·Security·Redis·Thymeleaf 공통 패턴과 함정(S-) — 같은 스택 프로젝트에 재사용 |
 | - | [**③ 이 프로젝트** → `.claude/project/`](../.claude/project/README.md) | 하네스 구성·불변 규칙(자동 로드), 현재 구조, 공통 부품, 테스트 기준, 레시피, 고유 함정(P-) |
@@ -43,6 +44,7 @@
 - [T00-07 AI 개발 하네스 문서 (개발 가이드·문제 해결 모음)](tasks/T00-07.md)
 - [T00-08 하네스 3층 구조 — 범용·스택·프로젝트 (재사용용)](tasks/T00-08.md)
 - [T00-09 하네스 문서 검사 테스트 (지침 ↔ 코드 일치, 재사용용)](tasks/T00-09.md)
+- [T00-10 윈도우 개발 환경 지원 (맥북·윈도우 두 PC)](tasks/T00-10.md)
 - [T01-01 사용자·접속기록 스키마, UserMapper, 비밀번호 정책, BCrypt](tasks/T01-01.md)
 - [T01-02 JwtProvider (발급·검증, 시크릿 필수)](tasks/T01-02.md)
 - [T01-03 로그인 API + 실패 잠금 + IP 요청 제한](tasks/T01-03.md)

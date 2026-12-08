@@ -164,7 +164,7 @@ DELETE /api/v1/auth/sessions/current
 | Redis 접속 불가 | 로그인·인증이 필요한 모든 요청 **실패(503 또는 401)** | 세션 확인을 건너뛰고 통과시키면 로그아웃된 토큰도 통과됨 → **안전한 쪽으로 실패(fail-closed)** |
 | Redis 재시작 | 디스크 스냅샷이 있으면 세션 유지, 없으면 **모두 다시 로그인** | 업무 데이터는 DB 에 있으므로 손실 없음 |
 
-- 운영 PC 에서는 `brew services` 로 로그인 시 자동 실행되게 하고, T08-03 운영 가이드에 점검 방법을 적는다.
+- 운영 PC 에서는 로그인 시 자동 실행되게 하고(macOS `brew services`, Windows 는 Memurai 서비스 또는 WSL2 systemd), T08-03 운영 가이드에 점검 방법을 적는다.
 
 ---
 
@@ -279,7 +279,7 @@ public class RedisSessionStore implements SessionStore {
 | 수동 확인 | 서버 기동 후 로그인 → `redis-cli` 로 `auth:session:*` 키·`TTL` 확인 | 육안 확인용 |
 
 **로컬 Redis 통합 테스트 규칙**
-- ⚠️ **빌드(`./gradlew build`) 할 때 Redis 가 실행 중이어야 한다.** 꺼져 있으면 테스트가 건너뛰지 않고 "brew services start redis" 안내와 함께 **실패**한다. (앱 전체를 띄우는 테스트도 health 가 503 이 되어 실패)
+- ⚠️ **빌드(`./gradlew build`) 할 때 Redis 가 실행 중이어야 한다.** 꺼져 있으면 테스트가 건너뛰지 않고 Redis 실행 안내(macOS `brew services start redis` / Windows `docs/10-dev-environment.md`)와 함께 **실패**한다. (앱 전체를 띄우는 테스트도 health 가 503 이 되어 실패)
 - 테스트는 **15번 DB** 만 쓴다 → 앱(0번)의 개발 세션을 건드리지 않는다.
 - 키에는 실행마다 다른 접두사(`test:{task}:{UUID}:`)를 붙이고, 테스트가 끝나면 **만든 키만** 지운다. `FLUSHDB`·`FLUSHALL` 은 쓰지 않는다.
 
@@ -287,7 +287,9 @@ public class RedisSessionStore implements SessionStore {
 
 ## 7. 개발 PC / 운영 PC 설정 현황
 
-| 항목 | 개발 PC (2026-12-01 설치) | 운영 PC (T08-03) |
+> 개발 PC 는 맥북·윈도우 2대다 (T00-10). 아래 표는 맥북 기준. **윈도우 개발 PC** 의 Redis 는 방식 미정(WSL2 추천 / Memurai) — 처음 윈도우에서 개발할 때 정하고 [10-dev-environment.md](10-dev-environment.md) 2.3·5장에 기록한다. 접속 범위(127.0.0.1)·`requirepass` 원칙은 같다.
+
+| 항목 | 개발 PC — 맥북 (2026-12-01 설치) | 운영 PC (T08-03) |
 |---|---|---|
 | 버전 | Redis 8.12.0 (Homebrew) | 8.x |
 | 실행 | `brew services start redis` (로그인 시 자동 실행) | 동일 |
@@ -297,7 +299,7 @@ public class RedisSessionStore implements SessionStore {
 | 위험 명령 차단 | 미적용 (개발 편의) | `FLUSHALL`, `CONFIG` 등 비활성 (ISMS O-2) |
 | 앱 접속 설정 | ✅ T00-05 — 앱이 `~/.mirae/mirae.env` 를 직접 읽음 (IntelliJ 설정 불필요), 0번 DB | 실행 스크립트가 환경변수로 주입 |
 
-### 자주 쓰는 명령
+### 자주 쓰는 명령 (맥북 — 윈도우 WSL2 는 `brew services` 대신 `sudo systemctl status|restart redis-server`, Memurai 는 `memurai-cli`)
 ```bash
 brew services list                 # redis 가 started 인지 확인
 brew services restart redis        # 재시작 (설정 변경 후)

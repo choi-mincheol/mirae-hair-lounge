@@ -66,7 +66,7 @@
 ### P-001 테스트 실행 기록(HTML)이 부분 실행 결과로 남았다
 - **증상**: `testRecord` 로 만든 기록의 테스트 수가 전체보다 적음
 - **원인**: 직전 실행이 "일부러 고장 내기" 같은 부분 실행(`--tests`)이었음 — `testRecord` 는 마지막 실행 결과를 기록
-- **해결**: `testRecord` 직전 실행은 반드시 전체 `caffeinate -i ./gradlew clean build` (`gradle/test-record.gradle`)
+- **해결**: `testRecord` 직전 실행은 반드시 전체 clean build — `CLAUDE.md` 11장의 OS 별 빌드 명령 (`gradle/test-record.gradle`)
 - **출처**: T01-04 (기록 정정 커밋)
 
 ### P-002 로그인 통합 테스트가 갑자기 401
@@ -76,12 +76,12 @@
 
 ### P-003 테스트 후 Redis 15번 DB 에 키가 남는다 (S-035 의 이 프로젝트 키 목록)
 - **이 프로젝트가 만드는 키**: `auth:session:{sid}`(로그인), `auth:user-sessions:{userId}`(로그인 — 사용자별 목록), `auth:blacklist:{jti}`(로그아웃), `auth:login-rate:{ip}`(로그인 시도)
-- **해결**: 로그인 성공 시 세션 키 자동 등록, 로그아웃 테스트는 블랙리스트 키 등록, 사용자 ID 고유. 확인: `REDISCLI_AUTH=… redis-cli -n 15 --scan`
+- **해결**: 로그인 성공 시 세션 키 자동 등록, 로그아웃 테스트는 블랙리스트 키 등록, 사용자 ID 고유. 확인: `CLAUDE.md` 11장 "테스트 데이터 정리 확인" 의 OS 별 명령
 - **출처**: T01-05, T01-06, T01-08
 
 ### P-004 health 테스트가 "expected 200 but was 503"
 - **원인**: 로컬 Redis 꺼짐 → 같은 빌드의 `RedisIntegrationTest` 실패 메시지가 해결 방법 안내 (S-040)
-- **해결**: `brew services start redis`
+- **해결**: Redis 실행 — macOS `brew services start redis` / Windows `docs/10-dev-environment.md` 2.3
 - **출처**: T00-05
 
 ### P-005 개발 서버 기동 시 DB 포트 사용 중 (S-070)

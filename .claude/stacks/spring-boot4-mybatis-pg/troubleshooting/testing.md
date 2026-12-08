@@ -17,9 +17,9 @@
 ### S-036 "만료된 토큰" 상황을 기다리지 않고 재현
 - **해결**: 같은 설정 + 과거 고정 `Clock` 으로 발급기를 만들어 토큰 발급 (현재 시각은 항상 `Clock` 빈 주입으로)
 
-### S-037 테스트 실행이 수십 분 걸린다 (macOS)
-- **원인**: 빌드 중 맥이 잠듦 (`pmset -g log` 로 확인)
-- **해결**: `caffeinate -i ./gradlew clean build`
+### S-037 테스트 실행이 수십 분 걸린다 (PC 절전)
+- **원인**: 빌드 중 PC 가 잠듦 (macOS `pmset -g log` 로 확인)
+- **해결**: macOS `caffeinate -i ./gradlew clean build` / Windows 전원 설정에서 절전 끄기
 
 ### S-038 테스트 단언이 너무 넓어 엉뚱한 곳에 걸림
 - **예**: "응답에 password 필드 없음" 검사가 `mustChangePassword` 에 걸림, 화면 본문 문구가 메뉴 이름과 같아 오탐

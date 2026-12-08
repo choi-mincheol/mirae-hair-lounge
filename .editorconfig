@@ -1,0 +1,10 @@
+# 편집기 공통 설정 (IntelliJ 기본 지원) — 맥북·윈도우에서 새로 만드는 파일도 같은 형식으로 (T00-10)
+# 줄바꿈은 .gitattributes 와 같게 LF, 인코딩은 UTF-8 (한글 주석·문서). 들여쓰기는 각 파일 기존 형식을 따른다.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+
+[*.{bat,cmd}]
+end_of_line = crlf

@@ -103,7 +103,7 @@ class LocalDevDatabaseConfigTest {
     }
 
     @Test
-    @DisplayName("이전에 띄운 개발 DB 프로세스가 살아 있으면 PID 와 종료 방법을 안내하고 기동을 멈춘다")
+    @DisplayName("이전에 띄운 개발 DB 프로세스가 살아 있으면 PID 와 종료 방법(macOS kill · Windows taskkill)을 안내하고 기동을 멈춘다")
     void failsWithGuidanceWhenPreviousServerAlive() throws IOException {
         Path dataDir = tempDir.resolve("dev-pgdata");
         Files.createDirectories(dataDir);
@@ -117,7 +117,8 @@ class LocalDevDatabaseConfigTest {
                     assertThat(context).hasFailed();
                     assertThat(rootMessage(context.getStartupFailure()))
                             .contains("PID " + alivePid)
-                            .contains("kill " + alivePid);
+                            .contains("kill " + alivePid)
+                            .contains("taskkill /PID " + alivePid + " /F");
                 });
     }
 

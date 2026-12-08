@@ -22,6 +22,7 @@
 | 목적 | 상품·거래처·판매·재고를 한 곳에서 관리하는 **가볍고 운영하기 쉬운** ERP |
 | 범위 원칙 | 결제(PG) 등 무거운 기능은 제외, 작은 단위부터 시작하여 확장 |
 | 운영 환경 | 개인 PC 설치 운영 (개발 시에는 localhost 일반 스프링 프로젝트로 실행) |
+| 개발 PC | **맥북 + 집 윈도우 PC 2대**에서 같은 저장소로 번갈아 작업 (2026-12-08 사용자 지시) — 준비·인수인계 절차 `docs/10-dev-environment.md`. 명령은 OS 별로 11장 "프로젝트 설정" 을 따른다 (윈도우의 Claude Code 는 Git Bash 로 실행) |
 | 저장소 | https://github.com/choi-mincheol/mirae-hair-lounge |
 
 AI의 역할: 15년차 기획/개발자 관점으로 **효율적인 개발·운영, 편리한 사용성**을 고민하며 기획과 개발을 진행한다.
@@ -39,8 +40,8 @@ AI의 역할: 15년차 기획/개발자 관점으로 **효율적인 개발·운�
 5. 작업 마무리는 **빌드 성공 확인**(`./gradlew clean build`)까지 하고, **AI 는 서버를 직접 띄우지 않는다.** 사용자가 **IntelliJ 에서 `MiraeApplication` 을 실행해** 화면/응답을 직접 눈으로 확인할 수 있도록 확인 방법을 안내한다. (2026-12-01 사용자 지시로 정정 — 이전: AI 가 bootRun 으로 기동 후 켜 둔 채 보고)
    - 안내 내용: IntelliJ 에서 `MiraeApplication` 실행(local 프로파일, `127.0.0.1:8080`) → 콘솔에서 확인할 로그 → 접속 URL·확인할 화면/동작과 기대 결과 → 로그인 정보 위치 → 종료 방법(IntelliJ Stop 한 번)
    - **확인은 화면에서 할 수 있는 것만 안내한다** (2026-12-03 사용자 지시): 개발자 도구 콘솔에서 API 를 직접 호출하거나 API 주소를 주소창에 여는 방식으로 확인하게 하지 않는다. 화면이 아직 없는 task(API·스키마만)는 "직접 확인: 해당 없음 — 화면 task({TaskID}) 완료 후 화면에서 안내" 로 보고하고, 화면 task 를 마칠 때 그 메뉴 전체(앞선 API task 기능 포함)를 화면에서 확인하는 방법을 안내한다
-   - 앱은 개발용 embedded PostgreSQL 18 을 스스로 띄운다 (PostgreSQL 미설치 가능, `global/config/devdb/LocalDevDatabaseConfig`). Redis 는 `brew services` 로 실행 중이어야 한다
-   - 서버 종료는 IntelliJ Stop(한 번)·Ctrl+C·SIGTERM — embedded PostgreSQL 도 함께 종료된다. (Stop 연타·`kill -9` 금지: DB 프로세스가 남음)
+   - 앱은 개발용 embedded PostgreSQL 18 을 스스로 띄운다 (PostgreSQL 미설치 가능, `global/config/devdb/LocalDevDatabaseConfig`). Redis 는 실행 중이어야 한다 (macOS `brew services` / Windows `docs/10-dev-environment.md` 2.3)
+   - 서버 종료는 IntelliJ Stop(한 번)·Ctrl+C·SIGTERM — embedded PostgreSQL 도 함께 종료된다. (Stop 연타·`kill -9`·`taskkill /F` 금지: DB 프로세스가 남음)
    - AI 의 동작 검증은 자동 테스트(`@SpringBootTest` 랜덤 포트 통합 테스트 포함)로 한다. `bootRun` 으로 개발 서버를 띄워 확인하지 않는다
    - **prod 프로파일 기동, jar 운영 배포는 명시적 지시가 있을 때만** 한다.
 6. 코드를 수정하기 전에 **계획과 변경 대상 파일을 먼저 보여주고 승인**을 받는다.
@@ -48,6 +49,7 @@ AI의 역할: 15년차 기획/개발자 관점으로 **효율적인 개발·운�
 8. 기능을 추가하거나 고치면 **테스트도 함께 작성**한다.
 9. **테스트를 삭제하거나 비활성화(@Disabled 등)해서 빌드를 통과시키지 않는다.**
 10. **새 의존성 추가, DB 스키마 변경, 보안 설정 변경은 먼저 승인**을 받는다.
+    - "이어서 진행해줘" 같은 포괄 지시는 이 승인으로 보지 않는다. 여러 task 를 일괄 진행 중이라도 승인 항목이 나오면 그 부분만 보류하고, 무엇을 왜 바꾸는지(현재 동작·문제·바뀌는 코드·안 바꾸면 어떻게 되는지)를 쉽게 설명한 뒤 명시적 "승인" 을 받는다 (2026-12-03 사용자 피드백 — 두 PC 의 AI 가 같이 지키도록 메모리에서 옮김, 2026-12-08)
 11. **비밀번호, API 키, JWT 시크릿 같은 비밀 값은 코드나 저장소에 넣지 않는다.** (환경변수 / 저장소 밖 파일로 주입)
 12. **ISMS 보안 관점에서 문제가 되는 부분은 문제가 없도록 변경**하여 개발한다. (`docs/05-security-isms.md` 체크리스트 준수)
 
@@ -180,7 +182,7 @@ src/main/resources
 - Mapper: 실제 PostgreSQL 기반 테스트 — `@MybatisTest` + `@AutoConfigureTestDatabase(replace = NONE)` + `@UseEmbeddedPostgres` (예시: `support/db/MybatisMapperTest`)
 - 앱 전체를 띄우는 `@SpringBootTest` 에도 `@UseEmbeddedPostgres` 를 붙인다. (`@WebMvcTest` 는 DB 불필요)
 - Redis: 서비스 단위 테스트는 저장소 인터페이스를 Mock, Redis 구현체는 **설치된 로컬 Redis 의 15번 DB** 로 통합 테스트 (`@DataRedisTest(properties = "spring.data.redis.database=15")`, 예시: `global/config/RedisIntegrationTest`). 테스트 키는 고유 접두사 + 종료 시 삭제, `FLUSHDB`/`FLUSHALL` 금지 (2026-12-01 사용자 승인)
-- ⚠️ 빌드 시 로컬 Redis 가 실행 중이어야 한다 (`brew services start redis`). 꺼져 있으면 테스트는 건너뛰지 않고 실패한다
+- ⚠️ 빌드 시 로컬 Redis 가 실행 중이어야 한다 (macOS `brew services start redis` / Windows `docs/10-dev-environment.md` 2.3). 꺼져 있으면 테스트는 건너뛰지 않고 실패한다
 - 테스트 메서드명은 한글 `@DisplayName` 으로 의도를 기술
 - 빌드 확인 명령: `./gradlew clean build` (테스트 포함). 실패 시 원인을 고친다 — 테스트 삭제/비활성화 금지
 - 빌드 후 **테스트 실행 기록 HTML** 을 남긴다: `./gradlew testRecord -PtaskId={TaskID} -Pchanged=... -Pfailures=... -Pnotes=...` → `docs/test-reports/{TaskID}.html` (2026-12-01 사용자 지시 — 검토자가 실제 실행 결과를 눈으로 확인)
@@ -255,6 +257,7 @@ type: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`, `build`
 | API 명세 | `docs/04-api-spec.md` |
 | 보안(ISMS) 체크리스트 | `docs/05-security-isms.md` |
 | 개인 PC 운영 가이드 | `docs/06-local-pc-operation.md` |
+| **개발 환경 준비 · 두 PC(맥북·윈도우) 인수인계** | `docs/10-dev-environment.md` |
 | 개발 로드맵 (Task 목록) | `docs/07-roadmap.md` |
 | 메뉴별 기능 설계서 | `docs/menus/M01 ~ M09` |
 | Task 작업 기록 | `docs/tasks/{TaskID}.md` (템플릿: `.claude/harness/templates/task-record.md`) |
@@ -271,14 +274,14 @@ type: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`, `build`
 | 작업 목록(로드맵) | `docs/07-roadmap.md` |
 | 기능 설계 문서 | `docs/menus/Mxx-*.md` (+ 필요 시 `docs/03-database.md`, `docs/04-api-spec.md`, `docs/05-security-isms.md`) |
 | 브랜치 형식 | `feature/{TaskID}-{요약}` (문서 작업은 `docs/{TaskID}-{요약}`) |
-| 빌드·테스트 명령 | `caffeinate -i ./gradlew clean build` (긴 빌드 중 맥 잠자기 방지) |
-| 빌드 전제 | 로컬 Redis 실행 중 (`brew services start redis` — 꺼져 있으면 테스트 실패), PostgreSQL 설치 불필요(embedded 자동), 비밀 값 `~/.mirae/mirae.env` |
+| 빌드·테스트 명령 | macOS: `caffeinate -i ./gradlew clean build` (긴 빌드 중 맥 잠자기 방지) / Windows(Git Bash): `./gradlew clean build` (전원 설정에서 절전 끄기) — 지금 OS 는 `uname -s` (`Darwin` / `MINGW…`) |
+| 빌드 전제 | 로컬 Redis 실행 중 (macOS `brew services start redis` / Windows `docs/10-dev-environment.md` 2.3 — 방식 미정, 처음 윈도우 작업 때 사용자에게 확인. 꺼져 있으면 테스트 실패), PostgreSQL 설치 불필요(embedded 자동, 윈도우 바이너리 기본 포함), 비밀 값 `~/.mirae/mirae.env` (윈도우 `C:\Users\{사용자}\.mirae\mirae.env`) |
 | 테스트 실행 기록 | `./gradlew testRecord -PtaskId={TaskID} -Pchanged={이번 task 테스트 클래스,쉼표} -Pfailures={작업 중 실패 메모 파일} -Pnotes={추가 검증 메모 파일}` → `docs/test-reports/{TaskID}.html` + `docs/test-reports/README.md` 목록 (`gradle/test-record.gradle`). **직전 실행은 전체 clean build** (P-001) |
-| 테스트 데이터 정리 확인 | Redis 15번 DB 남은 키 0개 (`REDISCLI_AUTH=… redis-cli -n 15 --scan`, P-003) |
+| 테스트 데이터 정리 확인 | Redis 15번 DB 남은 키 0개 (P-003) — macOS `REDISCLI_AUTH=… redis-cli -n 15 --scan` / Windows WSL2 `WSLENV=REDISCLI_AUTH REDISCLI_AUTH=… wsl redis-cli -n 15 --scan` · Memurai `REDISCLI_AUTH=… memurai-cli -n 15 --scan` (윈도우 명령은 첫 점검 때 확인 후 정정) |
 | 작업 기록 위치 | `docs/tasks/{TaskID}.md` (템플릿 `.claude/harness/templates/task-record.md`), 목록 `docs/README.md` |
 | 테이블 문서 규칙 | 신규·변경 테이블은 `docs/tables/{테이블명}.md` 명세 + DDL (양식 예: `docs/tables/app_user.md`) + `docs/tables/README.md` 목록 — `TableDocsCoverageTest` 가 강제 |
 | AI 의 서버 기동 | **금지** (2026-12-01 사용자 지시) — 검증은 자동 테스트(필요하면 RANDOM_PORT 실제 서버 테스트) |
-| 사람의 직접 확인 방법 | ① IntelliJ 에서 `MiraeApplication` 실행 (local 프로파일, `127.0.0.1:8080`, 개발 DB 자동 기동) ② 콘솔 로그 확인 (`Started MiraeApplication`, Redis 연결 확인) ③ 접속 URL·확인할 화면/동작과 기대 결과 (**화면 조작으로만** — 콘솔 API 호출·API 주소 직접 열기 금지, 화면 없는 task 는 화면 task 에서 안내) ④ 로그인: 초기 관리자 `admin`(비밀번호는 사용자가 정함 — **대화에 쓰지 않는다**) ⑤ 종료: IntelliJ Stop 한 번 (연타·`kill -9` 금지) |
+| 사람의 직접 확인 방법 | ① IntelliJ 에서 `MiraeApplication` 실행 (local 프로파일, `127.0.0.1:8080`, 개발 DB 자동 기동) ② 콘솔 로그 확인 (`Started MiraeApplication`, Redis 연결 확인) ③ 접속 URL·확인할 화면/동작과 기대 결과 (**화면 조작으로만** — 콘솔 API 호출·API 주소 직접 열기 금지, 화면 없는 task 는 화면 task 에서 안내) ④ 로그인: 초기 관리자 `admin`(비밀번호는 사용자가 정함 — **대화에 쓰지 않는다**) ⑤ 종료: IntelliJ Stop 한 번 (연타·`kill -9`·`taskkill /F` 금지) |
 | 비밀 값 점검 대상 | `~/.mirae/mirae.env` 의 `MIRAE_JWT_SECRET`·`MIRAE_REDIS_PASSWORD` 값, 개발 비밀번호 — staged diff 에서 0건 (값을 출력하지 않고 개수만 확인) |
 | 운영 실행·배포 | prod 프로파일 기동·jar 배포는 명시적 지시가 있을 때만 |
 

@@ -30,7 +30,8 @@ import java.util.Optional;
  * <p><b>보안 메모:</b> embedded PostgreSQL 은 trust 인증(비밀번호 미검사)으로 초기화되므로 루프백(127.0.0.1)에만 열고
  * 개발용 더미 데이터만 넣는다. 실제 고객 데이터는 넣지 않는다. (운영은 실제 PostgreSQL + scram-sha-256, T08-03)</p>
  *
- * <p>DB 를 처음 상태로 되돌리려면: 앱 종료 후 {@code rm -rf ~/.mirae/dev-pgdata} 를 실행하고 다시 기동한다.</p>
+ * <p>DB 를 처음 상태로 되돌리려면: 앱 종료 후 데이터 폴더를 지우고 다시 기동한다 —
+ * macOS {@code rm -rf ~/.mirae/dev-pgdata}, Windows {@code %USERPROFILE%\.mirae\dev-pgdata} 폴더 삭제.</p>
  */
 public class LocalDevDatabaseStarter implements BeanPostProcessor, DisposableBean {
 
@@ -112,8 +113,8 @@ public class LocalDevDatabaseStarter implements BeanPostProcessor, DisposableBea
         Optional<Long> pid = lines.isEmpty() ? Optional.empty() : parsePid(lines.getFirst());
         if (pid.isPresent() && ProcessHandle.of(pid.get()).map(ProcessHandle::isAlive).orElse(false)) {
             throw new IllegalStateException("이전에 실행한 개발 DB(PostgreSQL, PID " + pid.get() + ")가 아직 실행 중입니다. "
-                    + "다른 곳에서 앱 서버가 이미 떠 있다면 그 서버를 종료하고, 아니라면 'kill " + pid.get()
-                    + "' 으로 개발 DB 를 종료한 뒤 다시 실행하세요.");
+                    + "다른 곳에서 앱 서버가 이미 떠 있다면 그 서버를 종료하고, 아니라면 개발 DB 를 종료한 뒤 다시 실행하세요 "
+                    + "(macOS: 'kill " + pid.get() + "', Windows: 'taskkill /PID " + pid.get() + " /F').");
         }
         // 프로세스가 없는데 파일만 남은 경우(비정상 종료 흔적)는 PostgreSQL 이 기동 시 스스로 정리하므로 그대로 진행한다.
     }
