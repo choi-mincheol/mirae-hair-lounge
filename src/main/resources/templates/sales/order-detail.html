@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<!--/*
+  판매 상세 화면 — T06-04 (설계: docs/menus/M05-sales.md 1·3장, F-SAL-03·04·05)
+  - 내용은 static/js/sales/order-detail.js 가 GET /api/v1/sales-orders/{id} 로 채운다
+  - 상태별 버튼: 임시 저장 → [수정]·[삭제]·[확정] / 확정 → [취소](사유 대화상자). 버튼은 모두 숨겨 두고 JS 가 상태에 맞게 보인다
+  - [취소]는 모두에게 보인다 — 일반 사용자가 남의 판매를 취소하면 서버의 403 문구를 대화상자에 보여 준다 (사용자 결정)
+  - 확정이 재고 부족·판매중지 옵션으로 막히면 문제 품목 줄에 사유를 표시한다
+*/-->
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('판매 상세')}"></head>
+<body class="app">
+<header th:replace="~{fragments/layout :: topbar}"></header>
+<div class="app-body">
+    <nav th:replace="~{fragments/layout :: sidebar('sales')}"></nav>
+
+    <main class="app-main" id="order-detail-page" th:attr="data-order-id=${orderId}">
+        <div class="page-header page-header-row">
+            <div>
+                <p class="page-breadcrumb"><a th:href="@{/sales-orders}" href="/sales-orders">판매 관리</a></p>
+                <h1 class="page-title">판매 상세 <span id="detail-order-no" class="col-code"></span> <span id="detail-status"></span></h1>
+            </div>
+            <div class="page-header-actions">
+                <a class="btn btn-secondary" id="btn-edit" th:href="@{/sales-orders/{id}/edit(id=${orderId})}" href="#" hidden>수정</a>
+                <button type="button" class="btn btn-ghost btn-danger-text" id="btn-delete" hidden>삭제</button>
+                <button type="button" class="btn btn-primary" id="btn-confirm" hidden>확정 (재고 차감)</button>
+                <button type="button" class="btn btn-secondary btn-danger-text" id="btn-cancel" hidden>판매 취소</button>
+            </div>
+        </div>
+
+        <div id="detail-error" class="form-error" role="alert" hidden></div>
+        <p class="table-empty card" id="detail-missing" hidden>판매를 찾을 수 없습니다. 이미 삭제되었을 수 있습니다.</p>
+
+        <section class="card" id="detail-card" hidden>
+            <dl class="detail-list">
+                <dt>거래처</dt><dd id="detail-customer"></dd>
+                <dt>판매일</dt><dd id="detail-order-date"></dd>
+                <dt>메모</dt><dd id="detail-memo" class="detail-memo"></dd>
+                <dt>등록</dt><dd id="detail-created"></dd>
+                <dt>최종 수정</dt><dd id="detail-updated"></dd>
+                <dt>확정</dt><dd id="detail-confirmed"></dd>
+                <dt>취소</dt><dd id="detail-canceled"></dd>
+            </dl>
+        </section>
+
+        <section class="card table-card" id="items-card" hidden>
+            <table class="table order-item-table" aria-label="판매 품목">
+                <thead>
+                <tr>
+                    <th scope="col" class="col-no">#</th>
+                    <th scope="col">옵션코드</th>
+                    <th scope="col">상품 · 옵션</th>
+                    <th scope="col">규격</th>
+                    <th scope="col" class="col-num">수량</th>
+                    <th scope="col" class="col-num">단가</th>
+                    <th scope="col" class="col-num">금액</th>
+                </tr>
+                </thead>
+                <tbody id="item-rows"></tbody>
+            </table>
+            <dl class="detail-list order-amounts">
+                <dt>공급가액</dt><dd id="amount-supply" class="col-num"></dd>
+                <dt>세액</dt><dd id="amount-vat" class="col-num"></dd>
+                <dt>합계</dt><dd><strong id="amount-total"></strong></dd>
+            </dl>
+        </section>
+    </main>
+</div>
+
+<!--/* ===== 판매 취소 — 사유 필수 ===== */-->
+<dialog id="cancel-dialog" class="dialog" aria-labelledby="cancel-title">
+    <form id="cancel-form" class="form" method="dialog" novalidate>
+        <h2 id="cancel-title" class="dialog-title">판매 취소</h2>
+        <p class="form-hint">취소하면 품목 수량만큼 재고가 다시 늘어납니다. 취소한 판매는 되돌릴 수 없습니다.</p>
+        <div class="form-field">
+            <label for="cancel-reason">취소 사유</label>
+            <textarea id="cancel-reason" class="input" maxlength="200" rows="3" required placeholder="예: 거래처 주문 취소"></textarea>
+        </div>
+        <div id="cancel-error" class="form-error" role="alert" hidden></div>
+        <div class="dialog-actions">
+            <button type="button" class="btn btn-ghost" data-dialog-close>닫기</button>
+            <button type="submit" class="btn btn-danger" id="cancel-submit">판매 취소</button>
+        </div>
+    </form>
+</dialog>
+
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:src="@{/js/sales/order-detail.js}" src="/js/sales/order-detail.js" defer></script>
+</body>
+</html>

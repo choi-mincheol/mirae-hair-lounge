@@ -102,7 +102,7 @@ GET /api/v1/products?keyword=파마&categoryId=1&status=ON_SALE&page=0&size=20&s
 ### 재고 (M06)
 | 메서드 | URI | 설명 | 성공 | 권한 |
 |---|---|---|---|---|
-| GET | `/inventories` | 재고 현황 (옵션 단위, `keyword`·`categoryId`·부족 필터 `belowSafety=true`, 정렬 `skuCode`·`productName`·`quantity`) — T05-01 | 200 | 로그인 |
+| GET | `/inventories` | 재고 현황 (옵션 단위, `keyword`·`categoryId`·부족 필터 `belowSafety=true`, 정렬 `skuCode`·`productName`·`quantity`) — T05-01. 응답에 판매가 `salePrice` 포함(매입가 없음, T06-04 판매 등록 자동완성용) | 200 | 로그인 |
 | GET | `/inventories/{skuId}` | 옵션별 재고 (없거나 삭제 404 `INVENTORY_NOT_FOUND`) — T05-01 | 200 | 로그인 |
 | GET | `/inventory-valuations/current` | 재고 금액 — 삭제되지 않은 옵션의 현재고 × 매입가 합계 `totalValue`, 재고 있는 옵션 수 `stockedSkuCount` (판매중지 포함) — T05-04 | 200 | ADMIN (`@PreAuthorize` + 서비스) |
 | GET | `/inventory-transactions` | 입출고 이력 — `keyword`(상품명·상품코드·옵션명·옵션코드)·`skuId`·`txnType`·기간 `from`·`to`(`yyyy-MM-dd` 한국 날짜, 최대 1년), `page`·`size`, **최신순 고정**. 삭제된 옵션 이력 포함(`skuDeleted`), 부호 붙은 수량 `signedQuantity`·처리자 이름 — T05-03 | 200 | 로그인 |

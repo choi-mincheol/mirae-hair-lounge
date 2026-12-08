@@ -87,7 +87,7 @@ class InventoryQueryServiceTest {
 
     private static InventoryResponse row(long skuId) {
         return new InventoryResponse(skuId, "CLR-0001-01", 1L, "CLR-0001", "염모제", "6N", 2L, "염모제", ProductUnit.EA,
-                3, 10, true, null, SkuStatus.ON_SALE);
+                3, 10, true, null, SkuStatus.ON_SALE, new java.math.BigDecimal("9000"));
     }
 
     @Test

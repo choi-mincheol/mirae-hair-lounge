@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<!--/*
+  판매 등록·수정 화면 — T06-04 (설계: docs/menus/M05-sales.md 2장, F-SAL-01·03)
+  - orderId 가 없으면 등록, 있으면 수정 (임시 저장 건만 — 아니면 JS 가 안내하고 입력을 막는다)
+  - 거래처·상품 자동완성은 static/js/common/autocomplete.js (거래처: 거래중만, 상품: 재고 현황 API — 현재고·판매가)
+  - 키보드만으로 입력: 상품 검색 → Enter(선택) → 수량 → Enter → 다음 상품 검색
+  - 화면의 금액·합계는 참고용 미리보기 — 실제 금액은 서버가 계산한다 (요청에 금액을 보내지 않음)
+  - [저장 후 확정]: 저장 → 확정. 확정이 실패해도(재고 부족 등) 임시 저장은 남고 상세 화면에서 문제 품목을 보여 준다
+*/-->
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${orderId == null} ? '판매 등록' : '판매 수정')}"></head>
+<body class="app">
+<header th:replace="~{fragments/layout :: topbar}"></header>
+<div class="app-body">
+    <nav th:replace="~{fragments/layout :: sidebar('sales')}"></nav>
+
+    <main class="app-main" id="order-form-page" th:attr="data-order-id=${orderId}">
+        <div class="page-header">
+            <p class="page-breadcrumb"><a th:href="@{/sales-orders}" href="/sales-orders">판매 관리</a></p>
+            <h1 class="page-title" th:text="${orderId == null} ? '판매 등록' : '판매 수정'">판매 등록</h1>
+            <p class="page-desc">상품을 검색해 Enter 로 고르고, 수량을 넣고 Enter 를 누르면 다음 상품을 검색할 수 있습니다. 단가를 비우면 판매가로 계산합니다.</p>
+        </div>
+
+        <p class="alert alert-warning" id="form-locked" role="alert" hidden></p>
+
+        <form id="order-form" class="card form-card form order-form" novalidate>
+            <div class="form-grid">
+                <div class="form-field ac-field">
+                    <label for="customer-input">거래처</label>
+                    <input id="customer-input" class="input" type="text" maxlength="50" autocomplete="off"
+                           placeholder="상호·거래처 코드로 검색" role="combobox" aria-autocomplete="list"
+                           aria-expanded="false" aria-controls="customer-options">
+                    <ul id="customer-options" class="ac-list" role="listbox" aria-label="거래처 검색 결과" hidden></ul>
+                    <p class="form-hint" id="customer-selected" aria-live="polite">거래중인 거래처만 검색됩니다.</p>
+                </div>
+                <div class="form-field">
+                    <label for="order-date">판매일</label>
+                    <input id="order-date" class="input" type="date" required>
+                </div>
+            </div>
+
+            <table class="table order-item-table" aria-label="판매 품목">
+                <thead>
+                <tr>
+                    <th scope="col" class="col-no">#</th>
+                    <th scope="col">상품 · 옵션</th>
+                    <th scope="col" class="col-num">현재고</th>
+                    <th scope="col" class="col-num">수량</th>
+                    <th scope="col" class="col-num">단가</th>
+                    <th scope="col" class="col-num">금액</th>
+                    <th scope="col" class="col-actions-head"><span class="sr-only">삭제</span></th>
+                </tr>
+                </thead>
+                <tbody id="item-rows"></tbody>
+                <tfoot>
+                <tr>
+                    <td class="col-no">+</td>
+                    <td colspan="6">
+                        <div class="ac-field">
+                            <label for="sku-input" class="sr-only">상품 검색</label>
+                            <input id="sku-input" class="input" type="text" maxlength="50" autocomplete="off"
+                                   placeholder="상품명·옵션명·코드로 검색해 추가" role="combobox" aria-autocomplete="list"
+                                   aria-expanded="false" aria-controls="sku-options">
+                            <ul id="sku-options" class="ac-list" role="listbox" aria-label="상품 검색 결과" hidden></ul>
+                        </div>
+                    </td>
+                </tr>
+                </tfoot>
+            </table>
+
+            <p class="order-total">합계 (부가세 포함, 미리보기) <strong id="form-total">0</strong> 원</p>
+
+            <div class="form-field">
+                <label for="order-memo">메모 <span class="form-optional">(선택)</span></label>
+                <textarea id="order-memo" class="input" maxlength="500" rows="2" placeholder="예: 오후 납품"></textarea>
+            </div>
+
+            <div id="form-error" class="form-error" role="alert" hidden></div>
+
+            <div class="form-inline-actions">
+                <a class="btn btn-ghost" id="form-cancel" th:href="${orderId == null} ? @{/sales-orders} : @{/sales-orders/{id}(id=${orderId})}"
+                   href="/sales-orders">돌아가기</a>
+                <button type="button" class="btn btn-secondary" id="save-draft">임시 저장</button>
+                <button type="button" class="btn btn-primary" id="save-confirm">저장 후 확정</button>
+            </div>
+        </form>
+    </main>
+</div>
+
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:src="@{/js/common/autocomplete.js}" src="/js/common/autocomplete.js" defer></script>
+<script th:src="@{/js/sales/order-form.js}" src="/js/sales/order-form.js" defer></script>
+</body>
+</html>

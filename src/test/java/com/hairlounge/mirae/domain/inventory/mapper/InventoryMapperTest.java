@@ -60,7 +60,7 @@ class InventoryMapperTest {
     }
 
     @Test
-    @DisplayName("재고 행 생성: 수량 0·최근 입고 없음 → 상세에 옵션·상품·카테고리·단위·안전재고·판매 상태가 함께 나온다 (기본 옵션은 옵션명 null)")
+    @DisplayName("재고 행 생성: 수량 0·최근 입고 없음 → 상세에 옵션·상품·카테고리·단위·안전재고·판매 상태·판매가가 함께 나온다 (기본 옵션은 옵션명 null)")
     void insertInitialAndFind() {
         long productId = product(prefix + "-0001", "기본 옵션 상품", ProductUnit.BOX);
         long skuId = sku(productId, prefix + "-0001", null, 4, 0);
@@ -82,6 +82,7 @@ class InventoryMapperTest {
         assertThat(found.belowSafety()).isTrue(); // 0 < 4
         assertThat(found.lastInboundAt()).isNull();
         assertThat(found.skuStatus()).isEqualTo(SkuStatus.ON_SALE);
+        assertThat(found.salePrice()).isEqualByComparingTo("9000");
         assertThat(jdbc.queryForObject("SELECT updated_by FROM inventory WHERE sku_id = ?", Long.class, skuId)).isEqualTo(ACTOR);
     }
 

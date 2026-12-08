@@ -1,6 +1,6 @@
 # 03. 공통 부품 — 새로 만들지 말고 이것을 쓴다
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T06-03 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T06-04 완료 시점)
 > **언제 읽나**: 구현 전 (매 기능 개발) — 같은 기능을 다시 만들지 않기 위해
 > **언제 고치나**: 새 공통 부품·패턴을 만들거나 사용법이 바뀔 때 — 코드와 같은 커밋에서. 목차: [README.md](README.md) · 갱신 규칙: [../harness/maintenance.md](../harness/maintenance.md)
 
@@ -78,11 +78,14 @@
   - 오류 객체: `e.status`, `e.code`, `e.detail`, `e.errors[{field, reason}]`
 - 알림: `window.notify.success|info|error(message, title?)`
 - **화면 도우미 `window.ui`** (`static/js/common/ui.js`, `scripts` 조각이 자동 로드 — T03-04): `el(tag, class, text)`, `button(text, class, onClick)`, `showError(box, apiError)`/`clearError(box)`(대화상자 오류 상자), `formatNumber(n)`("9,000"), `intValue(input)`(정수·null·NaN), `emptyRow(message, colSpan)`, `bindDialogClose()`. 새 화면은 이것을 쓰고 다시 만들지 않는다 (`admin-users.js` 는 이전에 만들어져 자체 사본 보유)
+- **자동완성 `window.autocomplete.attach({ input, list, search, render, onSelect })`** (`static/js/common/autocomplete.js` — T06-04, 필요한 화면만 `scripts` 조각 뒤·화면 스크립트 앞에 직접 싣는다): 입력 칸(`role="combobox"`) + 바로 아래 `<ul class="ac-list" role="listbox" hidden>` 을 `.ac-field` 로 감싼다. `search(term)` 은 배열을 돌려주는 async 함수(`silent: true` 로 호출 — 실패는 목록 안에 표시), `render(item)` 은 `{ label, meta, note, disabled }`. ↓/↑·Enter·Esc, 250ms 지연, 늦게 온 결과 버림, `clear()` 로 비우기. 새 검색 칸은 이것을 쓰고 다시 만들지 않는다 (본보기: `order-form.js` 거래처·상품 검색)
+- **화면 간 결과 전달**(저장 후 다른 화면으로 이동해 안내): `sessionStorage` 에 대상 ID·문구·오류만 잠깐 담고, 도착 화면이 ID 가 맞을 때 한 번 보여 주고 지운다 — 개인정보·비밀 값은 담지 않는다 (본보기: `order-form.js` `goDetail` → `order-detail.js` `readFlash`)
+- **입력 줄 표(품목 여러 줄)**: 줄 상태는 JS 배열에 두고, 입력할 때는 그 줄의 금액·경고만 갱신(줄 전체를 다시 그리면 커서가 사라짐), 추가·삭제 때만 다시 그린다. 서버 오류 `errors[].field` 의 `items[n].x` 로 해당 줄·칸을 강조(`aria-invalid`, `.is-error`). 화면 금액은 미리보기 — 요청엔 금액을 보내지 않는다 (본보기: `order-form.js`, `order-detail.js` `showOrderError`)
 - DOM: `createElement` + `textContent` 만 (`innerHTML` 금지). 이벤트는 `addEventListener` (인라인 금지)
 - 대화상자: 브라우저 기본 `<dialog class="dialog">`(넓게: `.dialog-wide`) + `showModal()`, 닫기 버튼 `data-dialog-close` (`ui.bindDialogClose()`)
 - 숨김은 `hidden` 속성 — `app.css` 의 `[hidden] { display: none !important; }` 가 `display` 를 지정한 클래스(`.form-grid`·`.alert` 등)보다 우선한다
 - 부모-자식 목록(상품-옵션): 부모 행 + [▶] 펼치기로 자식 행(`.option-row`). 펼침 상태는 JS 의 `Set` 에 두고 마지막 응답으로 다시 그린다(펼칠 때마다 재조회하지 않음). 역할별 칸(매입가)은 응답에 값이 있을 때만 그린다 (본보기: `products.js`)
-- CSS: `static/css/app.css` 의 기존 클래스 우선 — `.card`, `.btn(-primary|-secondary|-ghost|-danger|-sm)`, `.form`, `.form-field`, `.input`, `.form-error`, `.form-hint`, `.form-warning`, `.toolbar`, `.table`, `.table-card`, `.pagination`, `.tag(-success|-danger|-warning|-info|-muted)`, `.alert-warning`, `.dialog`, (T03-04) `.form-grid(-3|-full)`, `.form-section`, `.form-check`, `.form-optional`, `.col-num`·`.col-code`·`.col-muted`, `.btn-icon`, `.btn-danger-text`, `.sr-only`, `.page-header-actions`. 새 스타일은 **새 섹션 번호**로 파일 끝에 추가
+- CSS: `static/css/app.css` 의 기존 클래스 우선 — `.card`, `.btn(-primary|-secondary|-ghost|-danger|-sm)`, `.form`, `.form-field`, `.input`, `.form-error`, `.form-hint`, `.form-warning`, `.toolbar`, `.table`, `.table-card`, `.pagination`, `.tag(-success|-danger|-warning|-info|-muted)`, `.alert-warning`, `.dialog`, (T03-04) `.form-grid(-3|-full)`, `.form-section`, `.form-check`, `.form-optional`, `.col-num`·`.col-code`·`.col-muted`, `.btn-icon`, `.btn-danger-text`, `.sr-only`, `.page-header-actions`, (T05-04·T06-04) `.summary-card`, `.filter-chip`, `.detail-list`, `.ac-field`·`.ac-list`, `.row-problem`. 새 스타일은 **새 섹션 번호**로 파일 끝에 추가
 - 일회성 비밀 값(임시 비밀번호 등)은 전용 대화상자에서만 보여 주고 닫으면 지운다
 
 ---

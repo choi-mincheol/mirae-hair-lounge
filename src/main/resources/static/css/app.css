@@ -625,3 +625,50 @@ textarea.input { resize: vertical; }
 .history-table .qty-minus { color: var(--color-danger); }
 .history-table .history-note { max-width: 320px; word-break: break-word; }
 .history-row.is-deleted td { color: var(--color-text-muted); }
+
+
+/* ---------- 18. 자동완성 (공통, static/js/common/autocomplete.js) — T06-04 ---------- */
+/* 입력 칸 아래에 겹쳐 뜨는 검색 결과 목록 */
+.ac-field { position: relative; }
+.ac-list {
+    position: absolute; z-index: 20; left: 0; right: 0; top: 100%;
+    max-height: 280px; overflow-y: auto;
+    margin: 2px 0 0; padding: var(--space-1) 0; list-style: none;
+    background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-lg);
+}
+.ac-option { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); padding: var(--space-2) var(--space-3); cursor: pointer; }
+.ac-option.is-active { background: var(--color-primary-soft); }
+.ac-option.is-disabled { cursor: not-allowed; color: var(--color-text-muted); }
+.ac-label { font-weight: 500; }
+.ac-meta { color: var(--color-text-muted); font-size: 13px; }
+.ac-note { color: var(--color-danger); font-size: 12px; }
+.ac-message { padding: var(--space-2) var(--space-3); color: var(--color-text-muted); font-size: 13px; }
+
+
+/* ---------- 19. 판매 관리: 목록·등록 품목 표·상세 — T06-04 ---------- */
+/* 목록: 줄 전체가 상세로 가는 링크 역할, 취소 건은 흐리게 */
+.order-row { cursor: pointer; }
+.order-row.is-canceled td { color: var(--color-text-muted); }
+
+/* 등록 품목 표: 수량·단가 칸은 좁은 오른쪽 정렬 숫자 칸 */
+.order-item-table { margin: var(--space-4) 0 var(--space-2); }
+.order-item-table .input-num { width: 110px; text-align: right; font-variant-numeric: tabular-nums; }
+.order-item-table tbody tr:hover { background: transparent; }
+.order-item-table .tag { margin-left: var(--space-2); }
+/* 재고 부족(입력 시 경고 — 실제 차단은 확정 때 서버) — 글자 태그와 함께 표시해 색만으로 구분하지 않음 */
+.order-item-row.is-short .item-qty { border-color: var(--color-danger); }
+/* 서버·화면 검사에 걸린 줄과 칸 */
+.order-item-row.is-error { background: var(--color-danger-soft); }
+.input[aria-invalid="true"] { border-color: var(--color-danger); }
+.row-problem { display: block; margin-top: var(--space-1); white-space: normal; color: var(--color-danger); font-size: 13px; }
+
+/* 합계 미리보기 */
+.order-total { margin: 0 0 var(--space-4); text-align: right; color: var(--color-text-muted); }
+.order-total strong { margin-left: var(--space-2); font-size: 20px; color: var(--color-text); font-variant-numeric: tabular-nums; }
+
+/* 상세: 공급가액·세액·합계는 표 아래 오른쪽 */
+.order-amounts { width: min(320px, 100%); margin: var(--space-3) var(--space-3) var(--space-3) auto; grid-template-columns: 6em 1fr; }
+.order-amounts dd { justify-content: flex-end; font-variant-numeric: tabular-nums; }
+/* 등록 화면은 품목 표가 있어 일반 입력 카드(520px)보다 넓게 */
+.form-card.order-form { max-width: 960px; }

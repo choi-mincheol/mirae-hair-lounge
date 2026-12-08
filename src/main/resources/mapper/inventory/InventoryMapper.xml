@@ -18,7 +18,7 @@
         s.sku_id, s.sku_code, p.product_id, p.product_code, p.product_name, s.option_name,
         c.category_id, c.category_name, p.unit, i.quantity, s.safety_stock,
         (i.quantity &lt; s.safety_stock) AS below_safety,
-        i.last_inbound_at, s.status AS sku_status
+        i.last_inbound_at, s.status AS sku_status, s.sale_price
     </sql>
 
     <sql id="fromJoins">

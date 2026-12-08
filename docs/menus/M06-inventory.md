@@ -61,7 +61,7 @@
 | 스키마 | V5 — `inventory`(옵션당 1행, `CHECK quantity >= 0`), `inventory_transaction`(원장, 판매 건·조정 사유 CHECK). 명세: `docs/tables/inventory.md`, `docs/tables/inventory_transaction.md` |
 | 이력 보호 | 앱 계정은 `inventory_transaction` 을 **조회·등록만** (UPDATE·DELETE 권한 회수 — 2026-12-03 승인). 정정은 반대 방향 조정 |
 | 재고 행 생성 | 상품 등록·옵션 추가 때 같은 트랜잭션에서 수량 0 (`InventoryCommandService.openStock`). V5 이전 옵션은 마이그레이션이 0 행을 채움 |
-| `GET /api/v1/inventories` | 로그인 사용자. `keyword`(상품명·상품코드·옵션명·옵션 코드, 50자), `categoryId`, `belowSafety`(기본 false), `page`·`size`·`sort`(`skuCode`(기본)·`productName`·`quantity`). 옵션 단위: 옵션코드·상품코드·상품명·옵션명·카테고리·단위·현재고·안전재고·`belowSafety`·최근 입고일·판매 상태. 삭제된 상품·옵션 제외, **판매중지 옵션 포함**. 매입가 없음 |
+| `GET /api/v1/inventories` | 로그인 사용자. `keyword`(상품명·상품코드·옵션명·옵션 코드, 50자), `categoryId`, `belowSafety`(기본 false), `page`·`size`·`sort`(`skuCode`(기본)·`productName`·`quantity`). 옵션 단위: 옵션코드·상품코드·상품명·옵션명·카테고리·단위·현재고·안전재고·`belowSafety`·최근 입고일·판매 상태·**판매가 `salePrice`**(T06-04 — 판매 등록 화면의 옵션 자동완성이 현재고와 함께 씀, 상품 화면에서 누구나 보는 값). 삭제된 상품·옵션 제외, **판매중지 옵션 포함**. 매입가 없음 |
 | 안전재고 미달 | `현재고 < 안전재고` (같으면 미달 아님, 안전재고 0 이면 미달 없음) |
 | `GET /api/v1/inventories/{skuId}` | 옵션 하나의 재고. 없거나 삭제됐으면 404 `INVENTORY_NOT_FOUND` |
 | 삭제 연동 (M03 F-PRD-06) | 상품·옵션 삭제 전에 재고 행을 옵션 ID 오름차순으로 잠그고(`FOR UPDATE`) 확인 → 남아 있으면 409 `PRODUCT_HAS_STOCK`(문구에 옵션 코드·수량, 5개까지). 입고(T05-02)도 같은 행을 잠그므로 확인·삭제 사이에 끼어들지 못한다 |

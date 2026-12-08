@@ -113,7 +113,7 @@ class ProductPageControllerTest {
 
     @Test
     @WithMockUser(roles = "USER")
-    @DisplayName("사이드바의 '상품 관리'·'거래처 관리'(T04-03)·'재고 관리'(T05-04)는 '준비 중'이 아닌 링크다 (판매는 아직 준비 중)")
+    @DisplayName("사이드바의 '상품 관리'·'거래처 관리'(T04-03)·'재고 관리'(T05-04)·'판매 관리'(T06-04)는 '준비 중'이 아닌 링크다")
     void sidebarLink() throws Exception {
         mockMvc.perform(get("/products"))
                 .andExpect(content().string(allOf(
@@ -122,7 +122,9 @@ class ProductPageControllerTest {
                         not(containsString("재고 관리 <span class=\"badge\">준비 중</span>")),
                         containsString("href=\"/customers\""),
                         containsString("href=\"/inventories\""),
-                        containsString("판매 관리 <span class=\"badge\">준비 중</span>"))));
+                        // T06-04 에서 판매 화면이 생겨 '준비 중' 표시 → 실제 링크로 바뀌었다 (기대값을 의도적으로 뒤집음)
+                        not(containsString("판매 관리 <span class=\"badge\">준비 중</span>")),
+                        containsString("href=\"/sales-orders\""))));
     }
 
     @Test

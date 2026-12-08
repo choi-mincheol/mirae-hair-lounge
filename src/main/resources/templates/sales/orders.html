@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<!--/*
+  판매 목록 화면 — T06-04 (설계: docs/menus/M05-sales.md 2·3장, F-SAL-02)
+  - 서버는 골격만 그린다. 목록·합계는 static/js/sales/orders.js 가 GET /api/v1/sales-orders 로 불러온다
+  - 기간 기본값은 이번 달 1일 ~ 말일 (JS 가 채움). 주소의 ?customerId= 로 거래처 하나만 볼 수 있다
+  - 위쪽 합계는 조건 전체의 확정 합계(매출)·임시 저장 합계 — 취소 건은 빠진다 (페이지와 무관)
+*/-->
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('판매 관리')}"></head>
+<body class="app">
+<header th:replace="~{fragments/layout :: topbar}"></header>
+<div class="app-body">
+    <nav th:replace="~{fragments/layout :: sidebar('sales')}"></nav>
+
+    <main class="app-main">
+        <div class="page-header page-header-row">
+            <div>
+                <h1 class="page-title">판매 관리</h1>
+                <p class="page-desc">판매를 임시 저장한 뒤 출고할 때 확정합니다. 확정하면 재고가 줄고, 취소하면 다시 늘어납니다.</p>
+            </div>
+            <div class="page-header-actions">
+                <a class="btn btn-primary" th:href="@{/sales-orders/new}" href="/sales-orders/new">판매 등록</a>
+            </div>
+        </div>
+
+        <form id="order-search" class="toolbar card" novalidate>
+            <div class="form-field">
+                <label for="search-keyword">검색</label>
+                <input id="search-keyword" class="input" type="search" maxlength="50" placeholder="판매번호·상호·거래처 코드">
+            </div>
+            <div class="form-field">
+                <label for="search-from">판매일 시작</label>
+                <input id="search-from" class="input" type="date">
+            </div>
+            <div class="form-field">
+                <label for="search-to">판매일 끝</label>
+                <input id="search-to" class="input" type="date">
+            </div>
+            <div class="form-field">
+                <label for="search-status">상태</label>
+                <select id="search-status" class="input">
+                    <option value="" selected>전체</option>
+                    <option value="DRAFT">임시 저장</option>
+                    <option value="CONFIRMED">확정</option>
+                    <option value="CANCELED">취소</option>
+                </select>
+            </div>
+            <div class="form-field">
+                <label for="search-sort">정렬</label>
+                <select id="search-sort" class="input">
+                    <option value="orderDate,desc" selected>판매일 최신순</option>
+                    <option value="orderDate,asc">판매일 오래된순</option>
+                    <option value="totalAmount,desc">합계 큰순</option>
+                    <option value="orderNo,desc">판매번호 역순</option>
+                </select>
+            </div>
+            <div class="toolbar-actions">
+                <button type="submit" class="btn btn-primary">조회</button>
+                <button type="button" class="btn btn-ghost" id="search-reset">초기화</button>
+            </div>
+        </form>
+
+        <!--/* 거래처 하나만 볼 때 표시 (?customerId=) */-->
+        <p class="filter-chip" id="customer-filter" hidden>
+            <span id="customer-filter-label"></span>
+            <button type="button" class="btn btn-ghost btn-sm" id="customer-filter-clear">전체 거래처 보기</button>
+        </p>
+
+        <section class="card summary-card" aria-live="polite">
+            <span class="summary-label">확정 합계 (매출)</span>
+            <strong class="summary-value" id="total-confirmed">-</strong>
+            <span class="summary-label">임시 저장 합계</span>
+            <strong class="summary-value" id="total-draft">-</strong>
+            <span class="summary-sub">조회 조건 전체 · 부가세 포함 · 취소 건 제외</span>
+        </section>
+
+        <section class="card table-card">
+            <table class="table order-table" aria-describedby="order-page-info">
+                <thead>
+                <tr>
+                    <th scope="col">판매번호</th>
+                    <th scope="col">판매일</th>
+                    <th scope="col">거래처</th>
+                    <th scope="col" class="col-num">품목</th>
+                    <th scope="col" class="col-num">합계</th>
+                    <th scope="col">상태</th>
+                    <th scope="col">등록자</th>
+                </tr>
+                </thead>
+                <tbody id="order-rows">
+                <tr><td colspan="7" class="table-empty">불러오는 중…</td></tr>
+                </tbody>
+            </table>
+            <div class="pagination">
+                <button type="button" class="btn btn-secondary btn-sm" id="page-prev">이전</button>
+                <span id="order-page-info" class="pagination-info"></span>
+                <button type="button" class="btn btn-secondary btn-sm" id="page-next">다음</button>
+            </div>
+        </section>
+    </main>
+</div>
+
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:src="@{/js/sales/orders.js}" src="/js/sales/orders.js" defer></script>
+</body>
+</html>

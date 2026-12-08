@@ -77,6 +77,7 @@ class InventoryApiControllerTest {
                 .andExpect(jsonPath("$.content[0].belowSafety").value(true))
                 .andExpect(jsonPath("$.content[0].lastInboundAt").exists())
                 .andExpect(jsonPath("$.content[0].skuStatus").value("ON_SALE"))
+                .andExpect(jsonPath("$.content[0].salePrice").value(9000))
                 .andExpect(jsonPath("$.content[0].purchasePrice").doesNotExist())
                 .andExpect(jsonPath("$.totalElements").value(11))
                 .andExpect(jsonPath("$.totalPages").value(2));
@@ -152,7 +153,7 @@ class InventoryApiControllerTest {
 
     private static InventoryResponse row() {
         return new InventoryResponse(22L, "CLR-0001-02", 1L, "CLR-0001", "OO 염모제", "7N", 2L, "염모제", ProductUnit.EA,
-                3, 10, true, T, SkuStatus.ON_SALE);
+                3, 10, true, T, SkuStatus.ON_SALE, new java.math.BigDecimal("9000"));
     }
 
     private static UsernamePasswordAuthenticationToken as(UserRole role) {
