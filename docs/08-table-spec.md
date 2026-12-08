@@ -431,18 +431,20 @@ CONSTRAINT ck_sales_order_cancel   CHECK (status <> 'CANCELED' OR (canceled_at I
 | 1 | audit_id | BIGINT | ✅ | IDENTITY | PK | |
 | 2 | user_id | BIGINT | | | (FK 없음) | 행위자 (시스템 작업 시 NULL) |
 | 3 | login_id | VARCHAR(20) | | | | 행위자 아이디 스냅샷 |
-| 4 | action | VARCHAR(30) | ✅ | | CK `CREATE`,`UPDATE`,`DELETE`,`CONFIRM`,`CANCEL`,`ADJUST`,`UNLOCK`,`RESET_PASSWORD`,`CHANGE_ROLE`,`VIEW_PERSONAL_INFO`,`DOWNLOAD`,`PURGE_LOG` | 행위 |
-| 5 | target_type | VARCHAR(30) | ✅ | | | 대상 종류 (`PRODUCT`, `CUSTOMER`, `SALES_ORDER`, `USER` ...) |
+| 4 | action | VARCHAR(30) | ✅ | | CK `CREATE`,`UPDATE`,`DELETE`,`CONFIRM`,`CANCEL`,`ADJUST`,`UNLOCK`,`RESET_PASSWORD`,`CHANGE_ROLE`,`CHANGE_PASSWORD`(T08-01 추가),`VIEW_PERSONAL_INFO`,`DOWNLOAD`,`PURGE_LOG` | 행위 |
+| 5 | target_type | VARCHAR(30) | ✅ | | CK `USER`,`CUSTOMER`,`SALES_ORDER`,`PRODUCT_CATEGORY`,`PRODUCT`,`PRODUCT_SKU`,`INVENTORY`,`AUDIT_LOG`,`LOGIN_HISTORY` | 대상 종류 |
 | 6 | target_id | BIGINT | | | | 대상 ID |
-| 7 | detail | JSONB | | | | 변경 전/후 값 (`{"before":{...},"after":{...}}`) — **개인정보는 마스킹 후 저장, 비밀번호 해시 저장 금지** |
+| 7 | detail | JSONB | | | CK JSON 객체만 | `{"target":{식별},"changes":{"항목":{"before","after"}},…}` (T08-01 확정 — 바뀐 항목만) — **개인정보는 마스킹 후 저장, 비밀번호 해시 저장 금지** |
 | 8 | client_ip | VARCHAR(45) | | | | 요청 IP |
 | 9 | created_at | TIMESTAMPTZ | ✅ | `now()` | | 발생 일시 |
 
 | 인덱스 | 컬럼 | 용도 |
 |---|---|---|
-| `idx_audit_created` | (created_at) | 기간 조회, 정리 |
-| `idx_audit_target` | (target_type, target_id) | 특정 대상 변경 이력 |
-| `idx_audit_user` | (user_id, created_at DESC) | 사용자별 행위 |
+| `idx_audit_log_created` | (created_at) | 기간 조회, 정리 |
+| `idx_audit_log_target` | (target_type, target_id) | 특정 대상 변경 이력 |
+| `idx_audit_log_user` | (user_id, created_at DESC) | 사용자별 행위 |
+
+> 생성된 명세·DDL: [`docs/tables/audit_log.md`](tables/audit_log.md) (T08-01)
 
 ---
 

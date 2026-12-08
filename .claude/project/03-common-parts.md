@@ -1,6 +1,6 @@
 # 03. 공통 부품 — 새로 만들지 말고 이것을 쓴다
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T07-02 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T08-01 완료 시점)
 > **언제 읽나**: 구현 전 (매 기능 개발) — 같은 기능을 다시 만들지 않기 위해
 > **언제 고치나**: 새 공통 부품·패턴을 만들거나 사용법이 바뀔 때 — 코드와 같은 커밋에서. 목차: [README.md](README.md) · 갱신 규칙: [../harness/maintenance.md](../harness/maintenance.md)
 
@@ -36,13 +36,21 @@
   - **같은 URL 에서 본문 값에 따라 권한이 갈리면**(입고는 모두·조정은 ADMIN): URL 규칙으로 나눌 수 없다. 본문에 `@Valid` 를 붙이지 말고 ① 권한(본문 값 확인) → ② Bean Validation 검증기(jakarta Validator 주입)로 직접 검증(400 `INVALID_INPUT` + `errors[]`) → ③ 서비스 순으로, 서비스도 권한을 한 번 더 검사 (본보기: `InventoryTransactionApiController.create`, `InventoryCommandService.record` — 2026-12-03 사용자 결정, SecurityConfig 변경 없음)
   - **관리자 전용 조회**(본문·입력값 없는 GET, 예: 매입가 기준 재고 금액): `@PreAuthorize("hasRole('ADMIN')")` + 서비스 재검사로 충분 — 입력 검증이 없어 S-042 문제가 없다 (본보기: `InventoryValuationApiController.current`, `InventoryQueryService.valuation` — 2026-12-03 사용자 결정 A안)
 - 등록자·수정자: 테이블의 `created_by`/`updated_by` 에 `actor.userId()`
-- **개인정보 마스킹** (ISMS P-2·L-4): `global/util/Masking` — `name`(김*희)·`phone`(010-****-5678, 숫자만 저장된 값)·`formatPhone`·`formatBusinessNo`. 목록 응답은 항상 마스킹, 원문은 상세의 `unmask=true` 로만 주고 **누가 언제 어느 대상을 봤는지 기록**(audit_log 전에는 애플리케이션 로그, 번호는 남기지 않음). 원문을 담는 record(조회 행·요청·상세 응답)는 `toString` 을 마스킹으로 재정의 (본보기: `CustomerRow`, `CustomerCreateRequest`, `CustomerQueryService.detail`)
+- **개인정보 마스킹** (ISMS P-2·L-4): `global/util/Masking` — `name`(김*희)·`phone`(010-****-5678, 숫자만 저장된 값)·`formatPhone`·`formatBusinessNo`. 목록 응답은 항상 마스킹, 원문은 상세의 `unmask=true` 로만 주고 **누가 언제 어느 대상을 봤는지 기록**(감사 로그 `VIEW_PERSONAL_INFO` 를 `recordSeparately` 로 — 원문을 돌려주기 **전에**, 번호는 남기지 않음, 아래 감사 로그 항목). 원문을 담는 record(조회 행·요청·상세 응답)는 `toString` 을 마스킹으로 재정의 (본보기: `CustomerRow`, `CustomerCreateRequest`, `CustomerQueryService.detail`)
 - **역할별로 숨길 필드**(예: 매입가는 관리자만): 서비스가 `show…` 플래그로 값을 null 로 만들고 응답 record 필드에 `@JsonInclude(JsonInclude.Include.NON_NULL)` — 필드 자체가 빠진다 (본보기: `SkuResponse.of`, 컨트롤러 `ProductApiController.isAdmin`, 대시보드 관리자 칸 `DashboardSummaryResponse`). 테스트는 `jsonPath(…).doesNotExist()` 가 null 값도 통과시키므로 본문에 필드 이름이 없는지로 확인 → S-044
 
 ## 4. 세션·인증 (건드리기 전 `01-invariants.md` 확인)
 - 사용자 로그인 강제 종료: `SessionStore.deleteAllForUser(userId, keepSessionIdOrNull)` — 역할·상태 변경, 비밀번호 초기화/변경, 재사용 탐지에서 사용
 - 토큰에 담긴 값(역할·이름·비밀번호 변경 필요)이 바뀌면 → 세션 종료(다시 로그인)하거나 새 Access Token 발급 (본보기: `UserMeApiController.changePassword`)
 - 접속기록: `LoginHistoryRecorder` (별도 트랜잭션, 실패해도 업무 계속)
+
+## 4.1 감사 로그 (T08-01 — 규칙 `docs/menus/M09-system.md` 1.1)
+- 중요 변경·개인정보 원문 조회는 `global/audit/AuditLogger` 로 남긴다. 상세는 **`AuditChanges` 로만** 만든다: `target`(코드·이름 — 지워져도 알아보게) · `change`(바뀐 항목만, 금액 `compareTo`) · `changeMasked`(개인정보, `Masking::phone` 등) · `changeHidden`(메모 등 자유 입력 — "바뀌었음" 만) · `value`(사유·품목 수 등). 이름에 password·hash·token·secret 이 들어가면 예외
+- **변경**: 서비스 트랜잭션 안에서 `auditLogger.record(actorId, 행위, 대상 종류, 대상 ID, 상세)` — 같은 트랜잭션(MANDATORY)이라 업무와 함께 커밋·롤백. Redis 세션 종료처럼 **되돌릴 수 없는 작업보다 먼저** 부른다 (본보기: `UserCommandService.recordUpdate`, `PasswordChangeService.changePassword`)
+- **수정**: 변경 전 값을 먼저 읽어 두고 바뀐 항목이 없으면(`hasChanges()` false) 기록하지 않는다. 한 요청은 한 줄 (본보기: `SalesOrderCommandService.update` — 상세 조회로 전·후 비교)
+- **원문 조회**(읽기 전용 트랜잭션): `auditLogger.recordSeparately(…)` — 별도 트랜잭션. 원문을 돌려주기 **전에** 부르고 예외를 잡지 않는다 → 기록이 실패하면 원문이 나가지 않는다 (본보기: `CustomerQueryService.detail`)
+- 새 행위·대상 종류: `AuditAction`·`AuditTargetType` + V7 CHECK 를 함께 바꾼다 (스키마 변경 — 승인 필요, `AuditSchemaTest` 가 enum ↔ CHECK 확인)
+- 기존 애플리케이션 로그(`log.info`)는 지우지 않는다 (감사 로그와 별개)
 
 ## 5. MyBatis
 - SQL 은 `src/main/resources/mapper/{도메인}/*.xml`, 바인딩 `#{}` 만

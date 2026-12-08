@@ -277,6 +277,22 @@ class SalesOrderIntegrationTest {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("SALES_ORDER_NOT_FOUND"));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM sales_order_item WHERE order_id = ?", Integer.class, orderId)).isZero();
+
+        // 감사 로그 (T08-01): 등록·수정·삭제 세 줄 — 행위자·아이디 스냅샷·IP, 판매가 지워져도 판매번호로 알아볼 수 있다
+        assertThat(audits(orderId)).containsExactly("CREATE", "UPDATE", "DELETE");
+        assertThat(jdbc.queryForList("SELECT user_id FROM audit_log WHERE target_type = 'SALES_ORDER' AND target_id = ?",
+                Long.class, orderId)).containsOnly(userId);
+        Map<String, Object> update = jdbc.queryForMap("SELECT login_id, client_ip, detail::text AS detail FROM audit_log "
+                + "WHERE target_type = 'SALES_ORDER' AND target_id = ? AND action = 'UPDATE'", orderId);
+        assertThat(update.get("login_id")).isNotNull();
+        assertThat(update.get("client_ip")).isNotNull();
+        assertThat(jdbc.queryForObject("SELECT detail #>> '{target,orderNo}' FROM audit_log "
+                + "WHERE target_type = 'SALES_ORDER' AND target_id = ? AND action = 'DELETE'", String.class, orderId)).isEqualTo(orderNo);
+        assertThat(jdbc.queryForObject("SELECT detail -> 'changes' ->> 'memo' FROM audit_log "
+                + "WHERE target_type = 'SALES_ORDER' AND target_id = ? AND action = 'UPDATE'", String.class, orderId))
+                .as("메모는 값 없이 바뀌었다는 사실만").isEqualTo("{\"changed\": true}");
+        assertThat((String) update.get("detail")).contains("\"orderDate\"", "\"totalAmount\"", "\"priceOverrides\"", "\"unitPrice\": 8000")
+                .doesNotContain("수정됨");
     }
 
     @Test
@@ -397,6 +413,10 @@ class SalesOrderIntegrationTest {
                 .andExpect(jsonPath("$.code").value("INVALID_ORDER_STATUS"));
         assertThat(stock(dyeSku)).isEqualTo(35);
         assertThat(saleTxns(orderId)).hasSize(2);
+        // 감사 로그 (T08-01): 성공한 확정·취소만 (409 로 거절된 재취소·재확정은 기록 없음), 취소 사유 포함
+        assertThat(audits(orderId)).containsExactly("CREATE", "CONFIRM", "CANCEL");
+        assertThat(jdbc.queryForObject("SELECT detail ->> 'cancelReason' FROM audit_log "
+                + "WHERE target_type = 'SALES_ORDER' AND target_id = ? AND action = 'CANCEL'", String.class, orderId)).isEqualTo("거래처 주문 취소");
     }
 
     @Test
@@ -418,6 +438,7 @@ class SalesOrderIntegrationTest {
         assertThat(stock(scissorsSku)).isEqualTo(1);
         assertThat(saleTxns(orderId)).isEmpty();
         assertThat(jdbc.queryForObject("SELECT status FROM sales_order WHERE order_id = ?", String.class, orderId)).isEqualTo("DRAFT");
+        assertThat(audits(orderId)).as("실패한 확정은 감사 로그도 남지 않는다 (같은 트랜잭션 롤백)").containsExactly("CREATE");
     }
 
     @Test
@@ -513,6 +534,12 @@ class SalesOrderIntegrationTest {
     private long createDraft(String body) throws Exception {
         MvcResult r = create(body).andExpect(status().isCreated()).andReturn();
         return ((Number) JsonPath.read(r.getResponse().getContentAsString(), "$.orderId")).longValue();
+    }
+
+    /** 이 판매의 감사 로그 행위 (기록 순) — 감사 로그는 앱 계정이 지울 수 없어 남는다 (V7, 판매 ID 로 격리) */
+    private List<String> audits(long orderId) {
+        return jdbc.queryForList("SELECT action FROM audit_log WHERE target_type = 'SALES_ORDER' AND target_id = ? ORDER BY audit_id",
+                String.class, orderId);
     }
 
     private void setStock(long skuId, int quantity) {

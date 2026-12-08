@@ -28,6 +28,7 @@
 - [ ] 변경 API: 비로그인 401, 권한 없음 403, CSRF 없음 403 테스트
 - [ ] 화면: `CsrfRealServerIntegrationTest` 에 "화면 → JS 조회 → 변경 요청" 흐름 추가
 - [ ] 토큰에 담긴 값을 바꾸는 기능이면 세션 종료/새 토큰 처리 (`03-common-parts.md` 4절)
+- [ ] 중요 변경(등록·수정·삭제·상태 변경·권한)·개인정보 원문 조회는 감사 로그 기록 + 테스트 (`03-common-parts.md` 4.1절, 기록 규칙 `docs/menus/M09-system.md` 1.1)
 - [ ] 일부러 고장 내기로 핵심 테스트가 실패하는지 확인 → 원복 → **전체 clean build** → `testRecord`
 - [ ] 테스트 후 Redis 15번 DB 남은 키 0개
 - [ ] 지침 갱신 필요 여부 확인 (`.claude/harness/maintenance.md` 의 갱신 규칙)

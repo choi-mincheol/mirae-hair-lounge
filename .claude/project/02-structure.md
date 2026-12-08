@@ -1,6 +1,6 @@
 # 02. 현재 코드 구조
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T07-02 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T08-01 완료 시점)
 > **언제 읽나**: 작업 시작 시 — 어디에 무엇이 있는지, 새 파일을 어디에 둘지
 > **언제 고치나**: 새 패키지·주요 파일이 생기거나 옮겨질 때 — 코드와 같은 커밋에서. 목차: [README.md](README.md) · 갱신 규칙: [../harness/maintenance.md](../harness/maintenance.md)
 
@@ -11,6 +11,8 @@ com.hairlounge.mirae
 │  ├─ config/    SecurityConfig(필터 체인·권한·CSRF·헤더, PRODUCT_MENU_APIS 변경=ADMIN, CUSTOMER_MENU_APIS 비활성·삭제=ADMIN) · AuthConfig(@ConfigurationProperties 등록) · CompanyConfig(회사 정보 mirae.company.* 등록)
 │  │             ClockConfig(Clock 빈) · JwtConfig · RedisConfig · RedisConnectionChecker
 │  │             devdb/ LocalDevDatabaseConfig·Starter·MiraeDatabaseBootstrap (local 전용 embedded DB)
+│  ├─ audit/     AuditLogger(감사 로그 기록 — record 같은 트랜잭션 MANDATORY · recordSeparately 별도 트랜잭션) · AuditChanges(상세 만들기, 비밀 값 이름 차단)
+│  │             AuditAction · AuditTargetType (DB CHECK 와 같은 값) · AuditLogMapper · AuditLogInsertParam   (T08-01, mapper/audit/AuditLogMapper.xml)
 │  ├─ util/      Masking (개인정보 마스킹 이름·휴대폰, 전화·사업자번호 하이픈 표시 — T04-01)
 │  ├─ error/     ErrorCode · BusinessException · FieldErrorDetail · ProblemDetailFactory
 │  │             GlobalExceptionHandler(API 예외 → ProblemDetail) · GlobalErrorController(/error)

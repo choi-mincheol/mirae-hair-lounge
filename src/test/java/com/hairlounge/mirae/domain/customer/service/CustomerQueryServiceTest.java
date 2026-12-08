@@ -1,5 +1,11 @@
 package com.hairlounge.mirae.domain.customer.service;
 
+import java.util.Map;
+import org.mockito.ArgumentCaptor;
+import com.hairlounge.mirae.global.audit.AuditTargetType;
+import com.hairlounge.mirae.global.audit.AuditChanges;
+import com.hairlounge.mirae.global.audit.AuditAction;
+import com.hairlounge.mirae.global.audit.AuditLogger;
 import com.hairlounge.mirae.domain.customer.domain.CustomerSortColumn;
 import com.hairlounge.mirae.domain.customer.domain.CustomerStatus;
 import com.hairlounge.mirae.domain.customer.dto.CustomerResponse;
@@ -22,6 +28,9 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
+import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -40,7 +49,8 @@ class CustomerQueryServiceTest {
     private static final OffsetDateTime T = OffsetDateTime.of(2026, 12, 3, 1, 0, 0, 0, ZoneOffset.UTC);
 
     private final CustomerMapper mapper = mock(CustomerMapper.class);
-    private final CustomerQueryService service = new CustomerQueryService(mapper);
+    private final AuditLogger auditLogger = mock(AuditLogger.class);
+    private final CustomerQueryService service = new CustomerQueryService(mapper, auditLogger);
 
     @Test
     @DisplayName("목록: 검색어 이스케이프·지역 공백 제거·정렬 해석 후 조회, 대표자명·휴대폰은 마스킹, 매장 전화는 하이픈만 (시나리오 3)")
@@ -111,6 +121,34 @@ class CustomerQueryServiceTest {
     }
 
     @Test
+    @DisplayName("감사 로그(T08-01): 원문 조회는 VIEW_PERSONAL_INFO 를 별도 트랜잭션으로 — 대상 코드·상호·본 항목, 번호 원문은 없음. 마스킹 조회·번호 없는 거래처는 기록 안 함")
+    void auditUnmask() {
+        given(mapper.findById(5L)).willReturn(Optional.of(row(5L, "김민희", "01012345678", null)));
+        given(mapper.findById(6L)).willReturn(Optional.of(row(6L, "이수", null, null)));
+
+        service.detail(1L, 5L, true);
+        service.detail(1L, 5L, false);
+        service.detail(1L, 6L, true);
+
+        ArgumentCaptor<AuditChanges> detail = ArgumentCaptor.forClass(AuditChanges.class);
+        verify(auditLogger).recordSeparately(eq(1L), eq(AuditAction.VIEW_PERSONAL_INFO), eq(AuditTargetType.CUSTOMER), eq(5L),
+                detail.capture());
+        verifyNoMoreInteractions(auditLogger);
+        assertThat(detail.getValue().toMap()).containsEntry("fields", List.of("ownerPhone"))
+                .containsEntry("target", Map.of("customerCode", "C-0001", "salonName", "헤어살롱 봄"));
+        assertThat(detail.getValue().toMap().toString()).doesNotContain("01012345678").doesNotContain("5678").doesNotContain("김민희");
+    }
+
+    @Test
+    @DisplayName("감사 로그(T08-01): 원문 조회 기록이 실패하면 예외 — 원문을 돌려주지 않는다 (기록 없는 열람 방지)")
+    void unmaskFailsClosedWhenAuditFails() {
+        given(mapper.findById(5L)).willReturn(Optional.of(row(5L, "김민희", "01012345678", null)));
+        willThrow(new IllegalStateException("audit down")).given(auditLogger).recordSeparately(anyLong(), any(), any(), any(), any());
+
+        assertThatThrownBy(() -> service.detail(1L, 5L, true)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
     @DisplayName("상세: 휴대폰이 없으면 마스킹 표시도 false (화면에 [보기] 버튼 없음)")
     void detailWithoutPhone() {
         given(mapper.findById(5L)).willReturn(Optional.of(row(5L, null, null, null)));
@@ -148,6 +186,29 @@ class CustomerQueryServiceTest {
         assertThat(info.address()).isEqualTo("수원시 팔달구 1 2층");
         assertThat(info.salonTel()).isEqualTo("031-123-4567");
         assertThat(info.toString()).doesNotContain("김민희").doesNotContain("01012345678");
+    }
+
+    @Test
+    @DisplayName("감사 로그(T08-01): 명세서 거래처 조회는 VIEW_PERSONAL_INFO(대표자명, 판매번호) 별도 트랜잭션 — 원문 없음, 없는 거래처는 기록 안 함, 기록 실패 시 예외")
+    void auditStatement() {
+        CustomerRow r = new CustomerRow(5L, "C-0005", "헤어살롱 봄", "김민희", "01012345678", null, null, null,
+                null, null, null, CustomerStatus.ACTIVE, null, T, T);
+        given(mapper.findById(5L)).willReturn(Optional.of(r));
+        given(mapper.findById(99L)).willReturn(Optional.empty());
+
+        service.findForStatement(1L, 5L, "SO-20261208-0001");
+        service.findForStatement(1L, 99L, "SO-1");
+
+        ArgumentCaptor<AuditChanges> detail = ArgumentCaptor.forClass(AuditChanges.class);
+        verify(auditLogger).recordSeparately(eq(1L), eq(AuditAction.VIEW_PERSONAL_INFO), eq(AuditTargetType.CUSTOMER), eq(5L),
+                detail.capture());
+        verifyNoMoreInteractions(auditLogger);
+        assertThat(detail.getValue().toMap()).containsEntry("fields", List.of("ownerName"))
+                .containsEntry("orderNo", "SO-20261208-0001").containsEntry("purpose", "거래명세서");
+        assertThat(detail.getValue().toMap().toString()).doesNotContain("김민희");
+
+        willThrow(new IllegalStateException("audit down")).given(auditLogger).recordSeparately(anyLong(), any(), any(), any(), any());
+        assertThatThrownBy(() -> service.findForStatement(1L, 5L, "SO-20261208-0001")).isInstanceOf(IllegalStateException.class);
     }
 
     @Test

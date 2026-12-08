@@ -1,5 +1,6 @@
 package com.hairlounge.mirae.domain.user;
 
+import java.util.Map;
 import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
 import com.hairlounge.mirae.domain.user.domain.UserRole;
 import com.hairlounge.mirae.domain.user.mapper.UserInsertParam;
@@ -114,6 +115,12 @@ class PasswordChangeIntegrationTest {
         login(user.loginId(), CHANGED).andExpect(jsonPath("$.mustChangePassword").value(false));
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM password_history WHERE user_id = ?", Integer.class,
                 user.userId())).isEqualTo(1);
+        // 감사 로그 (T08-01): 본인 변경 CHANGE_PASSWORD 한 줄 — 행위자 = 대상 = 본인, 비밀번호는 상세에 없다
+        Map<String, Object> audit = jdbcTemplate.queryForMap("SELECT action, user_id, login_id, detail::text AS detail FROM audit_log "
+                + "WHERE target_type = 'USER' AND target_id = ?", user.userId());
+        assertThat(audit).containsEntry("action", "CHANGE_PASSWORD").containsEntry("user_id", user.userId())
+                .containsEntry("login_id", user.loginId());
+        assertThat((String) audit.get("detail")).doesNotContain(INITIAL).doesNotContain(CHANGED);
     }
 
     @Test

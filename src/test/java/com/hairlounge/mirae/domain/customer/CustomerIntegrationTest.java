@@ -1,5 +1,6 @@
 package com.hairlounge.mirae.domain.customer;
 
+import java.util.Map;
 import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
 import com.hairlounge.mirae.domain.user.domain.UserRole;
 import com.hairlounge.mirae.domain.user.mapper.UserInsertParam;
@@ -126,6 +127,14 @@ class CustomerIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ownerPhone").value("010-1234-5678"))
                 .andExpect(jsonPath("$.ownerPhoneMasked").value(false));
+
+        // 감사 로그 (T08-01): 원문 조회 한 번만 VIEW_PERSONAL_INFO (마스킹 조회는 기록 없음) — 번호 원문은 남기지 않는다.
+        // 조회는 읽기 전용 트랜잭션이라 별도 트랜잭션으로 커밋된 기록이다
+        List<Map<String, Object>> audits = jdbc.queryForList("SELECT action, detail::text AS detail FROM audit_log "
+                + "WHERE target_type = 'CUSTOMER' AND target_id = ?", id);
+        assertThat(audits).hasSize(1);
+        assertThat(audits.getFirst().get("action")).isEqualTo("VIEW_PERSONAL_INFO");
+        assertThat((String) audits.getFirst().get("detail")).contains("ownerPhone").doesNotContain("5678").doesNotContain("김민희");
     }
 
     @Test

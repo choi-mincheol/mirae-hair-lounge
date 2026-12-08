@@ -1,5 +1,6 @@
 package com.hairlounge.mirae.domain.customer.service;
 
+import com.hairlounge.mirae.global.audit.AuditLogger;
 import com.hairlounge.mirae.domain.customer.domain.CustomerStatus;
 import com.hairlounge.mirae.domain.customer.dto.CustomerCreateRequest;
 import com.hairlounge.mirae.domain.customer.dto.CustomerResponse;
@@ -51,7 +52,7 @@ class CustomerCommandServiceTest {
     private final CustomerMapper mapper = mock(CustomerMapper.class);
     /** 판매 이력 확인 (T06-02) — Mock 기본값 false = 판매 이력 없음 */
     private final SalesOrderQueryService salesOrderQueryService = mock(SalesOrderQueryService.class);
-    private final CustomerCommandService service = new CustomerCommandService(mapper, new CustomerQueryService(mapper),
+    private final CustomerCommandService service = new CustomerCommandService(mapper, new CustomerQueryService(mapper, mock(AuditLogger.class)),
             salesOrderQueryService, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test

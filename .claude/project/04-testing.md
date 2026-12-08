@@ -1,6 +1,6 @@
 # 04. 테스트 작성 기준
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T07-02 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T08-01 완료 시점)
 > **언제 읽나**: 테스트를 쓰기 전 (매 기능 개발)
 > **언제 고치나**: 테스트 방식·본보기·주의점이 바뀔 때 — 코드와 같은 커밋에서. 목차: [README.md](README.md) · 갱신 규칙: [../harness/maintenance.md](../harness/maintenance.md)
 
@@ -20,6 +20,7 @@
 - **API 동시 호출**(재고 초과 판매 방지): `ExecutorService` 두 스레드가 `CountDownLatch` 로 동시에 MockMvc 요청 → 상태 코드 조합(200·409)과 최종 재고·이력 건수로 확인 (본보기: `SalesOrderIntegrationTest#concurrentConfirmsNeverOversell`)
 - **재고 이력이 생기는 통합 테스트의 정리**: 재고 이력은 앱 계정이 지울 수 없고 옵션을 FK 로 잡는다 — 전용 카테고리·고유 코드로 격리하고, 정리할 때 이력이 없는 옵션·상품·카테고리만 `NOT EXISTS` 조건으로 지운다 (본보기: `SalesOrderIntegrationTest#cleanUp`)
 - **응답을 상세 조회가 만드는 서비스**(등록·수정 → `queryService.detail`): 단위 테스트는 상세 조회를 Mock 으로 두고 계산 결과를 **Mapper 에 넘긴 값**(`ArgumentCaptor`)으로 확인한다 (본보기: `SalesOrderCommandServiceTest#savedItems`)
+- **감사 로그**(T08-01): 서비스 단위 테스트는 `AuditLogger` 를 Mock 으로 두고 `ArgumentCaptor<AuditChanges>` → `toMap()` 으로 행위·대상·상세(바뀐 항목만, 비밀번호·원문 없음)를 확인, 세션 종료보다 먼저인지 `InOrder`, 업무 실패 시 `verifyNoInteractions(auditLogger)` (본보기: `UserCommandServiceTest#auditRoleChangeBeforeSessions`, `SalesOrderCommandServiceTest#auditSkipsFailedChanges`). 원문 조회는 기록기가 예외를 던지면 원문 없이 예외인지 (`CustomerQueryServiceTest#unmaskFailsClosedWhenAuditFails`). 통합 테스트는 대상 ID 로 `audit_log` 를 조회 — 감사 로그는 앱 계정이 지울 수 없어 남는다 (본보기: `SalesOrderIntegrationTest#audits`). 기록기 자체(같은·별도 트랜잭션, MANDATORY)는 `AuditLoggerTest` — 커밋된 기록은 **소유자 계정**으로 지우고, 소유자 연결은 기본 스키마가 없어 `mirae.audit_log` 처럼 스키마를 붙인다 (P-009)
 - PostgreSQL JDBC 는 `SMALLINT` 를 `Integer` 로 돌려준다 — `JdbcTemplate` 결과를 비교할 때 `short` 로 기대하지 않는다 (T06-01)
 - 메서드명은 영문, `@DisplayName` 은 한글로 의도·기대 결과
 - **테스트를 삭제·`@Disabled`·단언 약화로 통과시키지 않는다.** 기존 테스트 기대값이 의도적으로 바뀌면(예: 404 → 200) 이유를 작업 기록에 적고 더 엄격하게 바꾼다

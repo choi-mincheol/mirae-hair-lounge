@@ -1,5 +1,6 @@
 package com.hairlounge.mirae.domain.user;
 
+import org.springframework.jdbc.core.JdbcTemplate;
 import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
 import com.hairlounge.mirae.domain.user.domain.UserRole;
 import com.hairlounge.mirae.domain.user.mapper.UserInsertParam;
@@ -59,6 +60,8 @@ class UserAdminIntegrationTest {
     private JwtProvider jwtProvider;
     @Autowired
     private StringRedisTemplate redis;
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private final List<String> redisKeys = new ArrayList<>();
     private long adminId;
@@ -92,6 +95,10 @@ class UserAdminIntegrationTest {
 
         login(loginId, temporaryPassword).andExpect(status().isCreated()).andExpect(jsonPath("$.mustChangePassword").value(true));
         assertThat(userMapper.findById(newId).orElseThrow().createdBy()).isEqualTo(adminId);
+        // 감사 로그 (T08-01): 등록 CREATE — 행위자는 관리자, 임시 비밀번호는 상세에 없다
+        assertThat(audits(newId)).containsExactly("CREATE by " + adminId);
+        assertThat(jdbc.queryForObject("SELECT detail::text FROM audit_log WHERE target_type = 'USER' AND target_id = ?",
+                String.class, newId)).contains(loginId).doesNotContain(temporaryPassword);
         mockMvc.perform(post("/api/v1/users").with(csrf()).cookie(admin)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"loginId\":\"" + loginId + "\",\"userName\":\"중복\",\"role\":\"USER\"}"))
@@ -116,6 +123,7 @@ class UserAdminIntegrationTest {
                 .andExpect(jsonPath("$.failedLoginCount").value(0));
 
         login(loginId, PASSWORD).andExpect(status().isCreated());
+        assertThat(audits(userId)).containsExactly("UNLOCK by " + adminId);
     }
 
     @Test
@@ -132,6 +140,9 @@ class UserAdminIntegrationTest {
         mockMvc.perform(get("/api/v1/users/me").cookie(target)).andExpect(status().isUnauthorized());
         login(loginId, PASSWORD).andExpect(status().isUnauthorized());
         login(loginId, temporaryPassword).andExpect(status().isCreated()).andExpect(jsonPath("$.mustChangePassword").value(true));
+        assertThat(audits(userId)).containsExactly("RESET_PASSWORD by " + adminId);
+        assertThat(jdbc.queryForObject("SELECT detail::text FROM audit_log WHERE target_type = 'USER' AND target_id = ?",
+                String.class, userId)).doesNotContain(temporaryPassword).doesNotContainIgnoringCase("bcrypt");
     }
 
     @Test
@@ -150,6 +161,15 @@ class UserAdminIntegrationTest {
         mockMvc.perform(get("/api/v1/users").cookie(target)).andExpect(status().isUnauthorized());
         Cookie[] relogin = cookies(login(loginId, PASSWORD).andExpect(status().isCreated()));
         mockMvc.perform(get("/api/v1/users").cookie(relogin)).andExpect(status().isOk());
+        assertThat(audits(userId)).containsExactly("CHANGE_ROLE by " + adminId);
+        assertThat(jdbc.queryForObject("SELECT detail #>> '{changes,role,after}' FROM audit_log WHERE target_type = 'USER' AND target_id = ?",
+                String.class, userId)).isEqualTo("ADMIN");
+    }
+
+    /** 이 사용자를 대상으로 한 감사 로그 — "행위 by 행위자ID" (기록 순, 대상 ID 로 격리 — 감사 로그는 지울 수 없어 남는다) */
+    private List<String> audits(long targetUserId) {
+        return jdbc.queryForList("SELECT action || ' by ' || user_id FROM audit_log WHERE target_type = 'USER' AND target_id = ? "
+                + "ORDER BY audit_id", String.class, targetUserId);
     }
 
     @Test

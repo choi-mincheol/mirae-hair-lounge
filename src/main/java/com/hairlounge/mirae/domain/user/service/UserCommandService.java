@@ -15,6 +15,10 @@ import com.hairlounge.mirae.domain.user.mapper.UserMapper;
 import com.hairlounge.mirae.global.error.BusinessException;
 import com.hairlounge.mirae.global.error.ErrorCode;
 import com.hairlounge.mirae.global.error.FieldErrorDetail;
+import com.hairlounge.mirae.global.audit.AuditAction;
+import com.hairlounge.mirae.global.audit.AuditChanges;
+import com.hairlounge.mirae.global.audit.AuditLogger;
+import com.hairlounge.mirae.global.audit.AuditTargetType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
@@ -41,8 +45,10 @@ import java.util.Objects;
  *   <li>비밀번호 초기화: 이전 해시는 이력에 보관(재사용 금지 대상), 잠긴 계정은 잠금 해제, 모든 세션 종료</li>
  * </ul>
  *
- * <p>감사 로그(UNLOCK·RESET_PW 등)는 T08-01 에서 연결한다 — 지금은 애플리케이션 로그에 누가 무엇을 했는지만 남긴다.
- * 임시 비밀번호·해시는 어디에도 기록하지 않는다. (ISMS L-4)</p>
+ * <p><b>감사 로그</b> (T08-01): 등록 {@code CREATE}, 수정은 한 요청에 한 줄 — 역할이 바뀌면 {@code CHANGE_ROLE},
+ * 잠긴 계정을 정상으로 바꾸면 {@code UNLOCK}, 그 밖에는 {@code UPDATE} (실제로 바뀐 항목이 없으면 기록하지 않음),
+ * 비밀번호 초기화 {@code RESET_PASSWORD}. 업무와 같은 트랜잭션이며, 되돌릴 수 없는 Redis 세션 종료보다 <b>먼저</b> 기록한다.
+ * 애플리케이션 로그도 함께 남긴다. 임시 비밀번호·해시는 어디에도 기록하지 않는다. (ISMS L-4)</p>
  */
 @Service
 @Transactional
@@ -58,16 +64,18 @@ public class UserCommandService {
     private final PasswordEncoder passwordEncoder;
     private final TemporaryPasswordGenerator passwordGenerator;
     private final SessionStore sessionStore;
+    private final AuditLogger auditLogger;
     private final Clock clock;
 
     public UserCommandService(UserMapper userMapper, PasswordHistoryMapper passwordHistoryMapper,
                               PasswordEncoder passwordEncoder, TemporaryPasswordGenerator passwordGenerator,
-                              SessionStore sessionStore, Clock clock) {
+                              SessionStore sessionStore, AuditLogger auditLogger, Clock clock) {
         this.userMapper = userMapper;
         this.passwordHistoryMapper = passwordHistoryMapper;
         this.passwordEncoder = passwordEncoder;
         this.passwordGenerator = passwordGenerator;
         this.sessionStore = sessionStore;
+        this.auditLogger = auditLogger;
         this.clock = clock;
     }
 
@@ -90,6 +98,8 @@ public class UserCommandService {
             // 위의 확인과 등록 사이에 같은 아이디가 먼저 등록된 경우 (동시 요청)
             throw new BusinessException(ErrorCode.LOGIN_ID_DUPLICATED);
         }
+        auditLogger.record(actorId, AuditAction.CREATE, AuditTargetType.USER, param.getUserId(), AuditChanges.create()
+                .target("loginId", request.loginId()).target("userName", param.getUserName()).value("role", request.role()));
         log.info("사용자 등록: userId={}, role={}, by={}", param.getUserId(), request.role(), actorId);
         return new UserCreateResponse(param.getUserId(), request.loginId(), temporaryPassword);
     }
@@ -128,6 +138,8 @@ public class UserCommandService {
         String userName = request.userName() == null ? null : request.userName().trim();
         userMapper.updateByAdmin(userId, userName, request.role(), statusChanged ? request.status() : null, clearLock,
                 OffsetDateTime.now(clock), actorId);
+        recordUpdate(actorId, target, userName, roleChanged ? request.role() : target.role(),
+                statusChanged ? request.status() : target.status());
 
         if (roleChanged || statusChanged) {
             int terminated = sessionStore.deleteAllForUser(userId, null);
@@ -157,10 +169,31 @@ public class UserCommandService {
         passwordHistoryMapper.insert(userId, target.passwordHash(),
                 target.passwordChangedAt() != null ? target.passwordChangedAt() : now);
         passwordHistoryMapper.deleteOlderThan(userId, HISTORY_SIZE);
+        // 세션 종료(Redis — 되돌릴 수 없음)보다 먼저 기록한다. 임시 비밀번호·해시는 넣지 않는다
+        auditLogger.record(actorId, AuditAction.RESET_PASSWORD, AuditTargetType.USER, userId, AuditChanges.create()
+                .target("loginId", target.loginId()).change("status", target.status(), UserStatus.ACTIVE));
         int terminated = sessionStore.deleteAllForUser(userId, null);
 
         log.info("비밀번호 초기화: userId={}, 이전 상태={}, 종료한 세션 {}개, by={}", userId, target.status(), terminated, actorId);
         return new TemporaryPasswordResponse(temporaryPassword);
+    }
+
+    /**
+     * 사용자 수정 감사 로그 — 한 요청에 한 줄. 역할 변경 &gt; 잠금 해제(LOCKED → ACTIVE) &gt; 수정 순으로 행위를 정한다.
+     * 실제로 바뀐 항목이 없으면 남기지 않는다.
+     */
+    private void recordUpdate(long actorId, AppUser before, String newName, UserRole newRole, UserStatus newStatus) {
+        AuditChanges changes = AuditChanges.create().target("loginId", before.loginId())
+                .change("userName", before.userName(), newName == null ? before.userName() : newName)
+                .change("role", before.role(), newRole)
+                .change("status", before.status(), newStatus);
+        if (!changes.hasChanges()) {
+            return;
+        }
+        AuditAction action = newRole != before.role() ? AuditAction.CHANGE_ROLE
+                : before.status() == UserStatus.LOCKED && newStatus == UserStatus.ACTIVE ? AuditAction.UNLOCK
+                : AuditAction.UPDATE;
+        auditLogger.record(actorId, action, AuditTargetType.USER, before.userId(), changes);
     }
 
     private AppUser findUser(long userId) {

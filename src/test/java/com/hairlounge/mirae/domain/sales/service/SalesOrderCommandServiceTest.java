@@ -1,5 +1,10 @@
 package com.hairlounge.mirae.domain.sales.service;
 
+import java.util.Map;
+import com.hairlounge.mirae.global.audit.AuditTargetType;
+import com.hairlounge.mirae.global.audit.AuditChanges;
+import com.hairlounge.mirae.global.audit.AuditAction;
+import com.hairlounge.mirae.global.audit.AuditLogger;
 import com.hairlounge.mirae.domain.customer.domain.CustomerStatus;
 import com.hairlounge.mirae.domain.customer.dto.CustomerSaleInfo;
 import com.hairlounge.mirae.domain.customer.service.CustomerQueryService;
@@ -63,6 +68,7 @@ import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -88,8 +94,10 @@ class SalesOrderCommandServiceTest {
     private final ProductQueryService productQueryService = mock(ProductQueryService.class);
     private final SalesOrderQueryService queryService = mock(SalesOrderQueryService.class);
     private final InventoryCommandService inventoryCommandService = mock(InventoryCommandService.class);
+    private final AuditLogger auditLogger = mock(AuditLogger.class);
     private final SalesOrderCommandService service = new SalesOrderCommandService(
-            orderMapper, sequenceMapper, customerQueryService, productQueryService, queryService, inventoryCommandService, CLOCK);
+            orderMapper, sequenceMapper, customerQueryService, productQueryService, queryService, inventoryCommandService,
+            auditLogger, CLOCK);
 
     @SuppressWarnings("unchecked")
     private final ArgumentCaptor<List<StockChangeLine>> stockLines = ArgumentCaptor.forClass(List.class);
@@ -318,7 +326,8 @@ class SalesOrderCommandServiceTest {
                         i -> i.unitPrice().toPlainString(), i -> i.amount().toPlainString())
                 .containsExactly(tuple(1, 22L, 2, "89000", "178000"), tuple(2, 15L, 1, "8500", "8500"));
         assertThat(res).isSameAs(detail);
-        verify(queryService).detail(DRAFT_ID);
+        // T08-01: 감사 로그의 변경 전 값(수정 전)과 응답(수정 후)으로 정확히 두 번 읽는다
+        verify(queryService, times(2)).detail(DRAFT_ID);
         verifyNoInteractions(sequenceMapper);
         verify(orderMapper, never()).insert(any());
     }
@@ -562,6 +571,113 @@ class SalesOrderCommandServiceTest {
     }
 
     // ===== 도우미 =====
+
+    // ===== 감사 로그 (T08-01) =====
+
+    @Test
+    @DisplayName("감사 로그 등록: CREATE · 판매번호·거래처, 판매일·합계·품목 수, 단가 직접 변경 줄(priceOverrides: 옵션 코드·기준가·입력 단가)")
+    void auditCreate() {
+        given(queryService.detail(101L)).willReturn(response(101L, "SO-20261208-0003", SalesOrderStatus.DRAFT, "C-0003",
+                TODAY, "17500", null, List.of(item(1, 15L, "6N", 1))));
+
+        service.create(ACTOR, request(TODAY, null, line(15L, 1, "8500"), line(22L, 1, null)));
+
+        ArgumentCaptor<AuditChanges> detailCaptor = ArgumentCaptor.forClass(AuditChanges.class);
+        verify(auditLogger).record(eq(ACTOR), eq(AuditAction.CREATE), eq(AuditTargetType.SALES_ORDER), eq(101L), detailCaptor.capture());
+        Map<String, Object> map = detailCaptor.getValue().toMap();
+        assertThat(map).containsEntry("target", Map.of("orderNo", "SO-20261208-0003", "customerCode", "C-0003", "salonName", "헤어살롱 봄"))
+                .containsEntry("orderDate", TODAY).containsEntry("itemCount", 1);
+        assertThat(map.get("priceOverrides")).isEqualTo(List.of(
+                Map.of("skuCode", "DYE-001-01", "basePrice", new BigDecimal("9000"), "unitPrice", new BigDecimal("8500"))));
+    }
+
+    @Test
+    @DisplayName("감사 로그 수정: UPDATE · 바뀐 항목만 전→후(합계·품목), 메모는 값 없이 '바뀌었음' 만, 그대로인 거래처·판매일은 없음 / 바뀐 것이 없으면 기록 안 함")
+    void auditUpdate() {
+        SalesOrderResponse before = response(DRAFT_ID, "SO-201", SalesOrderStatus.DRAFT, "C-0003", TODAY, "1000", "010-1234-5678 로 연락",
+                List.of(item(1, 15L, "6N", 1)));
+        SalesOrderResponse after = response(DRAFT_ID, "SO-201", SalesOrderStatus.DRAFT, "C-0003", TODAY, "3000", "오후 납품",
+                List.of(item(1, 15L, "6N", 3)));
+        given(queryService.detail(DRAFT_ID)).willReturn(before, after);
+
+        service.update(ACTOR, DRAFT_ID, updateRequest(TODAY, "오후 납품", line(15L, 3, null)));
+
+        ArgumentCaptor<AuditChanges> detailCaptor = ArgumentCaptor.forClass(AuditChanges.class);
+        verify(auditLogger).record(eq(ACTOR), eq(AuditAction.UPDATE), eq(AuditTargetType.SALES_ORDER), eq(DRAFT_ID), detailCaptor.capture());
+        @SuppressWarnings("unchecked")
+        Map<String, Object> changes = (Map<String, Object>) detailCaptor.getValue().toMap().get("changes");
+        assertThat(changes).containsOnlyKeys("totalAmount", "items", "memo");
+        assertThat(changes.get("items")).isEqualTo(Map.of("before", List.of("SKU-15 1×1000"), "after", List.of("SKU-15 3×1000")));
+        assertThat(changes.get("memo")).isEqualTo(Map.of("changed", true));
+        assertThat(detailCaptor.getValue().toMap().toString()).doesNotContain("010-1234-5678").doesNotContain("오후 납품");
+
+        org.mockito.Mockito.clearInvocations(auditLogger);
+        given(queryService.detail(DRAFT_ID)).willReturn(after, after);
+        service.update(ACTOR, DRAFT_ID, updateRequest(TODAY, "오후 납품", line(15L, 3, null)));
+        verifyNoInteractions(auditLogger);
+    }
+
+    @Test
+    @DisplayName("감사 로그 삭제: DELETE · 지우기 전 값(판매번호·거래처·합계·품목 수)으로, 삭제 뒤에 기록")
+    void auditDelete() {
+        given(queryService.detail(DRAFT_ID)).willReturn(response(DRAFT_ID, "SO-201", SalesOrderStatus.DRAFT, "C-0003", TODAY, "5000",
+                null, List.of(item(1, 15L, "6N", 5))));
+
+        service.delete(ACTOR, DRAFT_ID);
+
+        ArgumentCaptor<AuditChanges> detailCaptor = ArgumentCaptor.forClass(AuditChanges.class);
+        InOrder order = inOrder(orderMapper, auditLogger);
+        order.verify(orderMapper).deleteDraft(DRAFT_ID);
+        order.verify(auditLogger).record(eq(ACTOR), eq(AuditAction.DELETE), eq(AuditTargetType.SALES_ORDER), eq(DRAFT_ID), detailCaptor.capture());
+        assertThat(detailCaptor.getValue().toMap()).containsEntry("totalAmount", new BigDecimal("5000")).containsEntry("itemCount", 1);
+    }
+
+    @Test
+    @DisplayName("감사 로그 확정·취소: CONFIRM(상태 DRAFT→CONFIRMED) / CANCEL(CONFIRMED→CANCELED, 사유) — 재고·상태 저장 뒤에 같은 트랜잭션으로")
+    void auditConfirmAndCancel() {
+        given(orderMapper.findItems(anyLong())).willReturn(List.of(item(1, 15L, "6N", 1)));
+        given(queryService.detail(DRAFT_ID)).willReturn(response(DRAFT_ID, "SO-201", SalesOrderStatus.CONFIRMED, "C-0003", TODAY, "1000",
+                null, List.of(item(1, 15L, "6N", 1))));
+        given(queryService.detail(CONFIRMED_ID)).willReturn(response(CONFIRMED_ID, "SO-202", SalesOrderStatus.CANCELED, "C-0003", TODAY,
+                "1000", null, List.of(item(1, 15L, "6N", 1))));
+
+        service.changeStatus(ACTOR, false, DRAFT_ID, new SalesOrderStatusRequest(SalesOrderStatus.CONFIRMED, null));
+        service.changeStatus(ACTOR, false, CONFIRMED_ID, new SalesOrderStatusRequest(SalesOrderStatus.CANCELED, " 주문 취소 "));
+
+        ArgumentCaptor<AuditChanges> confirm = ArgumentCaptor.forClass(AuditChanges.class);
+        InOrder order = inOrder(orderMapper, auditLogger);
+        order.verify(orderMapper).confirm(DRAFT_ID, OffsetDateTime.now(CLOCK), ACTOR);
+        order.verify(auditLogger).record(eq(ACTOR), eq(AuditAction.CONFIRM), eq(AuditTargetType.SALES_ORDER), eq(DRAFT_ID), confirm.capture());
+        assertThat(confirm.getValue().toMap()).containsEntry("changes",
+                Map.of("status", Map.of("before", SalesOrderStatus.DRAFT, "after", SalesOrderStatus.CONFIRMED))).doesNotContainKey("cancelReason");
+        ArgumentCaptor<AuditChanges> cancel = ArgumentCaptor.forClass(AuditChanges.class);
+        verify(auditLogger).record(eq(ACTOR), eq(AuditAction.CANCEL), eq(AuditTargetType.SALES_ORDER), eq(CONFIRMED_ID), cancel.capture());
+        assertThat(cancel.getValue().toMap()).containsEntry("cancelReason", "주문 취소");
+    }
+
+    @Test
+    @DisplayName("감사 로그: 업무가 실패하면(남의 판매 취소 403, 재고 부족 409) 기록하지 않는다")
+    void auditSkipsFailedChanges() {
+        given(orderMapper.lockById(204L)).willReturn(Optional.of(locked(204L, SalesOrderStatus.CONFIRMED, 99L)));
+        assertThatThrownBy(() -> service.changeStatus(ACTOR, false, 204L,
+                new SalesOrderStatusRequest(SalesOrderStatus.CANCELED, "남의 것"))).isInstanceOf(BusinessException.class);
+
+        given(orderMapper.findItems(DRAFT_ID)).willReturn(List.of(item(1, 15L, "6N", 10)));
+        willThrow(new BusinessException(ErrorCode.INSUFFICIENT_STOCK)).given(inventoryCommandService)
+                .saleOut(anyLong(), any(), any(), anyLong());
+        assertThatThrownBy(() -> service.changeStatus(ACTOR, false, DRAFT_ID,
+                new SalesOrderStatusRequest(SalesOrderStatus.CONFIRMED, null))).isInstanceOf(BusinessException.class);
+
+        verifyNoInteractions(auditLogger);
+    }
+
+    /** 감사 로그 확인용 판매 상세 (거래처 3 "헤어살롱 봄") */
+    private static SalesOrderResponse response(long orderId, String orderNo, SalesOrderStatus status, String customerCode,
+                                               LocalDate orderDate, String total, String memo, List<SalesOrderItemResponse> items) {
+        BigDecimal t = new BigDecimal(total);
+        return new SalesOrderResponse(orderId, orderNo, status, CUSTOMER, customerCode, "헤어살롱 봄", orderDate, t, t, BigDecimal.ZERO,
+                memo, null, null, null, null, null, null, null, null, items);
+    }
 
     /** 잠근 판매 행 (판매번호 = "SO-" + ID, 거래처 3) */
     private static SalesOrderLockRow locked(long orderId, SalesOrderStatus status, Long createdBy) {

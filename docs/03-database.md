@@ -141,8 +141,8 @@ erDiagram
     }
     audit_log {
         bigint audit_id PK
-        bigint user_id FK
-        varchar action "CREATE|UPDATE|DELETE|CONFIRM|CANCEL|ADJUST|UNLOCK|RESET_PW"
+        bigint user_id "행위자 (FK 없음)"
+        varchar action "CREATE|UPDATE|DELETE|CONFIRM|CANCEL|ADJUST|UNLOCK|RESET_PASSWORD|CHANGE_ROLE|CHANGE_PASSWORD|VIEW_PERSONAL_INFO|DOWNLOAD|PURGE_LOG"
         varchar target_type
         bigint target_id
         jsonb detail "변경 전/후 (개인정보 마스킹)"
@@ -201,7 +201,7 @@ erDiagram
 
 ### 3.6 login_history / audit_log (로그)
 - 접속기록: 로그인 성공/실패/잠금/로그아웃/토큰 재사용 탐지, **최소 1년 보관** (ISMS 2.9.4, 개인정보 안전성 확보조치 기준)
-- 감사로그: 등록/수정/삭제/확정/취소/재고조정/권한 변경 등 중요 행위. 앱 계정은 **INSERT/SELECT만** 가능하도록 권한 분리(위변조 방지)
+- 감사로그: 등록/수정/삭제/확정/취소/재고조정/권한 변경 등 중요 행위. 앱 계정은 **INSERT/SELECT만** 가능하도록 권한 분리(위변조 방지) — T08-01 V7, 기록 규칙은 `docs/menus/M09-system.md` 1.1
 - 보관기간 경과분 정리 배치는 Phase 8에서 구현
 
 ---

@@ -1,5 +1,10 @@
 package com.hairlounge.mirae.domain.user.service;
 
+import java.util.Map;
+import com.hairlounge.mirae.global.audit.AuditTargetType;
+import com.hairlounge.mirae.global.audit.AuditChanges;
+import com.hairlounge.mirae.global.audit.AuditAction;
+import com.hairlounge.mirae.global.audit.AuditLogger;
 import com.hairlounge.mirae.domain.auth.service.SessionStore;
 import com.hairlounge.mirae.domain.user.domain.AppUser;
 import com.hairlounge.mirae.domain.user.domain.UserRole;
@@ -59,8 +64,9 @@ class UserCommandServiceTest {
     private final SessionStore sessionStore = mock(SessionStore.class);
     @SuppressWarnings("deprecation")
     private final PasswordEncoder encoder = NoOpPasswordEncoder.getInstance();
+    private final AuditLogger auditLogger = mock(AuditLogger.class);
     private final UserCommandService service = new UserCommandService(userMapper, historyMapper, encoder, generator,
-            sessionStore, Clock.fixed(NOW, ZoneOffset.UTC));
+            sessionStore, auditLogger, Clock.fixed(NOW, ZoneOffset.UTC));
 
     // ===== 등록 =====
 
@@ -239,6 +245,101 @@ class UserCommandServiceTest {
         assertCode(() -> service.resetPassword(ACTOR, 8L), ErrorCode.USER_NOT_FOUND);
         verify(userMapper, never()).resetPasswordByAdmin(anyLong(), any(), any(), anyLong());
         verifyNoInteractions(sessionStore);
+    }
+
+    // ===== 감사 로그 (T08-01) =====
+
+    @Test
+    @DisplayName("감사 로그 등록: CREATE · 대상 아이디·이름·역할, 임시 비밀번호·해시는 상세 어디에도 없다")
+    void auditCreate() {
+        given(userMapper.findByLoginId("staff01")).willReturn(Optional.empty());
+        given(generator.generate("staff01")).willReturn("Tmp#Pass2345");
+        org.mockito.BDDMockito.willAnswer(inv -> {
+            inv.<UserInsertParam>getArgument(0).setUserId(9L);
+            return 1;
+        }).given(userMapper).insert(any());
+
+        service.create(ACTOR, new UserCreateRequest("staff01", " 김직원 ", UserRole.USER));
+
+        ArgumentCaptor<AuditChanges> detail = ArgumentCaptor.forClass(AuditChanges.class);
+        verify(auditLogger).record(eq(ACTOR), eq(AuditAction.CREATE), eq(AuditTargetType.USER), eq(9L), detail.capture());
+        assertThat(detail.getValue().toMap()).containsEntry("target", Map.of("loginId", "staff01", "userName", "김직원"))
+                .containsEntry("role", UserRole.USER);
+        assertThat(detail.getValue().toMap().toString()).doesNotContain("Tmp#Pass2345");
+    }
+
+    @Test
+    @DisplayName("감사 로그 수정: 역할 변경은 CHANGE_ROLE(전→후), 세션 종료(Redis — 되돌릴 수 없음)보다 먼저 기록")
+    void auditRoleChangeBeforeSessions() {
+        givenUser(user(7L, UserRole.USER, UserStatus.ACTIVE));
+        given(userMapper.lockActiveAdmins()).willReturn(List.of(1L));
+
+        service.update(ACTOR, 7L, new UserUpdateRequest(null, UserRole.ADMIN, null));
+
+        ArgumentCaptor<AuditChanges> detail = ArgumentCaptor.forClass(AuditChanges.class);
+        InOrder order = inOrder(auditLogger, sessionStore);
+        order.verify(auditLogger).record(eq(ACTOR), eq(AuditAction.CHANGE_ROLE), eq(AuditTargetType.USER), eq(7L), detail.capture());
+        order.verify(sessionStore).deleteAllForUser(7L, null);
+        assertThat(detail.getValue().toMap()).containsEntry("target", Map.of("loginId", "user7"))
+                .containsEntry("changes", Map.of("role", pair(UserRole.USER, UserRole.ADMIN)));
+    }
+
+    @Test
+    @DisplayName("감사 로그 수정: 잠긴 계정 → 정상은 UNLOCK, 비활성화·이름 변경은 UPDATE (바뀐 항목만)")
+    void auditUnlockAndUpdate() {
+        givenUser(user(7L, UserRole.USER, UserStatus.LOCKED));
+        given(userMapper.lockActiveAdmins()).willReturn(List.of(1L));
+        service.update(ACTOR, 7L, new UserUpdateRequest(null, null, UserStatus.ACTIVE));
+        ArgumentCaptor<AuditChanges> unlock = ArgumentCaptor.forClass(AuditChanges.class);
+        verify(auditLogger).record(eq(ACTOR), eq(AuditAction.UNLOCK), eq(AuditTargetType.USER), eq(7L), unlock.capture());
+        assertThat(unlock.getValue().toMap()).containsEntry("changes", Map.of("status", pair(UserStatus.LOCKED, UserStatus.ACTIVE)));
+
+        givenUser(user(8L, UserRole.USER, UserStatus.ACTIVE));
+        service.update(ACTOR, 8L, new UserUpdateRequest(" 새이름 ", null, UserStatus.DISABLED));
+        ArgumentCaptor<AuditChanges> update = ArgumentCaptor.forClass(AuditChanges.class);
+        verify(auditLogger).record(eq(ACTOR), eq(AuditAction.UPDATE), eq(AuditTargetType.USER), eq(8L), update.capture());
+        assertThat(update.getValue().toMap()).containsEntry("changes", Map.of(
+                "userName", pair("사용자8", "새이름"), "status", pair(UserStatus.ACTIVE, UserStatus.DISABLED)));
+    }
+
+    @Test
+    @DisplayName("감사 로그 수정: 실제로 바뀐 항목이 없으면(같은 이름·역할·상태) 기록하지 않는다")
+    void auditSkipsNoChange() {
+        givenUser(user(7L, UserRole.USER, UserStatus.ACTIVE));
+        given(userMapper.lockActiveAdmins()).willReturn(List.of(1L));
+
+        service.update(ACTOR, 7L, new UserUpdateRequest("사용자7", UserRole.USER, UserStatus.ACTIVE));
+
+        verifyNoInteractions(auditLogger);
+    }
+
+    @Test
+    @DisplayName("감사 로그 초기화: RESET_PASSWORD(잠금 → 정상) — 세션 종료보다 먼저, 기록이 실패하면 세션을 건드리지 않고 예외(업무 롤백)")
+    void auditResetPassword() {
+        givenUser(user(7L, UserRole.USER, UserStatus.LOCKED));
+        given(generator.generate("user7")).willReturn("Tmp#Pass2345");
+
+        service.resetPassword(ACTOR, 7L);
+
+        ArgumentCaptor<AuditChanges> detail = ArgumentCaptor.forClass(AuditChanges.class);
+        InOrder order = inOrder(auditLogger, sessionStore);
+        order.verify(auditLogger).record(eq(ACTOR), eq(AuditAction.RESET_PASSWORD), eq(AuditTargetType.USER), eq(7L), detail.capture());
+        order.verify(sessionStore).deleteAllForUser(7L, null);
+        assertThat(detail.getValue().toMap().toString()).doesNotContain("Tmp#Pass2345").doesNotContain("old-hash");
+
+        givenUser(user(8L, UserRole.USER, UserStatus.ACTIVE));
+        given(generator.generate("user8")).willReturn("Tmp#Pass2346");
+        willThrow(new IllegalStateException("audit down")).given(auditLogger)
+                .record(anyLong(), eq(AuditAction.RESET_PASSWORD), any(), eq(8L), any());
+        assertThatThrownBy(() -> service.resetPassword(ACTOR, 8L)).isInstanceOf(IllegalStateException.class);
+        verify(sessionStore, never()).deleteAllForUser(8L, null);
+    }
+
+    private static Map<String, Object> pair(Object before, Object after) {
+        Map<String, Object> map = new java.util.LinkedHashMap<>();
+        map.put("before", before);
+        map.put("after", after);
+        return map;
     }
 
     private void givenUser(AppUser user) {

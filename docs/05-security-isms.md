@@ -30,7 +30,7 @@
 | W-4 | 토큰 탈취 | HttpOnly 쿠키, 짧은 AT(15분), RT 회전 + 재사용 탐지 — T01-05: RT `{세션ID}.{난수}`·해시만 저장, 회전·재사용 판정을 Lua 로 원자 처리, 재사용 시 사용자 전체 세션 종료(유예 10초), 로그아웃 시 AT 블랙리스트 | T01-05 | ✅ |
 | W-5 | 클릭재킹 등 | 보안 헤더: `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'self'`(+ script/style/connect 'self', `frame-ancestors 'none'` 등), `Referrer-Policy: same-origin`, `Permissions-Policy` — 화면·API·정적·오류 응답 전부 (`SecurityHeadersTest`, `ErrorDispatchIntegrationTest`) | T00-06 | ✅ | ⬜ |
 | W-6 | 오류 정보 노출 | ProblemDetail에 스택트레이스/SQL/예외 메시지 미노출(500은 일반 문구, 원인은 서버 로그만), 표준 예외 detail 공통 문구 교체, `errors[]`에 입력값 미포함, `server.error.include-*=never`, Whitelabel 비활성, 오류 페이지 주석은 파서 주석 | T00-03 | ✅ |
-| W-7 | 입력 검증 | Bean Validation(`@Valid`) — 길이/형식/범위, 서버측 금액 재계산 — T06-01: 판매 등록은 요청에 금액 필드가 없고 금액·합계·공급가액·세액을 서버가 계산(조작 금액 무시 통합 테스트), DB CHECK 이중 방어, 단가 직접 변경은 기록(감사 로그 전까지 애플리케이션 로그) | 전 task | ⬜ |
+| W-7 | 입력 검증 | Bean Validation(`@Valid`) — 길이/형식/범위, 서버측 금액 재계산 — T06-01: 판매 등록은 요청에 금액 필드가 없고 금액·합계·공급가액·세액을 서버가 계산(조작 금액 무시 통합 테스트), DB CHECK 이중 방어, 단가 직접 변경은 기록(애플리케이션 로그 + T08-01 감사 로그 `priceOverrides`) | 전 task | ⬜ |
 | W-8 | 권한 우회(IDOR) | 모든 단건 API에서 권한/소유 검증 (USER 취소는 본인 등록 건만) | 각 task | ⬜ |
 | W-9 | 관리 엔드포인트 노출 | actuator는 `health` 만, 127.0.0.1 바인딩 | T00-02 | ✅ |
 | W-10 | 외부 스크립트 공급망 | 외부 CDN 미사용, 정적 파일 자체 호스팅, CSP 로 외부 스크립트 차단 — 템플릿·CSS 외부 주소 빌드 검사(`TemplateSecurityRulesTest`) | T00-06 | ✅ |
@@ -41,7 +41,7 @@
 | # | 항목 | 대응 | Task | 상태 |
 |---|---|---|---|:-:|
 | P-1 | 개인정보 최소 수집 | 거래처는 상호·대표자명·사업장 연락처·주소만 수집 (주민번호 등 고유식별정보 **수집 금지**) — V4 `customer` 에 해당 칼럼 자체가 없음, 요청 DTO 도 그 필드만 받음 (`CustomerCreateRequest`) | T04-01 | ✅ |
-| P-2 | 화면 마스킹 | 목록·로그에서 휴대폰 `010-****-5678`, 상세 원문은 권한자만 — T04-01: 목록은 대표자명·휴대폰 마스킹, 상세는 휴대폰 마스킹, 원문은 `?unmask=true`(로그인 사용자, 2026-12-03 결정)로만 + 조회 기록(애플리케이션 로그, T08-01 에서 audit_log), 원문 담는 record 의 `toString` 마스킹 (`Masking`, `CustomerIntegrationTest`). T06-05: 거래명세서는 그 거래처에 전달하는 문서라 공급받는자 대표자명 원문 인쇄(휴대폰 제외, 2026-12-08 결정) + 조회 기록 `거래명세서 거래처 정보 조회`(원문 미기록) | T04-01, T06-05 | ✅ (감사 로그 전환은 T08-01) |
+| P-2 | 화면 마스킹 | 목록·로그에서 휴대폰 `010-****-5678`, 상세 원문은 권한자만 — T04-01: 목록은 대표자명·휴대폰 마스킹, 상세는 휴대폰 마스킹, 원문은 `?unmask=true`(로그인 사용자, 2026-12-03 결정)로만 + 조회 기록(애플리케이션 로그, T08-01 에서 audit_log), 원문 담는 record 의 `toString` 마스킹 (`Masking`, `CustomerIntegrationTest`). T06-05: 거래명세서는 그 거래처에 전달하는 문서라 공급받는자 대표자명 원문 인쇄(휴대폰 제외, 2026-12-08 결정) + 조회 기록 `거래명세서 거래처 정보 조회`(원문 미기록). T08-01: 두 원문 조회 모두 감사 로그 `VIEW_PERSONAL_INFO`(별도 트랜잭션, 기록 실패 시 원문 미제공, 원문 미기록) | T04-01, T06-05, T08-01 | ✅ |
 | P-3 | 다운로드 통제 | CSV 다운로드 시 사유·일시 감사 로그, 개인정보 컬럼 마스킹 기본 | T09-04 | ⬜ |
 | P-4 | 파기 | 비활성 후 보관기간 경과 거래처 개인정보 파기(익명화) 절차 문서화 | Phase 9 | ⬜ |
 
@@ -50,8 +50,8 @@
 | # | 항목 | 대응 | Task | 상태 |
 |---|---|---|---|:-:|
 | L-1 | 접속기록 | 로그인/로그아웃/실패/잠금: 계정, 일시, 접속지(IP), 수행업무 — **1년 이상 보관** — T01-08: `LoginHistoryRecorder`(별도 트랜잭션) 가 LOGIN_SUCCESS·LOGIN_FAIL(사유)·ACCOUNT_LOCKED·LOGOUT·TOKEN_REUSE 를 `login_history` 에 IP·브라우저와 저장, 앱 계정 수정·삭제 불가(L-3). 보관기간 정리 스크립트·조회 화면은 T08 | T01-08 | ✅ |
-| L-2 | 감사 로그 | 등록/수정/삭제/권한변경/재고조정/다운로드 기록 | T08-01 | ⬜ |
-| L-3 | 로그 위변조 방지 | 앱 DB 계정은 로그 테이블 INSERT/SELECT만 권한(`login_history` ✅ T01-01 — `UPDATE`·`DELETE` 회수, `UserSchemaTest`), 재고 원장 `inventory_transaction` 도 같은 방식 ✅ T05-01 (`InventorySchemaTest`), 백업 시 함께 보관 | T08-01 | ⬜ |
+| L-2 | 감사 로그 | 등록/수정/삭제/권한변경/재고조정/다운로드 기록 — T08-01(1부): `audit_log` + `AuditLogger`(변경은 업무와 같은 트랜잭션, 원문 조회는 별도 트랜잭션), 사용자 관리·본인 비밀번호 변경·개인정보 원문 조회·판매에 적용 (규칙 M09 1.1). 남음: 상품·거래처 변경·재고 조정(T08-01b), 다운로드(T09-04) | T08-01, T08-01b | 🔶 |
+| L-3 | 로그 위변조 방지 | 앱 DB 계정은 로그 테이블 INSERT/SELECT만 권한(`login_history` ✅ T01-01 — `UPDATE`·`DELETE` 회수, `UserSchemaTest`), 재고 원장 `inventory_transaction` 도 같은 방식 ✅ T05-01 (`InventorySchemaTest`), 감사 로그 `audit_log` ✅ T08-01 (`AuditSchemaTest`), 백업 시 함께 보관(T08-03) | T08-01 | ✅ |
 | L-4 | 민감정보 로그 금지 | 비밀번호·토큰·쿠키 로그 출력 금지, 개인정보 마스킹 | 전 task | ⬜ |
 | L-5 | 접속기록 점검 | 관리자 화면에서 월 1회 이상 점검 (비정상 실패 다수 강조 표시) | T08-02 | ⬜ |
 

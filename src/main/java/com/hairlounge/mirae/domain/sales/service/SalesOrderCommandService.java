@@ -26,6 +26,10 @@ import com.hairlounge.mirae.global.common.BusinessTime;
 import com.hairlounge.mirae.global.error.BusinessException;
 import com.hairlounge.mirae.global.error.ErrorCode;
 import com.hairlounge.mirae.global.error.FieldErrorDetail;
+import com.hairlounge.mirae.global.audit.AuditAction;
+import com.hairlounge.mirae.global.audit.AuditChanges;
+import com.hairlounge.mirae.global.audit.AuditLogger;
+import com.hairlounge.mirae.global.audit.AuditTargetType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -55,7 +59,7 @@ import java.util.Set;
  *   <li>옵션: 없거나 삭제됨(상품 삭제 포함) 404 {@code PRODUCT_SKU_NOT_FOUND}, 판매중지 409 {@code PRODUCT_SKU_STOPPED}
  *       — 어느 줄인지 {@code errors[]} 에 {@code items[n].skuId} 로 모두 알려 준다</li>
  *   <li>단가: 비우면 옵션 판매가(기준가). 직접 입력도 허용하되 기준가와 다르면 기록을 남긴다
- *       (감사 로그 T08-01 전까지 애플리케이션 로그)</li>
+ *       (감사 로그 detail 의 {@code priceOverrides} + 애플리케이션 로그 — T08-01)</li>
  *   <li>같은 옵션이 여러 줄: 단가(비우면 기준가)가 같으면 수량을 합쳐 첫 줄 자리에 한 줄로, 다르면 400.
  *       합친 수량이 99,999 를 넘으면 400</li>
  *   <li>금액은 <b>서버가 계산</b>한다 — 금액 = 수량 × 단가, 합계 = Σ 금액(부가세 포함 단가),
@@ -76,6 +80,10 @@ import java.util.Set;
  * 재고가 부족하면 아무것도 바뀌지 않는다(같은 트랜잭션, 판단을 마친 뒤에 변경). 취소 기한은 없다 (2026-12-08 사용자 결정).</p>
  *
  * <p>거래처·옵션 정보는 각 도메인 서비스로 읽는다 (다른 도메인 Mapper 를 직접 쓰지 않는다).</p>
+ *
+ * <p><b>감사 로그</b> (T08-01, 업무와 같은 트랜잭션 — 기록이 실패하면 업무도 취소): 등록 {@code CREATE}, 수정 {@code UPDATE}
+ * (거래처·판매일·합계·품목·메모의 변경 전·후, 메모는 값 없이 "바뀌었음" 만, 바뀐 것이 없으면 기록 안 함), 삭제 {@code DELETE},
+ * 확정 {@code CONFIRM}, 취소 {@code CANCEL}(사유). 단가 직접 변경 줄은 {@code priceOverrides} 로 함께 남긴다.</p>
  */
 @Service
 @Transactional
@@ -106,18 +114,20 @@ public class SalesOrderCommandService {
     private final ProductQueryService productQueryService;
     private final SalesOrderQueryService queryService;
     private final InventoryCommandService inventoryCommandService;
+    private final AuditLogger auditLogger;
     private final Clock clock;
 
     public SalesOrderCommandService(SalesOrderMapper orderMapper, DocSequenceMapper sequenceMapper,
                                     CustomerQueryService customerQueryService, ProductQueryService productQueryService,
                                     SalesOrderQueryService queryService, InventoryCommandService inventoryCommandService,
-                                    Clock clock) {
+                                    AuditLogger auditLogger, Clock clock) {
         this.orderMapper = orderMapper;
         this.sequenceMapper = sequenceMapper;
         this.customerQueryService = customerQueryService;
         this.productQueryService = productQueryService;
         this.queryService = queryService;
         this.inventoryCommandService = inventoryCommandService;
+        this.auditLogger = auditLogger;
         this.clock = clock;
     }
 
@@ -142,7 +152,11 @@ public class SalesOrderCommandService {
         log.info("판매 등록: orderId={}, orderNo={}, customerId={}, items={}, total={}, by={}",
                 orderId, orderNo, p.customer().customerId(), p.items().size(), p.total(), actorId);
         logPriceChanges(orderId, orderNo, p.items(), actorId);
-        return queryService.detail(orderId);
+        SalesOrderResponse created = queryService.detail(orderId);
+        auditLogger.record(actorId, AuditAction.CREATE, AuditTargetType.SALES_ORDER, orderId, identify(created)
+                .value("orderDate", created.orderDate()).value("totalAmount", created.totalAmount())
+                .value("itemCount", created.items().size()).value("priceOverrides", priceOverrides(p.items())));
+        return created;
     }
 
     // ===== 수정 · 삭제 (T06-02) =====
@@ -158,6 +172,7 @@ public class SalesOrderCommandService {
         // 없는 판매·확정 건이 입력 오류(400)보다 먼저 알려지도록 잠금·상태 확인을 앞에 둔다
         requireDraft(orderId, "확정·취소된 판매는 수정할 수 없습니다.");
         Prepared p = prepare(request);
+        SalesOrderResponse before = queryService.detail(orderId);   // 감사 로그의 변경 전 값 (잠근 뒤라 최신)
         orderMapper.updateHeader(orderId, p.customer().customerId(), request.orderDate(), p.total(), p.supply(), p.vat(),
                 p.memo(), OffsetDateTime.now(clock), actorId);
         orderMapper.deleteItems(orderId);
@@ -166,7 +181,18 @@ public class SalesOrderCommandService {
         log.info("판매 수정: orderId={}, customerId={}, items={}, total={}, by={}",
                 orderId, p.customer().customerId(), p.items().size(), p.total(), actorId);
         logPriceChanges(orderId, null, p.items(), actorId);
-        return queryService.detail(orderId);
+        SalesOrderResponse after = queryService.detail(orderId);
+        AuditChanges changes = identify(after)
+                .change("customerCode", before.customerCode(), after.customerCode())
+                .change("orderDate", before.orderDate(), after.orderDate())
+                .change("totalAmount", before.totalAmount(), after.totalAmount())
+                .change("items", itemSummary(before.items()), itemSummary(after.items()))
+                .changeHidden("memo", before.memo(), after.memo());
+        if (changes.hasChanges()) {
+            auditLogger.record(actorId, AuditAction.UPDATE, AuditTargetType.SALES_ORDER, orderId,
+                    changes.value("priceOverrides", priceOverrides(p.items())));
+        }
+        return after;
     }
 
     /**
@@ -176,7 +202,11 @@ public class SalesOrderCommandService {
      */
     public void delete(long actorId, long orderId) {
         requireDraft(orderId, "확정·취소된 판매는 삭제할 수 없습니다. 확정 건은 취소해 주세요.");
+        SalesOrderResponse before = queryService.detail(orderId);   // 지운 뒤에도 무엇이었는지 알 수 있게 감사 로그에 남길 값
         orderMapper.deleteDraft(orderId);
+        auditLogger.record(actorId, AuditAction.DELETE, AuditTargetType.SALES_ORDER, orderId, identify(before)
+                .value("orderDate", before.orderDate()).value("totalAmount", before.totalAmount())
+                .value("itemCount", before.items().size()));
         log.info("판매 삭제(임시 저장): orderId={}, by={}", orderId, actorId);
     }
 
@@ -213,7 +243,35 @@ public class SalesOrderCommandService {
         } else {
             cancel(actorId, admin, order, reason);
         }
-        return queryService.detail(orderId);
+        SalesOrderResponse changed = queryService.detail(orderId);
+        auditLogger.record(actorId,
+                request.status() == SalesOrderStatus.CONFIRMED ? AuditAction.CONFIRM : AuditAction.CANCEL,
+                AuditTargetType.SALES_ORDER, orderId, identify(changed)
+                        .change("status", order.status(), changed.status())
+                        .value("totalAmount", changed.totalAmount()).value("itemCount", changed.items().size())
+                        .value("cancelReason", reason));
+        return changed;
+    }
+
+    // ===== 감사 로그 상세 (T08-01) =====
+
+    /** 판매 식별 정보 — 판매번호·거래처 (지운 뒤에도 알아볼 수 있게) */
+    private static AuditChanges identify(SalesOrderResponse order) {
+        return AuditChanges.create().target("orderNo", order.orderNo())
+                .target("customerCode", order.customerCode()).target("salonName", order.salonName());
+    }
+
+    /** 품목 요약 — "옵션코드 수량×단가" 줄 목록 (수정 전·후 비교용) */
+    private static List<String> itemSummary(List<SalesOrderItemResponse> items) {
+        return items.stream().map(i -> i.skuCode() + " " + i.quantity() + "×" + i.unitPrice().toPlainString()).toList();
+    }
+
+    /** 단가를 기준가와 다르게 입력한 줄 (없으면 null — 상세에 넣지 않는다) */
+    private static List<Map<String, Object>> priceOverrides(List<SalesOrderItemValues> items) {
+        List<Map<String, Object>> rows = items.stream().filter(SalesOrderItemValues::priceChanged)
+                .map(i -> Map.<String, Object>of("skuCode", i.skuCode(), "basePrice", i.basePrice(), "unitPrice", i.unitPrice()))
+                .toList();
+        return rows.isEmpty() ? null : rows;
     }
 
     /** 상태·사유 조합 검사 (400) — 정리된 취소 사유를 돌려준다 (확정이면 null) */
@@ -268,7 +326,6 @@ public class SalesOrderCommandService {
         List<SalesOrderItemResponse> items = orderMapper.findItems(order.orderId());
         inventoryCommandService.saleCancelIn(order.orderId(), order.orderNo(), stockLines(items), actorId);
         orderMapper.cancel(order.orderId(), reason, OffsetDateTime.now(clock), actorId);
-        // TODO(T08-01): audit_log 테이블에 기록 (지금은 애플리케이션 로그)
         log.info("판매 취소: orderId={}, orderNo={}, items={}, reason={}, by={}",
                 order.orderId(), order.orderNo(), items.size(), reason, actorId);
     }
@@ -319,11 +376,10 @@ public class SalesOrderCommandService {
         return new Prepared(customer, items, total, supply, total.subtract(supply), blankToNull(input.memo()));
     }
 
-    /** 단가를 기준가와 다르게 입력한 줄을 기록한다 (orderNo 는 등록 때만) */
+    /** 단가를 기준가와 다르게 입력한 줄을 애플리케이션 로그에 남긴다 (orderNo 는 등록 때만) — 감사 로그에는 priceOverrides 로 */
     private static void logPriceChanges(long orderId, String orderNo, List<SalesOrderItemValues> items, long actorId) {
         for (SalesOrderItemValues item : items) {
             if (item.priceChanged()) {
-                // TODO(T08-01): audit_log 테이블에 기록 (지금은 애플리케이션 로그)
                 log.info("판매 단가 직접 변경: orderId={}, orderNo={}, skuId={}, basePrice={}, unitPrice={}, by={}",
                         orderId, orderNo, item.skuId(), item.basePrice(), item.unitPrice(), actorId);
             }

@@ -18,7 +18,7 @@
 | S-006 | TS-006 | T02-02 (`TemporaryPasswordGenerator`) | - |
 | S-007 | TS-025 | T00-06 | `SecurityHeadersTest`, `DevLoginPropertiesTest` |
 | S-010 | TS-010 | T01-01 | - |
-| S-011 | TS-011 | T01-01, T01-08, T03-01 | `ProductSchemaTest`(세이브포인트 도우미 `failureState`), `ProductCategoryCommandService`(유일 제약 위반을 제약 이름으로 구분) |
+| S-011 | TS-011 | T01-01, T01-08, T03-01, T08-01 | `ProductSchemaTest`(세이브포인트 도우미 `failureState`), `ProductCategoryCommandService`(유일 제약 위반을 제약 이름으로 구분) |
 | S-012 | TS-012 | T02-01 | - |
 | S-013 | TS-013 | T02-01 | - |
 | S-014 | TS-014 | T00-04 | - |
@@ -99,6 +99,13 @@
 - **해결**: `application-local.yml` 의 `spring.config.import: optional:file:${user.home}/.mirae/mirae.env[.properties][encoding=utf-8]`
 - **재발 방지**: `EnvFileEncodingTest`
 - **출처**: T01-07
+
+### P-009 소유자 계정 연결로 SQL 을 실행하면 `relation "…" does not exist` (bad SQL grammar)
+- **증상**: 테스트에서 `EmbeddedPostgresTestDatabase.get().ownerDataSource()` 로 `DELETE FROM audit_log …` → BadSqlGrammarException
+- **원인**: 앱 연결은 `spring.datasource.hikari.schema: mirae` 로 기본 스키마가 잡히지만, 테스트용 소유자 연결은 그 설정이 없어 기본 검색 경로(`public`)에서 테이블을 찾는다
+- **해결**: 소유자 연결의 SQL 에는 스키마를 붙인다 — `mirae.audit_log`, `mirae.flyway_schema_history`
+- **재발 방지**: `04-testing.md` 감사 로그 항목, 본보기 `AuditLoggerTest#cleanUp`
+- **출처**: T08-01
 
 ## P 항목 추가 형식
 ```markdown

@@ -12,6 +12,10 @@ import com.hairlounge.mirae.global.error.FieldErrorDetail;
 import com.hairlounge.mirae.global.security.LoginUser;
 import com.hairlounge.mirae.global.security.PasswordPolicy;
 import com.hairlounge.mirae.global.security.PasswordPolicyViolation;
+import com.hairlounge.mirae.global.audit.AuditAction;
+import com.hairlounge.mirae.global.audit.AuditChanges;
+import com.hairlounge.mirae.global.audit.AuditLogger;
+import com.hairlounge.mirae.global.audit.AuditTargetType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -55,16 +59,18 @@ public class PasswordChangeService {
     private final PasswordEncoder passwordEncoder;
     private final PasswordPolicy passwordPolicy;
     private final SessionStore sessionStore;
+    private final AuditLogger auditLogger;
     private final Clock clock;
 
     public PasswordChangeService(UserMapper userMapper, PasswordHistoryMapper passwordHistoryMapper,
                                  PasswordEncoder passwordEncoder, PasswordPolicy passwordPolicy,
-                                 SessionStore sessionStore, Clock clock) {
+                                 SessionStore sessionStore, AuditLogger auditLogger, Clock clock) {
         this.userMapper = userMapper;
         this.passwordHistoryMapper = passwordHistoryMapper;
         this.passwordEncoder = passwordEncoder;
         this.passwordPolicy = passwordPolicy;
         this.sessionStore = sessionStore;
+        this.auditLogger = auditLogger;
         this.clock = clock;
     }
 
@@ -108,6 +114,9 @@ public class PasswordChangeService {
         passwordHistoryMapper.insert(user.userId(), user.passwordHash(),
                 user.passwordChangedAt() != null ? user.passwordChangedAt() : now);
         passwordHistoryMapper.deleteOlderThan(user.userId(), HISTORY_SIZE);
+        // 감사 로그 (T08-01): 같은 트랜잭션, 되돌릴 수 없는 세션 종료(Redis)보다 먼저. 비밀번호·해시는 넣지 않는다
+        auditLogger.record(user.userId(), AuditAction.CHANGE_PASSWORD, AuditTargetType.USER, user.userId(),
+                AuditChanges.create().target("loginId", user.loginId()));
 
         int terminated = sessionStore.deleteAllForUser(user.userId(), loginUser.sessionId());
         sessionStore.markPasswordChanged(loginUser.sessionId());

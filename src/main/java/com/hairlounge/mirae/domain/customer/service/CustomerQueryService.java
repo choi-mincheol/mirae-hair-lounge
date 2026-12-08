@@ -17,6 +17,10 @@ import com.hairlounge.mirae.global.common.SortDirection;
 import com.hairlounge.mirae.global.error.BusinessException;
 import com.hairlounge.mirae.global.error.ErrorCode;
 import com.hairlounge.mirae.global.util.Masking;
+import com.hairlounge.mirae.global.audit.AuditAction;
+import com.hairlounge.mirae.global.audit.AuditChanges;
+import com.hairlounge.mirae.global.audit.AuditLogger;
+import com.hairlounge.mirae.global.audit.AuditTargetType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -29,9 +33,10 @@ import java.util.Optional;
  * 거래처 목록·상세 조회. (T04-01 — F-CUS-02·03, 설계: docs/menus/M04-customer.md)
  *
  * <p><b>개인정보 마스킹 (ISMS P-2)</b>: 목록은 대표자명·휴대폰 모두 마스킹, 상세는 휴대폰만 마스킹.
- * 휴대폰 원문은 상세에서 {@code unmask=true} 로 요청할 때만 주고, <b>누가 언제 어느 거래처의 원문을 봤는지 기록</b>한다.
- * 감사 로그 테이블(audit_log)은 T08-01 에서 생기므로 그때까지는 애플리케이션 로그에 남긴다 (번호 자체는 남기지 않는다,
- * 2026-12-03 사용자 결정). 원문 조회 권한: 로그인 사용자 누구나 (직원이 거래처에 연락해야 하므로).</p>
+ * 휴대폰 원문은 상세에서 {@code unmask=true} 로 요청할 때만 주고, <b>누가 언제 어느 거래처의 원문을 봤는지 기록</b>한다
+ * — 감사 로그 {@code VIEW_PERSONAL_INFO} (T08-01). 조회는 읽기 전용 트랜잭션이라 <b>별도 트랜잭션</b>으로 기록하고,
+ * 기록이 실패하면 예외가 올라가 원문을 돌려주지 않는다 (기록 없는 열람 방지). 번호 원문은 기록하지 않는다 (2026-12-03 사용자 결정).
+ * 원문 조회 권한: 로그인 사용자 누구나 (직원이 거래처에 연락해야 하므로).</p>
  */
 @Service
 @Transactional(readOnly = true)
@@ -43,9 +48,11 @@ public class CustomerQueryService {
     static final Sort<CustomerSortColumn> DEFAULT_SORT = new Sort<>(CustomerSortColumn.CUSTOMER_CODE, SortDirection.ASC);
 
     private final CustomerMapper customerMapper;
+    private final AuditLogger auditLogger;
 
-    public CustomerQueryService(CustomerMapper customerMapper) {
+    public CustomerQueryService(CustomerMapper customerMapper, AuditLogger auditLogger) {
         this.customerMapper = customerMapper;
+        this.auditLogger = auditLogger;
     }
 
     /**
@@ -73,14 +80,17 @@ public class CustomerQueryService {
      * 거래처 상세.
      *
      * @param actorId 조회하는 사용자 ID (원문 조회 기록용)
-     * @param unmask  true 면 대표자 휴대폰 원문 — 조회 사실을 기록한다
+     * @param unmask  true 면 대표자 휴대폰 원문 — 조회 사실을 감사 로그에 남긴다 (실패하면 예외, 원문 없음)
      * @throws BusinessException 404 {@code CUSTOMER_NOT_FOUND} — 없거나 삭제된 거래처
      */
     public CustomerResponse detail(long actorId, long customerId, boolean unmask) {
         CustomerRow row = customerMapper.findById(customerId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.CUSTOMER_NOT_FOUND));
         if (unmask && row.ownerPhone() != null) {
-            // TODO(T08-01): audit_log 테이블에 기록 (지금은 애플리케이션 로그 — 번호 원문은 남기지 않는다)
+            // 원문을 돌려주기 전에 기록한다 — 기록이 실패하면 예외로 끝나 원문이 나가지 않는다. 번호 원문은 남기지 않는다
+            auditLogger.recordSeparately(actorId, AuditAction.VIEW_PERSONAL_INFO, AuditTargetType.CUSTOMER, customerId,
+                    AuditChanges.create().target("customerCode", row.customerCode()).target("salonName", row.salonName())
+                            .value("fields", List.of("ownerPhone")).value("purpose", "거래처 상세 연락처"));
             log.info("거래처 연락처 원문 조회: customerId={}, code={}, by={}", customerId, row.customerCode(), actorId);
         }
         return CustomerResponse.of(row, unmask);
@@ -100,8 +110,8 @@ public class CustomerQueryService {
     /**
      * 거래명세서 "공급받는자" 칸 정보 (T06-05 — 판매 도메인이 거래처 Mapper 를 직접 쓰지 않도록 여기서 제공).
      *
-     * <p>대표자명 원문을 인쇄하므로 <b>누가 어느 판매의 명세서로 어느 거래처 정보를 봤는지 기록</b>한다 (원문은 기록하지 않는다).
-     * 감사 로그(audit_log)는 T08-01 — 그때까지 애플리케이션 로그.</p>
+     * <p>대표자명 원문을 인쇄하므로 <b>누가 어느 판매의 명세서로 어느 거래처 정보를 봤는지</b> 감사 로그
+     * {@code VIEW_PERSONAL_INFO} 로 남긴다 (별도 트랜잭션, 원문은 기록하지 않음 — T08-01). 기록이 실패하면 예외 — 명세서가 나가지 않는다.</p>
      *
      * @param actorId    명세서를 연 사용자 ID
      * @param customerId 판매의 거래처 ID
@@ -113,7 +123,10 @@ public class CustomerQueryService {
                 row.customerCode(), row.salonName(), Masking.formatBusinessNo(row.businessNo()), row.ownerName(),
                 joinAddress(row.address(), row.addressDetail()), Masking.formatPhone(row.salonTel())));
         if (info.isPresent()) {
-            // TODO(T08-01): audit_log 테이블에 기록 (지금은 애플리케이션 로그 — 대표자명 원문은 남기지 않는다)
+            auditLogger.recordSeparately(actorId, AuditAction.VIEW_PERSONAL_INFO, AuditTargetType.CUSTOMER, customerId,
+                    AuditChanges.create().target("customerCode", info.get().customerCode())
+                            .target("salonName", info.get().salonName())
+                            .value("fields", List.of("ownerName")).value("purpose", "거래명세서").value("orderNo", orderNo));
             log.info("거래명세서 거래처 정보 조회: customerId={}, code={}, orderNo={}, by={}",
                     customerId, info.get().customerCode(), orderNo, actorId);
         }

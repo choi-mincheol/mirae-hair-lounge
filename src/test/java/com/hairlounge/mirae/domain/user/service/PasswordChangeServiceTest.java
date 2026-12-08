@@ -1,5 +1,10 @@
 package com.hairlounge.mirae.domain.user.service;
 
+import org.mockito.ArgumentCaptor;
+import com.hairlounge.mirae.global.audit.AuditTargetType;
+import com.hairlounge.mirae.global.audit.AuditChanges;
+import com.hairlounge.mirae.global.audit.AuditAction;
+import com.hairlounge.mirae.global.audit.AuditLogger;
 import com.hairlounge.mirae.domain.auth.service.SessionStore;
 import com.hairlounge.mirae.domain.user.domain.AppUser;
 import com.hairlounge.mirae.domain.user.domain.UserRole;
@@ -26,6 +31,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
+import static org.mockito.ArgumentMatchers.eq;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -56,12 +62,13 @@ class PasswordChangeServiceTest {
     private final PasswordEncoder encoder = NoOpPasswordEncoder.getInstance();
     private final LoginUser loginUser = new LoginUser(7L, "김직원", UserRole.USER, SID, "jti", NOW.plusSeconds(600), true);
 
+    private final AuditLogger auditLogger = mock(AuditLogger.class);
     private PasswordChangeService service;
 
     @BeforeEach
     void setUp() {
         service = new PasswordChangeService(userMapper, historyMapper, encoder, new PasswordPolicy(), sessionStore,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                auditLogger, Clock.fixed(NOW, ZoneOffset.UTC));
         given(userMapper.findById(7L)).willReturn(Optional.of(user(CURRENT, NOW_ODT.minusDays(10), true)));
     }
 
@@ -78,6 +85,26 @@ class PasswordChangeServiceTest {
         order.verify(historyMapper).deleteOlderThan(7L, 2);
         order.verify(sessionStore).deleteAllForUser(7L, SID);
         order.verify(sessionStore).markPasswordChanged(SID);
+    }
+
+    @Test
+    @DisplayName("감사 로그(T08-01): 본인 변경은 CHANGE_PASSWORD(행위자 = 대상 = 본인) — 세션 종료보다 먼저, 비밀번호·해시 없음 / 실패한 변경은 기록하지 않음")
+    void auditChangePassword() {
+        given(historyMapper.findRecentHashes(7L, 2)).willReturn(List.of());
+
+        service.changePassword(loginUser, new PasswordChangeRequest(CURRENT, NEW, NEW));
+
+        ArgumentCaptor<AuditChanges> detail = ArgumentCaptor.forClass(AuditChanges.class);
+        InOrder order = inOrder(auditLogger, sessionStore);
+        order.verify(auditLogger).record(eq(7L), eq(AuditAction.CHANGE_PASSWORD), eq(AuditTargetType.USER), eq(7L), detail.capture());
+        order.verify(sessionStore).deleteAllForUser(7L, SID);
+        assertThat(detail.getValue().toMap()).containsOnlyKeys("target");
+        assertThat(detail.getValue().toMap().toString()).doesNotContain(CURRENT).doesNotContain(NEW);
+
+        org.mockito.Mockito.clearInvocations(auditLogger);
+        assertThatThrownBy(() -> service.changePassword(loginUser, new PasswordChangeRequest("Wrong#pass1", NEW, NEW)))
+                .isInstanceOf(BusinessException.class);
+        verifyNoInteractions(auditLogger);
     }
 
     @Test
