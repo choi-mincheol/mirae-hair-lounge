@@ -1,6 +1,6 @@
 # 02. 현재 코드 구조
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T07-01 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T07-02 완료 시점)
 > **언제 읽나**: 작업 시작 시 — 어디에 무엇이 있는지, 새 파일을 어디에 둘지
 > **언제 고치나**: 새 패키지·주요 파일이 생기거나 옮겨질 때 — 코드와 같은 커밋에서. 목차: [README.md](README.md) · 갱신 규칙: [../harness/maintenance.md](../harness/maintenance.md)
 
@@ -64,7 +64,7 @@ com.hairlounge.mirae
    │        SalesOrderItemResponse · SalesOrderSummaryResponse(목록 한 줄) · SalesOrderPageResponse(페이지 + 합계) · SalesStatisticsResponse(통계 한 줄)
    │   (다른 도메인 정보는 그 서비스로: CustomerQueryService.findForSale → CustomerSaleInfo, findForStatement → CustomerStatementInfo(명세서용, 대표자명 원문·조회 기록), ProductQueryService.findSaleInfo → SkuSaleInfo.
    │    반대로 거래처 삭제는 SalesOrderQueryService.existsByCustomer 로 판매 이력 확인)
-   └─ dashboard/ web/DashboardController · api/DashboardApiController(/api/v1/dashboard-summaries/current)
+   └─ dashboard/ web/DashboardController(/dashboard 골격만 — 숫자·차트는 JS, 관리자 칸은 sec:authorize) · api/DashboardApiController(/api/v1/dashboard-summaries/current)
                  service/DashboardQueryService(자기 테이블 없음 — 판매 통계·재고 검색·사용자 검색 서비스로 숫자를 모음, 관리자만 계정 수) · dto/DashboardSummaryResponse
 
 src/main/resources
@@ -72,7 +72,8 @@ src/main/resources
 ├─ db/migration/  V1__create_schema.sql · V2__create_app_user_and_login_history.sql · V3__create_product_and_category.sql · V4__create_customer.sql · V5__create_inventory.sql · V6__create_sales_order.sql
 ├─ mapper/{auth,user,product,customer,inventory,sales}/*.xml
 ├─ templates/ fragments/layout.html · auth/login · dashboard/index · user/password · user/admin-users · product/products·categories · customer/customers · inventory/inventories·transactions · sales/orders·order-form(등록·수정 공용)·order-detail·statement(인쇄용, 사이드바 없음) · error/4xx·5xx
-└─ static/ css/app.css(섹션 번호로 구분) · js/common/{api,notify,ui,autocomplete}.js · js/{auth,dashboard,user,product,customer,inventory,sales}/*.js
+└─ static/ css/app.css(섹션 번호로 구분, 21절 대시보드 막대 단계) · js/common/{api,notify,ui,autocomplete}.js · js/{auth,dashboard,user,product,customer,inventory,sales}/*.js
+           (dashboard/index.js — 요약·일별 30일·TOP5·재고 부족·서버 상태를 칸마다 따로 조회)
 ```
 
 **구현된 테이블**: `app_user`, `password_history`, `login_history`, `product_category`(기본 8개), `product`, `product_sku`, `customer`(+ 시퀀스 `customer_code_seq`), `inventory`, `inventory_transaction`(앱 계정 조회·등록만), `doc_sequence`, `sales_order`, `sales_order_item` (명세: `docs/tables/`). 나머지는 `docs/08-table-spec.md` 의 설계 기준.

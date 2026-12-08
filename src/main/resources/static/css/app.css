@@ -732,3 +732,89 @@ textarea.input { resize: vertical; }
     /* 표 테두리·머리글 배경이 인쇄에서 빠지지 않게 */
     .statement-party th, .statement-items th, .statement-sum th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* ---------- 21. 대시보드: 요약 카드·막대 차트·순위 목록 — T07-02 ---------- */
+/* 기준일 표시 (머리말 오른쪽, 새로고침 버튼 옆) */
+.dash-base-date { align-self: center; color: var(--color-text-muted); font-size: 13px; }
+
+/* 요약 카드 4개 — 넓으면 한 줄, 좁으면 2열·1열 */
+.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-4); margin-bottom: var(--space-4); }
+.kpi-card { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-4) var(--space-5); }
+.kpi-label { margin: 0; font-size: 14px; font-weight: 600; color: var(--color-text-muted); }
+.kpi-value { font-size: 24px; font-variant-numeric: tabular-nums; color: var(--color-text); }
+.kpi-sub { font-size: 13px; color: var(--color-text-muted); }
+/* 눌러서 목록으로 가는 카드 — 할 일이 있으면(is-attention) 숫자를 경고 색으로 */
+a.kpi-link { text-decoration: none; color: inherit; transition: border-color .15s; }
+a.kpi-link:hover { border-color: var(--color-primary); }
+a.kpi-link.is-attention .kpi-value { color: var(--color-danger); }
+/* 전월 대비 — 기호(▲▼)와 글자를 함께 써서 색만으로 구분하지 않는다 */
+.kpi-delta { font-size: 13px; font-weight: 600; color: var(--color-text-muted); }
+.kpi-delta[data-trend="up"] { color: var(--color-success); }
+.kpi-delta[data-trend="down"] { color: var(--color-danger); }
+
+/* 카드 배치: 위 줄은 차트(넓게) + 재고 부족, 아래 줄은 반반 */
+.dash-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--space-4); margin-bottom: var(--space-4); }
+.dash-grid-even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 960px) { .dash-grid, .dash-grid-even { grid-template-columns: minmax(0, 1fr); } }
+.dash-card { min-width: 0; }
+.dash-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+.dash-more { font-size: 13px; }
+.card-title-sub { margin-left: var(--space-1); font-size: 13px; font-weight: 400; color: var(--color-text-muted); }
+.dash-caption { margin: 0 0 var(--space-3); font-size: 13px; color: var(--color-text-muted); }
+
+/* 막대 단계: JS 가 data-level(0~20)을 넣으면 --level 이 5% 단위로 정해진다 (CSP 로 style 속성을 못 쓰므로) */
+[data-level="0"] { --level: 0%; }
+[data-level="1"] { --level: 5%; }
+[data-level="2"] { --level: 10%; }
+[data-level="3"] { --level: 15%; }
+[data-level="4"] { --level: 20%; }
+[data-level="5"] { --level: 25%; }
+[data-level="6"] { --level: 30%; }
+[data-level="7"] { --level: 35%; }
+[data-level="8"] { --level: 40%; }
+[data-level="9"] { --level: 45%; }
+[data-level="10"] { --level: 50%; }
+[data-level="11"] { --level: 55%; }
+[data-level="12"] { --level: 60%; }
+[data-level="13"] { --level: 65%; }
+[data-level="14"] { --level: 70%; }
+[data-level="15"] { --level: 75%; }
+[data-level="16"] { --level: 80%; }
+[data-level="17"] { --level: 85%; }
+[data-level="18"] { --level: 90%; }
+[data-level="19"] { --level: 95%; }
+[data-level="20"] { --level: 100%; }
+
+/* 일별 세로 막대 (최근 30일) — 오늘 막대는 진한 색 */
+.bar-chart { display: flex; align-items: flex-end; gap: 2px; height: 160px; margin: 0; padding: 0; list-style: none; border-bottom: 1px solid var(--color-border); }
+.bar-chart .bar { flex: 1 1 0; display: flex; align-items: flex-end; height: 100%; min-width: 0; }
+.bar-chart .bar-fill { width: 100%; height: var(--level, 0%); min-height: 1px; background: var(--color-primary-soft); border-top: 2px solid var(--color-primary); border-radius: 2px 2px 0 0; }
+.bar-chart .bar[data-level="0"] .bar-fill { border-top-color: var(--color-border); }
+.bar-chart .bar.is-today .bar-fill { background: var(--color-primary); }
+.bar-chart .bar:hover .bar-fill { background: var(--color-primary-hover); }
+.bar-axis { display: flex; justify-content: space-between; margin-top: var(--space-1); font-size: 12px; color: var(--color-text-muted); }
+
+/* 순위 목록 (TOP5) · 재고 부족 목록 */
+.rank-list { margin: 0; padding: 0; list-style: none; }
+.rank-list > li + li { border-top: 1px solid var(--color-border); }
+.rank-empty { padding: var(--space-4) 0; text-align: center; color: var(--color-text-muted); font-size: 14px; }
+.rank-item { padding: var(--space-2) 0; }
+.rank-head { display: flex; align-items: baseline; gap: var(--space-2); font-size: 14px; }
+.rank-no { flex: none; width: 1.5em; font-weight: 700; color: var(--color-primary); }
+.rank-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rank-amount { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rank-meta { margin-left: calc(1.5em + var(--space-2)); font-size: 12px; color: var(--color-text-muted); }
+/* 가로 막대 — 1위 대비 비율 */
+.hbar { height: 6px; margin: var(--space-1) 0 var(--space-1) calc(1.5em + var(--space-2)); background: var(--color-bg); border-radius: 3px; overflow: hidden; }
+.hbar .bar-fill { display: block; width: var(--level, 0%); height: 100%; background: var(--color-primary); }
+.stock-item { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; font-size: 14px; }
+.stock-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stock-qty { flex: none; color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+.stock-short { color: var(--color-danger); }
+
+/* 관리자 계정 점검 — 0 이 아니면 경고 색 */
+.todo-list { margin: 0 0 var(--space-3); }
+.todo-list > div { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--color-border); font-size: 14px; }
+.todo-list dt { color: var(--color-text-muted); }
+.todo-list dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.todo-list dd.is-attention { color: var(--color-danger); }

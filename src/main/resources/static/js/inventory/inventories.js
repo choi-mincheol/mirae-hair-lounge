@@ -6,6 +6,8 @@
  * - 조정: POST /api/v1/inventory-transactions {txnType: ADJUST_IN|ADJUST_OUT, reasonCode} — 관리자 (대화상자가 관리자에게만 그려진다)
  * - 재고 금액: GET /api/v1/inventory-valuations/current — 관리자 (표시 칸이 관리자에게만 그려진다)
  * - [이력]: 재고 이력 화면으로 이동 (?skuId=)
+ * - 주소에 ?belowSafety=true 가 있으면 "안전재고 미달만" 을 켠 채로 시작 — 대시보드 "재고 부족" 카드에서 온 경우 (T07-02).
+ *   [초기화] 하면 주소의 조건도 지운다
  *
  * 보안: 문구는 모두 textContent / createElement (innerHTML 금지). 실제 권한 통제는 서버가 한다.
  */
@@ -282,6 +284,7 @@
     });
     $('search-reset').addEventListener('click', () => {
         $('inventory-search').reset();
+        window.history.replaceState(null, '', window.location.pathname); // 주소의 ?belowSafety= 도 지운다
         applySearchForm();
         load();
     });
@@ -307,6 +310,11 @@
 
     // ===== 시작 =====
 
+    // 대시보드 "재고 부족" 카드에서 왔으면 미달만 보기를 켠 채로 (같은 기준·같은 개수)
+    if (new URLSearchParams(window.location.search).get('belowSafety') === 'true') {
+        $('search-below-safety').checked = true;
+        applySearchForm();
+    }
     loadCategories();
     load();
 })(window, document);

@@ -1,6 +1,6 @@
 # 03. 공통 부품 — 새로 만들지 말고 이것을 쓴다
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T07-01 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T07-02 완료 시점)
 > **언제 읽나**: 구현 전 (매 기능 개발) — 같은 기능을 다시 만들지 않기 위해
 > **언제 고치나**: 새 공통 부품·패턴을 만들거나 사용법이 바뀔 때 — 코드와 같은 커밋에서. 목차: [README.md](README.md) · 갱신 규칙: [../harness/maintenance.md](../harness/maintenance.md)
 
@@ -84,6 +84,9 @@
 - **화면 간 결과 전달**(저장 후 다른 화면으로 이동해 안내): `sessionStorage` 에 대상 ID·문구·오류만 잠깐 담고, 도착 화면이 ID 가 맞을 때 한 번 보여 주고 지운다 — 개인정보·비밀 값은 담지 않는다 (본보기: `order-form.js` `goDetail` → `order-detail.js` `readFlash`)
 - **입력 줄 표(품목 여러 줄)**: 줄 상태는 JS 배열에 두고, 입력할 때는 그 줄의 금액·경고만 갱신(줄 전체를 다시 그리면 커서가 사라짐), 추가·삭제 때만 다시 그린다. 서버 오류 `errors[].field` 의 `items[n].x` 로 해당 줄·칸을 강조(`aria-invalid`, `.is-error`). 화면 금액은 미리보기 — 요청엔 금액을 보내지 않는다 (본보기: `order-form.js`, `order-detail.js` `showOrderError`)
 - **인쇄 문서 화면**(거래명세서 등): 예외적으로 서버(Thymeleaf)가 내용까지 그린다 — 사이드바·상단 바 없이 `head`·스크립트만 조립, 화면 전용 도구 줄은 `.no-print`, A4 는 `app.css` 20절(`@page`, `@media print`, 둘째 장 `break-before: page`). 숫자는 `#numbers.formatInteger(v, 1, 'COMMA')`, 날짜는 `#temporals.format`. 같은 칸 묶음은 같은 템플릿의 `th:fragment` 를 `th:block th:if="${false}"` 로 감싸 두고 `~{this :: 조각(...)}` 로 재사용 (본보기: `templates/sales/statement.html`)
+- **막대 차트**(대시보드 — 라이브러리·SVG 없이): 최댓값 대비 비율을 0~20 단계로 바꿔 `data-level` 에 넣으면 `app.css` 21절의 `[data-level="n"] { --level: n×5%; }` 가 막대 높이(`.bar-chart .bar-fill`)·너비(`.hbar .bar-fill`)를 정한다. CSP 가 style 속성을 막아 값을 직접 넣지 않는다. SVG 는 JS 에 SVG 이름공간 주소가 들어가 외부 주소 검사(`TemplateSecurityRulesTest`)에 걸려 쓰지 않는다. 정확한 값은 `title`·`.sr-only` 글자로 (본보기: `dashboard/index.js` `level`·`dayBar`, 단계 수 일치는 `DashboardControllerTest#barLevelsMatchBetweenScriptAndCss`)
+- **여러 API 를 부르는 요약 화면**: 칸마다 따로 `silent: true` 로 불러 실패한 칸에만 안내 문구(공통 알림 남발 방지), `Promise.allSettled` 로 [새로고침] 버튼을 다시 켠다. "오늘" 이 필요한 조회는 서버가 준 기준일(`baseDate`)로 계산 — PC 시계와 무관 (본보기: `dashboard/index.js` `loadAll`)
+- **다른 화면에서 조건을 걸어 목록 열기**: 목록 JS 가 시작할 때 `URLSearchParams` 로 허용 값만 받아 검색 칸에 반영하고, [초기화] 때 주소의 그 조건도 `history.replaceState` 로 지운다. 숫자를 세어 보여 준 화면과 같은 기준이 되게(예: 날짜 무관 미확정 수 → 기간 비움) (본보기: `orders.js` `applyStatusParam`·`?customerId=`, `inventories.js` `?belowSafety=true`)
 - **화면 컨트롤러에서 "대상 없음"**: `BusinessException` 은 화면 요청에서 500 이 되므로 `ResponseStatusException(NOT_FOUND)` 으로 바꿔 공통 404 오류 화면으로 (본보기: `SalesOrderPageController.statementPage`)
 - DOM: `createElement` + `textContent` 만 (`innerHTML` 금지). 이벤트는 `addEventListener` (인라인 금지)
 - 대화상자: 브라우저 기본 `<dialog class="dialog">`(넓게: `.dialog-wide`) + `showModal()`, 닫기 버튼 `data-dialog-close` (`ui.bindDialogClose()`)

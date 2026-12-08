@@ -4,6 +4,8 @@
  * - 목록: GET /api/v1/sales-orders (검색어·기간·상태·거래처·정렬, 페이지) → 응답의 confirmedTotal·draftTotal 로 위쪽 합계
  * - 기간 기본값: 이번 달 1일 ~ 말일 (브라우저 날짜). 서버는 기간 1년 초과·시작일 > 종료일을 400 으로 막는다
  * - 주소에 ?customerId= 가 있으면 그 거래처만 — [전체 거래처 보기] 로 해제 (거래처 이름은 거래처 상세 API 로 표시)
+ * - 주소에 ?status=DRAFT 등이 있으면 그 상태만, 기간은 비워 전체 날짜 — 대시보드 "미확정 판매" 카드(날짜 무관 건수)와 같은 목록 (T07-02).
+ *   [초기화] 하면 주소의 ?status= 도 지운다
  * - 줄을 누르거나 판매번호 링크로 상세 화면(/sales-orders/{id})에 간다
  *
  * 보안: 문구는 모두 textContent / createElement (innerHTML 금지).
@@ -21,6 +23,8 @@
     /** 주소의 거래처 ID (숫자만 받는다) */
     const params = new URLSearchParams(window.location.search);
     const customerParam = /^\d+$/.test(params.get('customerId') || '') ? params.get('customerId') : '';
+    /** 주소의 상태 (허용 값만 받는다 — 그 밖의 값은 무시) */
+    const statusParam = Object.hasOwn(STATUS, params.get('status') || '') ? params.get('status') : '';
 
     const state = { page: 0, size: 20, keyword: '', from: '', to: '', status: '', sort: 'orderDate,desc', customerId: customerParam };
 
@@ -143,6 +147,30 @@
         return true;
     }
 
+    /**
+     * 주소의 ?status= 를 검색 칸에 반영한다. 기간은 비운다 — 대시보드의 미확정 건수는 날짜 무관 전체이므로
+     * 같은 숫자가 보이게. 상태 조건이 없으면 아무것도 하지 않는다.
+     */
+    function applyStatusParam() {
+        if (!statusParam) {
+            return;
+        }
+        $('search-status').value = statusParam;
+        $('search-from').value = '';
+        $('search-to').value = '';
+    }
+
+    /** 주소에서 ?status= 만 지운다 (거래처 조건 ?customerId= 는 남김) */
+    function removeStatusParam() {
+        const next = new URLSearchParams(window.location.search);
+        if (!next.has('status')) {
+            return;
+        }
+        next.delete('status');
+        const query = next.toString();
+        window.history.replaceState(null, '', window.location.pathname + (query ? '?' + query : ''));
+    }
+
     // ===== 이벤트 연결 =====
 
     $('order-search').addEventListener('submit', (event) => {
@@ -153,6 +181,7 @@
     });
     $('search-reset').addEventListener('click', () => {
         $('order-search').reset();
+        removeStatusParam();
         setDefaultPeriod();
         applySearchForm();
         load();
@@ -178,6 +207,7 @@
     // ===== 시작 =====
 
     setDefaultPeriod();
+    applyStatusParam();
     applySearchForm();
     renderCustomerFilter();
     load();

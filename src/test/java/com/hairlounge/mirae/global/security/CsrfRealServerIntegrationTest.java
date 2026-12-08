@@ -427,6 +427,37 @@ class CsrfRealServerIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT quantity FROM inventory WHERE sku_id = ?", Integer.class, skuId)).isEqualTo(10);
     }
 
+    @Test
+    @DisplayName("대시보드 화면 흐름(T07-02): 일반 사용자 화면 → 요약·일별 30일·상품/거래처 TOP5·재고 부족·서버 상태 조회 200(관리자 칸 없음, CSRF 쿠키 유지) → 카드 이동 목록 200 / 관리자 화면·요약에는 계정 점검 칸")
+    void dashboardPageFlow() throws Exception {
+        // 대시보드는 조회만 한다 (변경 요청 없음) — 화면을 연 쿠키로 화면 JS 가 부르는 조회가 모두 통과하는지, 관리자 칸이 역할별인지 확인
+        Browser user = loggedInBrowser(false, UserRole.USER);
+        HttpResponse<String> page = user.get("/dashboard");
+        assertThat(page.statusCode()).isEqualTo(200);
+        assertThat(page.body()).contains("id=\"daily-chart\"").doesNotContain("id=\"admin-todo\"");
+        String csrfBefore = user.cookie("XSRF-TOKEN");
+
+        HttpResponse<String> summary = user.get("/api/v1/dashboard-summaries/current");
+        assertThat(summary.statusCode()).as(summary.body()).isEqualTo(200);
+        assertThat(summary.body()).contains("\"lowStockCount\"").doesNotContain("lockedUserCount").doesNotContain("inactiveUserCount");
+        java.time.LocalDate to = java.time.LocalDate.parse(find(Pattern.compile("\"baseDate\":\"([0-9-]+)\""), summary.body()));
+        HttpResponse<String> daily = user.get("/api/v1/sales-statistics?groupBy=day&from=" + to.minusDays(29) + "&to=" + to);
+        assertThat(daily.statusCode()).as(daily.body()).isEqualTo(200);
+        assertThat(Pattern.compile("\"key\":").matcher(daily.body()).results().count()).isEqualTo(30);
+        assertThat(user.get("/api/v1/sales-statistics?groupBy=product").statusCode()).isEqualTo(200);
+        assertThat(user.get("/api/v1/sales-statistics?groupBy=customer").statusCode()).isEqualTo(200);
+        assertThat(user.get("/api/v1/inventories?belowSafety=true&sort=quantity,asc&page=0&size=10").statusCode()).isEqualTo(200);
+        assertThat(user.get("/actuator/health").statusCode()).isIn(200, 503);
+        assertThat(user.cookie("XSRF-TOKEN")).isEqualTo(csrfBefore);
+        // 카드를 눌러 가는 목록 화면
+        assertThat(user.get("/sales-orders?status=DRAFT").statusCode()).isEqualTo(200);
+        assertThat(user.get("/inventories?belowSafety=true").statusCode()).isEqualTo(200);
+
+        Browser admin = loggedInBrowser(false, UserRole.ADMIN);
+        assertThat(admin.get("/dashboard").body()).contains("id=\"admin-todo\"");
+        assertThat(admin.get("/api/v1/dashboard-summaries/current").body()).contains("\"lockedUserCount\"").contains("\"inactiveUserCount\"");
+    }
+
     /** 영문 대문자 5자 카테고리 코드 (기본 카테고리는 3자라 겹치지 않음) */
     private static String randomCategoryCode() {
         StringBuilder code = new StringBuilder("Z");

@@ -1,11 +1,16 @@
 <!DOCTYPE html>
 <!--/*
-  대시보드 (임시 첫 화면) — T00-06
-  - 지금은 공통 레이아웃 확인용 골격과 "서버 상태" 카드만 있다.
-  - 매출 요약·재고 부족 등 실제 내용은 T07-02 에서 채운다. (docs/menus/M07-dashboard.md)
-  - 서버 상태는 static/js/dashboard/index.js 가 api.js 로 /actuator/health 를 조회해 표시한다.
+  대시보드 (로그인 후 첫 화면) — T00-06 골격, T07-02 내용 (설계: docs/menus/M07-dashboard.md 1·3.2장)
+  - "오늘 무엇을 해야 하는가" 가 먼저 보이도록: 요약 카드 → 일별 매출·재고 부족 → 상위 상품·거래처 → (관리자) 계정 점검·서버 상태
+  - 이 템플릿은 골격만 그리고, 숫자·목록은 static/js/dashboard/index.js 가 REST API 로 채운다 (CLAUDE.md 5.4)
+      GET /api/v1/dashboard-summaries/current  — 요약 카드·관리자 할 일
+      GET /api/v1/sales-statistics             — 일별(최근 30일)·상품별·거래처별 TOP5
+      GET /api/v1/inventories?belowSafety=true — 재고 부족 목록 (재고 화면과 같은 기준)
+      GET /actuator/health                     — 서버 상태
+  - 막대 차트는 라이브러리·SVG 없이 CSS 높이 단계(data-level 0~20, 5% 단위)로 그린다 — CSP(style 속성 금지) 준수
+  - 관리자 할 일 칸은 sec:authorize 로 관리자에게만 그린다 (서버 응답에도 일반 사용자는 해당 값이 없다)
 */-->
-<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<html lang="ko" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
 <head th:replace="~{fragments/layout :: head('대시보드')}"></head>
 <body class="app">
 <header th:replace="~{fragments/layout :: topbar}"></header>
@@ -13,13 +18,95 @@
     <nav th:replace="~{fragments/layout :: sidebar('dashboard')}"></nav>
 
     <main class="app-main">
-        <div class="page-header">
-            <h1 class="page-title">대시보드</h1>
-            <p class="page-desc">오늘 해야 할 일을 한눈에 보는 화면입니다. 매출·재고 요약은 판매·재고 기능이 완성되면 표시됩니다.</p>
+        <div class="page-header page-header-row">
+            <div>
+                <h1 class="page-title">대시보드</h1>
+                <p class="page-desc">오늘 매출과 확정·재고 등 해야 할 일을 한눈에 봅니다. 매출은 <strong>확정한 판매</strong>만, 판매일 기준입니다.</p>
+            </div>
+            <div class="page-header-actions">
+                <span class="dash-base-date" id="dash-base-date" aria-live="polite"></span>
+                <button type="button" class="btn btn-secondary" id="dash-refresh">새로고침</button>
+            </div>
         </div>
 
-        <section class="card-grid">
-            <article class="card" aria-labelledby="server-status-title">
+        <!--/* 요약 카드 — 미확정·재고 부족은 눌러서 조건이 걸린 목록으로 이동 (목록의 개수와 같은 기준) */-->
+        <section class="kpi-grid" aria-label="요약">
+            <article class="card kpi-card">
+                <h2 class="kpi-label">오늘 매출</h2>
+                <strong class="kpi-value" id="kpi-today-sales">-</strong>
+                <span class="kpi-sub" id="kpi-today-count"></span>
+            </article>
+            <article class="card kpi-card">
+                <h2 class="kpi-label">이번 달 매출</h2>
+                <strong class="kpi-value" id="kpi-month-sales">-</strong>
+                <span class="kpi-sub" id="kpi-month-count"></span>
+                <!--/* data-trend: up(▲ 초록) / down(▼ 빨강) / flat — 기호와 글자를 함께 써서 색만으로 구분하지 않는다 */-->
+                <span class="kpi-delta" id="kpi-month-delta" data-trend="flat"></span>
+            </article>
+            <a class="card kpi-card kpi-link" id="kpi-draft-link" th:href="@{/sales-orders(status='DRAFT')}" href="/sales-orders?status=DRAFT">
+                <span class="kpi-label">미확정 판매</span>
+                <strong class="kpi-value" id="kpi-draft-count">-</strong>
+                <span class="kpi-sub">임시 저장 상태 — 확정해야 재고가 빠집니다 →</span>
+            </a>
+            <a class="card kpi-card kpi-link" id="kpi-low-stock-link" th:href="@{/inventories(belowSafety='true')}" href="/inventories?belowSafety=true">
+                <span class="kpi-label">재고 부족</span>
+                <strong class="kpi-value" id="kpi-low-stock-count">-</strong>
+                <span class="kpi-sub">안전재고 미달 옵션 — 발주가 필요합니다 →</span>
+            </a>
+        </section>
+        <div class="alert alert-warning" id="summary-error" role="alert" hidden>요약을 불러오지 못했습니다. [새로고침] 을 눌러 다시 시도해 주세요.</div>
+
+        <div class="dash-grid">
+            <!--/* 일별 매출 — 최근 30일(오늘 포함), 판매 없는 날도 0 막대 */-->
+            <article class="card dash-card" aria-labelledby="daily-title">
+                <h2 class="card-title" id="daily-title">일별 매출 <span class="card-title-sub">최근 30일</span></h2>
+                <p class="dash-caption" id="daily-caption">불러오는 중…</p>
+                <ol class="bar-chart" id="daily-chart" aria-label="최근 30일 일별 매출 막대"></ol>
+                <div class="bar-axis" aria-hidden="true">
+                    <span id="daily-axis-start"></span>
+                    <span id="daily-axis-end"></span>
+                </div>
+            </article>
+
+            <!--/* 재고 부족 — 현재고 적은 순 10개 */-->
+            <article class="card dash-card" aria-labelledby="low-stock-title">
+                <div class="dash-card-head">
+                    <h2 class="card-title" id="low-stock-title">재고 부족</h2>
+                    <a class="dash-more" id="low-stock-more" th:href="@{/inventories(belowSafety='true')}" href="/inventories?belowSafety=true">전체 보기</a>
+                </div>
+                <ul class="rank-list" id="low-stock-list">
+                    <li class="rank-empty">불러오는 중…</li>
+                </ul>
+            </article>
+        </div>
+
+        <div class="dash-grid dash-grid-even">
+            <article class="card dash-card" aria-labelledby="top-products-title">
+                <h2 class="card-title" id="top-products-title">이번 달 상위 상품 <span class="card-title-sub">TOP 5 · 옵션 합산</span></h2>
+                <ol class="rank-list" id="top-products">
+                    <li class="rank-empty">불러오는 중…</li>
+                </ol>
+            </article>
+            <article class="card dash-card" aria-labelledby="top-customers-title">
+                <h2 class="card-title" id="top-customers-title">이번 달 상위 거래처 <span class="card-title-sub">TOP 5</span></h2>
+                <ol class="rank-list" id="top-customers">
+                    <li class="rank-empty">불러오는 중…</li>
+                </ol>
+            </article>
+        </div>
+
+        <div class="dash-grid dash-grid-even">
+            <!--/* 관리자 할 일 — 관리자에게만 그린다 (ISMS A-4 잠금, A-12 장기 미접속 점검) */-->
+            <article class="card dash-card" id="admin-todo" sec:authorize="hasRole('ADMIN')" aria-labelledby="admin-todo-title">
+                <h2 class="card-title" id="admin-todo-title">계정 점검 <span class="card-title-sub">관리자</span></h2>
+                <dl class="todo-list">
+                    <div><dt>잠긴 계정</dt><dd id="admin-locked">-</dd></div>
+                    <div><dt>90일 이상 미접속 (사용 중 계정)</dt><dd id="admin-inactive">-</dd></div>
+                </dl>
+                <a class="btn btn-secondary btn-sm" th:href="@{/admin/users}" href="/admin/users">사용자 관리로 이동</a>
+            </article>
+
+            <article class="card dash-card" aria-labelledby="server-status-title">
                 <h2 class="card-title" id="server-status-title">서버 상태</h2>
                 <!--/* data-state: checking → up / down. 문구·색은 index.js 가 바꾼다. */-->
                 <p class="status" id="server-status" data-state="checking">
@@ -29,17 +116,7 @@
                 <p class="card-desc">데이터베이스와 Redis 연결 상태를 함께 확인합니다.</p>
                 <button type="button" class="btn btn-secondary btn-sm" id="server-status-refresh">다시 확인</button>
             </article>
-
-            <article class="card">
-                <h2 class="card-title">준비 중인 기능</h2>
-                <ul class="plain-list">
-                    <li>로그인 · 사용자 관리</li>
-                    <li>상품 · 거래처 관리</li>
-                    <li>재고 · 판매 관리</li>
-                </ul>
-                <p class="card-desc">기능이 완성되는 대로 왼쪽 메뉴가 열립니다.</p>
-            </article>
-        </section>
+        </div>
     </main>
 </div>
 

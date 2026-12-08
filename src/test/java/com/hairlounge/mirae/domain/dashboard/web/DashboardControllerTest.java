@@ -14,6 +14,10 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.matchesPattern;
@@ -25,7 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
 /**
- * {@link DashboardController} 와 공통 레이아웃(fragments/layout.html) 렌더링 테스트. (T00-06)
+ * {@link DashboardController} 와 공통 레이아웃(fragments/layout.html) 렌더링 테스트. (T00-06, T07-02 대시보드 골격)
  *
  * <p>대시보드 화면을 통해 공통 레이아웃이 의도대로 조립되는지 확인한다.</p>
  * <ul>
@@ -98,7 +102,7 @@ class DashboardControllerTest {
     void adminMenuHiddenForUser() throws Exception {
         mockMvc.perform(get("/dashboard"))
                 .andExpect(status().isOk())
-                // 대시보드 본문("준비 중인 기능")에도 "사용자 관리" 문구가 있으므로 메뉴 영역의 고유 표시로 확인한다
+                // 메뉴 영역의 고유 표시로 확인한다 (본문 문구와 겹치지 않게 — S-038)
                 .andExpect(content().string(allOf(
                         not(containsString(ADMIN_MENU_SECTION)),
                         not(containsString("감사 로그")),
@@ -115,6 +119,69 @@ class DashboardControllerTest {
                         containsString(ADMIN_MENU_SECTION),
                         containsString("감사 로그"),
                         containsString("접속 기록"))));
+    }
+
+    @Test
+    @WithMockUser(roles = "USER")
+    @DisplayName("대시보드 골격(T07-02): 요약 카드 4개·일별 차트·재고 부족·TOP5·서버 상태 자리, 카드는 조건이 걸린 목록으로 링크, 공통 도우미(ui.js)가 화면 스크립트보다 앞, 임시 카드 없음")
+    void dashboardSkeleton() throws Exception {
+        mockMvc.perform(get("/dashboard"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(allOf(
+                        containsString("id=\"kpi-today-sales\""),
+                        containsString("id=\"kpi-month-sales\""),
+                        containsString("id=\"kpi-month-delta\""),
+                        containsString("id=\"kpi-draft-count\""),
+                        containsString("id=\"kpi-low-stock-count\""),
+                        containsString("id=\"dash-refresh\""),
+                        containsString("id=\"daily-chart\""),
+                        containsString("id=\"low-stock-list\""),
+                        containsString("id=\"top-products\""),
+                        containsString("id=\"top-customers\""),
+                        containsString("id=\"server-status\""),
+                        // 미확정 → 판매 목록(임시 저장만), 재고 부족 → 재고 현황(미달만) — 목록 JS 가 이 주소 조건을 읽는다 (속성 순서 무관, S-039)
+                        matchesPattern("(?s).*<a(?=[^>]*id=\"kpi-draft-link\")[^>]*href=\"/sales-orders\\?status=DRAFT\".*"),
+                        matchesPattern("(?s).*<a(?=[^>]*id=\"kpi-low-stock-link\")[^>]*href=\"/inventories\\?belowSafety=true\".*"),
+                        matchesPattern("(?s).*src=\"/js/common/ui\\.js\".*src=\"/js/dashboard/index\\.js\".*"),
+                        not(containsString("준비 중인 기능")))));
+    }
+
+    @Test
+    @WithMockUser(roles = "USER")
+    @DisplayName("일반 사용자 대시보드에는 계정 점검 칸(잠긴·90일 미접속)과 사용자 관리 링크가 아예 없다")
+    void adminTodoHiddenForUser() throws Exception {
+        mockMvc.perform(get("/dashboard"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(allOf(
+                        not(containsString("id=\"admin-todo\"")),
+                        not(containsString("id=\"admin-locked\"")),
+                        not(containsString("id=\"admin-inactive\"")),
+                        not(containsString("href=\"/admin/users\"")))));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    @DisplayName("관리자 대시보드에는 계정 점검 칸(잠긴·90일 미접속)과 사용자 관리 이동 버튼이 있다")
+    void adminTodoVisibleForAdmin() throws Exception {
+        mockMvc.perform(get("/dashboard"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(allOf(
+                        containsString("id=\"admin-todo\""),
+                        containsString("id=\"admin-locked\""),
+                        containsString("id=\"admin-inactive\""),
+                        containsString("사용자 관리로 이동"))));
+    }
+
+    @Test
+    @DisplayName("막대 단계: 화면 JS 의 단계 수(LEVELS = 20)와 CSS 의 data-level 0~20 규칙(5% 단위)이 맞는다 — CSP 로 style 속성 대신 단계 규칙을 쓰므로")
+    void barLevelsMatchBetweenScriptAndCss() throws Exception {
+        String js = Files.readString(Path.of("src/main/resources/static/js/dashboard/index.js"));
+        String css = Files.readString(Path.of("src/main/resources/static/css/app.css"));
+        assertThat(js).contains("const LEVELS = 20;");
+        for (int i = 0; i <= 20; i++) {
+            assertThat(css).contains("[data-level=\"" + i + "\"] { --level: " + (i * 5) + "%; }");
+        }
+        assertThat(css).doesNotContain("[data-level=\"21\"]");
     }
 
     @Test
