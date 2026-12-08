@@ -86,18 +86,18 @@ GET /api/v1/products?keyword=파마&categoryId=1&status=ON_SALE&page=0&size=20&s
 | POST | `/customers` | 거래처 등록 (코드 자동 채번 `C-0001`, 사업자번호 중복 409) — T04-01 | 201 | 로그인 |
 | PUT | `/customers/{customerId}` | 거래처 전체 수정 (코드·상태 제외, 보내지 않은 항목은 지워짐) — T04-02 | 200 | 로그인 |
 | PATCH | `/customers/{customerId}` | 상태 변경 `{"status":"INACTIVE"}` / `ACTIVE` — T04-02 | 200 | ADMIN (URL 규칙 + `@PreAuthorize`) |
-| DELETE | `/customers/{customerId}` | 거래처 삭제(논리) — T04-02, 판매 이력 확인(409 `CUSTOMER_HAS_ORDERS`)은 판매 테이블 생성 후 | 204 | ADMIN (URL 규칙 + `@PreAuthorize`) |
-| GET | `/customers/{customerId}/sales-orders` | 거래처별 판매 이력 | 200 | 로그인 |
+| DELETE | `/customers/{customerId}` | 거래처 삭제(논리) — T04-02, 판매 이력(임시 저장·취소 포함) 있으면 409 `CUSTOMER_HAS_ORDERS` — T06-02 | 204 | ADMIN (URL 규칙 + `@PreAuthorize`) |
+| GET | ~~`/customers/{customerId}/sales-orders`~~ | 거래처별 판매 이력 — **만들지 않음**: `GET /sales-orders?customerId=` 로 조회 (T06-02 사용자 결정) | — | — |
 
 ### 판매 (M05)
 | 메서드 | URI | 설명 | 성공 | 권한 |
 |---|---|---|---|---|
-| GET | `/sales-orders` | 판매 목록 (기간/거래처/상태) | 200 | 로그인 |
-| GET | `/sales-orders/{orderId}` | 판매 상세(품목 포함) | 200 | 로그인 |
+| GET | `/sales-orders` | 판매 목록 — T06-02: `keyword`·`customerId`·`status`·`from`·`to`(판매일, 최대 1년)·`sort`=`orderDate`(기본 최신순)·`orderNo`·`totalAmount`. 공통 페이지 응답 + `confirmedTotal`·`draftTotal`(조건 전체 합계) — 상세 M05 4.2 | 200 | 로그인 |
+| GET | `/sales-orders/{orderId}` | 판매 상세(품목·처리자 이름 포함) — 404 `SALES_ORDER_NOT_FOUND` (T06-02) | 200 | 로그인 |
 | POST | `/sales-orders` | 판매 등록 (DRAFT) — T06-01: 금액·합계·공급가액·세액은 서버 계산(요청 금액 무시), 판매번호 `SO-판매일-0001`, 판매일 1년 전~30일 후, 같은 옵션·같은 단가 줄 합산(단가 다르면 400), 단가 비우면 판매가. 404 거래처·옵션 없음 / 409 `CUSTOMER_INACTIVE`·`PRODUCT_SKU_STOPPED` (줄 위치는 `errors[].field` = `items[n].skuId`) — 상세 `docs/menus/M05-sales.md` 4.1 | 201 | 로그인 |
-| PUT | `/sales-orders/{orderId}` | 판매 수정 (DRAFT만) | 200 | 로그인 |
+| PUT | `/sales-orders/{orderId}` | 판매 수정 (DRAFT만, 전체 교체, 판매번호 유지, 규칙은 등록과 같음) — 409 `INVALID_ORDER_STATUS` (T06-02) | 200 | 로그인 |
 | PATCH | `/sales-orders/{orderId}` | 상태 변경 `{"status":"CONFIRMED"}` / `{"status":"CANCELED","cancelReason":"..."}` | 200 | 로그인 |
-| DELETE | `/sales-orders/{orderId}` | 판매 삭제 (DRAFT만) | 204 | 로그인 |
+| DELETE | `/sales-orders/{orderId}` | 판매 삭제 (DRAFT만, 품목 함께) — 409 `INVALID_ORDER_STATUS` (T06-02) | 204 | 로그인 |
 
 ### 재고 (M06)
 | 메서드 | URI | 설명 | 성공 | 권한 |

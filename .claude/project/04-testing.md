@@ -1,6 +1,6 @@
 # 04. 테스트 작성 기준
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T06-01 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T06-02 완료 시점)
 > **언제 읽나**: 테스트를 쓰기 전 (매 기능 개발)
 > **언제 고치나**: 테스트 방식·본보기·주의점이 바뀔 때 — 코드와 같은 커밋에서. 목차: [README.md](README.md) · 갱신 규칙: [../harness/maintenance.md](../harness/maintenance.md)
 
@@ -16,6 +16,8 @@
 | Redis 구현 | `@DataRedisTest(properties = "spring.data.redis.database=15")` | `RedisSessionStoreTest` | 고유 접두어 키, 종료 시 삭제, `FLUSHDB`/`FLUSHALL` 금지 |
 
 - **동시성 확인**(채번 등): 테스트 메서드에 `@Transactional(propagation = NOT_SUPPORTED)` 를 붙여 테스트 트랜잭션 밖에서 여러 스레드가 Mapper 를 부르게 하고(호출마다 커밋), 결과가 겹치지 않는지 확인 → 커밋된 행은 `finally` 에서 직접 지운다. 날짜·코드는 먼 미래·무작위로 (본보기: `DocSequenceMapperTest#concurrentIssuesNeverCollide`)
+- **잠금 대기 확인**(동시 수정·확정): 다른 스레드가 `TransactionTemplate` 안에서 행을 `FOR UPDATE` 로 잠그고 상태를 바꾼 채 잠시 머무는 동안 API 를 호출 → 응답이 커밋 뒤의 상태로 판단(409)되고 일정 시간 이상 기다렸는지 확인. 잠금(`FOR UPDATE`)을 빼면 옛 상태를 읽어 다르게 응답하므로 잠금이 진짜 필요함이 드러난다 (본보기: `SalesOrderIntegrationTest#deleteWaitsForConcurrentConfirm`)
+- **응답을 상세 조회가 만드는 서비스**(등록·수정 → `queryService.detail`): 단위 테스트는 상세 조회를 Mock 으로 두고 계산 결과를 **Mapper 에 넘긴 값**(`ArgumentCaptor`)으로 확인한다 (본보기: `SalesOrderCommandServiceTest#savedItems`)
 - PostgreSQL JDBC 는 `SMALLINT` 를 `Integer` 로 돌려준다 — `JdbcTemplate` 결과를 비교할 때 `short` 로 기대하지 않는다 (T06-01)
 - 메서드명은 영문, `@DisplayName` 은 한글로 의도·기대 결과
 - **테스트를 삭제·`@Disabled`·단언 약화로 통과시키지 않는다.** 기존 테스트 기대값이 의도적으로 바뀌면(예: 404 → 200) 이유를 작업 기록에 적고 더 엄격하게 바꾼다

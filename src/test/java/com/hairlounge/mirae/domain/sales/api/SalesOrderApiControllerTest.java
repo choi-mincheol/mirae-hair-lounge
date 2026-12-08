@@ -5,8 +5,13 @@ import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
 import com.hairlounge.mirae.domain.sales.domain.SalesOrderStatus;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderCreateRequest;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderItemResponse;
+import com.hairlounge.mirae.domain.sales.dto.SalesOrderPageResponse;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderResponse;
+import com.hairlounge.mirae.domain.sales.dto.SalesOrderSummaryResponse;
+import com.hairlounge.mirae.domain.sales.dto.SalesOrderUpdateRequest;
 import com.hairlounge.mirae.domain.sales.service.SalesOrderCommandService;
+import com.hairlounge.mirae.domain.sales.service.SalesOrderQueryService;
+import com.hairlounge.mirae.global.common.PageRequest;
 import com.hairlounge.mirae.domain.user.domain.UserRole;
 import com.hairlounge.mirae.global.config.AuthConfig;
 import com.hairlounge.mirae.global.config.SecurityConfig;
@@ -28,24 +33,32 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * {@link SalesOrderApiController} 테스트 — 판매 등록 201 + Location, 입력 검증, 권한·CSRF, 업무 오류 형식 (T06-01).
+ * {@link SalesOrderApiController} 테스트 — 판매 등록 201 + Location, 입력 검증, 권한·CSRF, 업무 오류 형식 (T06-01),
+ * 목록(합계 포함)·상세·수정·삭제 (T06-02).
  * ({@code @WebMvcTest} + 실제 SecurityConfig — 서비스는 Mock)
  */
 @WebMvcTest(SalesOrderApiController.class)
@@ -62,6 +75,8 @@ class SalesOrderApiControllerTest {
 
     @MockitoBean
     private SalesOrderCommandService commandService;
+    @MockitoBean
+    private SalesOrderQueryService queryService;
     @MockitoBean
     private AuthSessionService authSessionService;
 
@@ -163,9 +178,157 @@ class SalesOrderApiControllerTest {
         verifyNoInteractions(commandService);
     }
 
+    // ===== 목록 · 상세 (T06-02) =====
+
+    @Test
+    @DisplayName("목록: 조건·페이지·정렬을 서비스에 넘기고, 공통 페이지 응답 + 확정 합계·임시 저장 합계를 돌려준다")
+    void list() throws Exception {
+        SalesOrderSummaryResponse row = new SalesOrderSummaryResponse(101L, "SO-20261208-0003", LocalDate.of(2026, 12, 8),
+                SalesOrderStatus.CONFIRMED, 3L, "C-0003", "헤어살롱 봄", new BigDecimal("345000"), 2, "홍길동",
+                OffsetDateTime.of(2026, 12, 8, 1, 0, 0, 0, ZoneOffset.UTC));
+        given(queryService.search(any(), any(), any(), any(), any(), any(), any())).willReturn(new SalesOrderPageResponse(
+                List.of(row), 1, 10, 11, 2, new BigDecimal("1250000"), new BigDecimal("90000")));
+
+        mockMvc.perform(get(URL).with(authentication(as(UserRole.USER)))
+                        .param("keyword", "봄").param("customerId", "3").param("status", "CONFIRMED")
+                        .param("from", "2026-12-01").param("to", "2026-12-31")
+                        .param("page", "1").param("size", "10").param("sort", "totalAmount,desc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].orderNo").value("SO-20261208-0003"))
+                .andExpect(jsonPath("$.content[0].itemCount").value(2))
+                .andExpect(jsonPath("$.content[0].createdByName").value("홍길동"))
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.size").value(10))
+                .andExpect(jsonPath("$.totalElements").value(11))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.confirmedTotal").value(1250000))
+                .andExpect(jsonPath("$.draftTotal").value(90000));
+        verify(queryService).search("봄", 3L, SalesOrderStatus.CONFIRMED, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31),
+                new PageRequest(1, 10), "totalAmount,desc");
+    }
+
+    @Test
+    @DisplayName("목록 조건 없음 → 기본 page 0·size 20, 나머지 null 로 서비스 호출")
+    void listDefaults() throws Exception {
+        given(queryService.search(any(), any(), any(), any(), any(), any(), any())).willReturn(
+                new SalesOrderPageResponse(List.of(), 0, 20, 0, 0, BigDecimal.ZERO, BigDecimal.ZERO));
+
+        mockMvc.perform(get(URL).with(authentication(as(UserRole.USER))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isEmpty())
+                .andExpect(jsonPath("$.confirmedTotal").value(0));
+        verify(queryService).search(isNull(), isNull(), isNull(), isNull(), isNull(), eq(new PageRequest(0, 20)), isNull());
+    }
+
+    @Test
+    @DisplayName("목록 입력 오류 400: 없는 상태값, 날짜 형식, size 101, page −1, 검색어 51자 — 서비스 호출 안 함")
+    void listValidation() throws Exception {
+        String[][] params = {{"status", "DONE"}, {"from", "2026/12/01"}, {"size", "101"}, {"page", "-1"}, {"keyword", "가".repeat(51)},
+                {"customerId", "abc"}};
+        for (String[] p : params) {
+            mockMvc.perform(get(URL).with(authentication(as(UserRole.USER))).param(p[0], p[1]))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+        }
+        verifyNoInteractions(queryService);
+    }
+
+    @Test
+    @DisplayName("상세: 200 + 처리자·품목 / 없으면 404 SALES_ORDER_NOT_FOUND")
+    void detail() throws Exception {
+        given(queryService.detail(101L)).willReturn(created());
+        given(queryService.detail(999L)).willThrow(new BusinessException(ErrorCode.SALES_ORDER_NOT_FOUND));
+
+        mockMvc.perform(get(URL + "/101").with(authentication(as(UserRole.USER))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.orderNo").value("SO-20261208-0003"))
+                .andExpect(jsonPath("$.createdByName").value("홍길동"))
+                .andExpect(jsonPath("$.confirmedAt").doesNotExist())
+                .andExpect(jsonPath("$.items.length()").value(2));
+        mockMvc.perform(get(URL + "/999").with(authentication(as(UserRole.USER))))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("SALES_ORDER_NOT_FOUND"));
+    }
+
+    // ===== 수정 · 삭제 (T06-02) =====
+
+    @Test
+    @DisplayName("수정: 일반 사용자도 200 + 수정된 상세, 수정자는 로그인 사용자 / 확정 건 409 INVALID_ORDER_STATUS")
+    void update() throws Exception {
+        given(commandService.update(eq(1L), eq(101L), any())).willReturn(created());
+        given(commandService.update(eq(1L), eq(102L), any()))
+                .willThrow(new BusinessException(ErrorCode.INVALID_ORDER_STATUS, "확정·취소된 판매는 수정할 수 없습니다."));
+
+        mockMvc.perform(put(URL + "/101").with(csrf()).with(authentication(as(UserRole.USER)))
+                        .contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.orderId").value(101));
+        ArgumentCaptor<SalesOrderUpdateRequest> request = ArgumentCaptor.forClass(SalesOrderUpdateRequest.class);
+        verify(commandService).update(eq(1L), eq(101L), request.capture());
+        assertThat(request.getValue().customerId()).isEqualTo(3L);
+        assertThat(request.getValue().items()).hasSize(2);
+
+        mockMvc.perform(put(URL + "/102").with(csrf()).with(authentication(as(UserRole.USER)))
+                        .contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_ORDER_STATUS"))
+                .andExpect(jsonPath("$.detail").value("확정·취소된 판매는 수정할 수 없습니다."));
+    }
+
+    @Test
+    @DisplayName("수정 입력 검증은 등록과 같다 — 거래처·품목 누락, 수량 0 → 400 (서비스 호출 안 함)")
+    void updateValidation() throws Exception {
+        String[][] cases = {
+                {"{\"orderDate\":\"2026-12-08\",\"items\":[{\"skuId\":15,\"quantity\":1}]}", "customerId"},
+                {"{\"customerId\":3,\"orderDate\":\"2026-12-08\",\"items\":[]}", "items"},
+                {"{\"customerId\":3,\"orderDate\":\"2026-12-08\",\"items\":[{\"skuId\":15,\"quantity\":0}]}", "items[0].quantity"},
+        };
+        for (String[] c : cases) {
+            mockMvc.perform(put(URL + "/101").with(csrf()).with(authentication(as(UserRole.USER)))
+                            .contentType(MediaType.APPLICATION_JSON).content(c[0]))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].field").value(c[1]));
+        }
+        verifyNoInteractions(commandService);
+    }
+
+    @Test
+    @DisplayName("삭제: 204 / 확정 건 409 INVALID_ORDER_STATUS / 없는 판매 404")
+    void deleteOrder() throws Exception {
+        willThrow(new BusinessException(ErrorCode.INVALID_ORDER_STATUS, "확정·취소된 판매는 삭제할 수 없습니다. 확정 건은 취소해 주세요."))
+                .given(commandService).delete(1L, 102L);
+        willThrow(new BusinessException(ErrorCode.SALES_ORDER_NOT_FOUND)).given(commandService).delete(1L, 999L);
+
+        mockMvc.perform(delete(URL + "/101").with(csrf()).with(authentication(as(UserRole.USER))))
+                .andExpect(status().isNoContent());
+        verify(commandService).delete(1L, 101L);
+        mockMvc.perform(delete(URL + "/102").with(csrf()).with(authentication(as(UserRole.USER))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_ORDER_STATUS"));
+        mockMvc.perform(delete(URL + "/999").with(csrf()).with(authentication(as(UserRole.USER))))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("목록·상세·수정·삭제 비로그인 401 / 수정·삭제 CSRF 토큰 없음 403 — 서비스 호출 안 함")
+    void anonymousAndCsrfForCrud() throws Exception {
+        mockMvc.perform(get(URL)).andExpect(status().isUnauthorized());
+        mockMvc.perform(get(URL + "/101")).andExpect(status().isUnauthorized());
+        mockMvc.perform(put(URL + "/101").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(delete(URL + "/101").with(csrf())).andExpect(status().isUnauthorized());
+        mockMvc.perform(put(URL + "/101").with(authentication(as(UserRole.ADMIN)))
+                        .contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete(URL + "/101").with(authentication(as(UserRole.ADMIN)))).andExpect(status().isForbidden());
+        verifyNoInteractions(commandService, queryService);
+    }
+
     private static SalesOrderResponse created() {
+        OffsetDateTime at = OffsetDateTime.of(2026, 12, 8, 1, 0, 0, 0, ZoneOffset.UTC);
         return new SalesOrderResponse(101L, "SO-20261208-0003", SalesOrderStatus.DRAFT, 3L, "C-0003", "헤어살롱 봄",
                 LocalDate.of(2026, 12, 8), new BigDecimal("345000"), new BigDecimal("313636"), new BigDecimal("31364"), "오후 납품",
+                at, "홍길동", at, null, null, null, null, null,
                 List.of(new SalesOrderItemResponse(1, 15L, "DYE-001-01", "OO 염모제", "6N", "100ml", "BOTTLE", 10,
                                 new BigDecimal("9000"), new BigDecimal("9000"), new BigDecimal("90000")),
                         new SalesOrderItemResponse(2, 22L, "SCI-001-01", "커트 가위", null, "6인치", "EA", 3,

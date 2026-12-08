@@ -8,6 +8,7 @@ import com.hairlounge.mirae.domain.customer.dto.CustomerUpdateRequest;
 import com.hairlounge.mirae.domain.customer.mapper.CustomerInsertParam;
 import com.hairlounge.mirae.domain.customer.mapper.CustomerMapper;
 import com.hairlounge.mirae.domain.customer.mapper.CustomerValues;
+import com.hairlounge.mirae.domain.sales.service.SalesOrderQueryService;
 import com.hairlounge.mirae.global.error.BusinessException;
 import com.hairlounge.mirae.global.error.ErrorCode;
 import org.slf4j.Logger;
@@ -37,7 +38,7 @@ import java.time.OffsetDateTime;
  *   <li>수정은 전체 수정(PUT) — 코드·상태는 바꾸지 않는다. 로그인 사용자 누구나</li>
  *   <li>상태 변경(비활성/활성)·삭제는 관리자. 없거나 삭제된 거래처는 404 {@code CUSTOMER_NOT_FOUND}</li>
  *   <li>삭제는 논리 삭제 — 코드는 남아 다시 쓰이지 않고, 사업자번호는 다른 거래처가 다시 쓸 수 있다.
- *       판매 이력이 있으면 삭제 불가(409 {@code CUSTOMER_HAS_ORDERS})는 판매 테이블이 생기는 T06 에서 붙인다</li>
+ *       판매 이력(임시 저장·취소 포함)이 있으면 삭제 불가 409 {@code CUSTOMER_HAS_ORDERS} — 비활성을 권한다 (T06-02)</li>
  * </ul>
  *
  * <p>감사 로그는 T08-01 에서 연결한다 — 지금은 애플리케이션 로그에 누가 무엇을 했는지 남긴다 (개인정보 없이).</p>
@@ -56,11 +57,14 @@ public class CustomerCommandService {
 
     private final CustomerMapper customerMapper;
     private final CustomerQueryService queryService;
+    private final SalesOrderQueryService salesOrderQueryService;
     private final Clock clock;
 
-    public CustomerCommandService(CustomerMapper customerMapper, CustomerQueryService queryService, Clock clock) {
+    public CustomerCommandService(CustomerMapper customerMapper, CustomerQueryService queryService,
+                                  SalesOrderQueryService salesOrderQueryService, Clock clock) {
         this.customerMapper = customerMapper;
         this.queryService = queryService;
+        this.salesOrderQueryService = salesOrderQueryService;
         this.clock = clock;
     }
 
@@ -132,10 +136,14 @@ public class CustomerCommandService {
     /**
      * 거래처를 논리 삭제한다 (관리자).
      *
-     * @throws BusinessException 404 {@code CUSTOMER_NOT_FOUND}
+     * @throws BusinessException 404 {@code CUSTOMER_NOT_FOUND} / 409 {@code CUSTOMER_HAS_ORDERS} 판매 이력 있음
      */
     public void delete(long actorId, long customerId) {
-        // TODO(T06): 판매 이력이 있으면 409 CUSTOMER_HAS_ORDERS (비활성 권장) — 판매 테이블 생성 후
+        // 판매 이력이 있는 거래처는 지우지 않는다 — 판매·명세서가 거래처를 가리키므로 비활성으로 거래만 멈춘다 (T06-02)
+        // 판매 테이블은 판매 도메인 서비스로 확인한다 (다른 도메인 Mapper 를 직접 쓰지 않는다)
+        if (salesOrderQueryService.existsByCustomer(customerId)) {
+            throw new BusinessException(ErrorCode.CUSTOMER_HAS_ORDERS);
+        }
         if (customerMapper.softDelete(customerId, now(), actorId) == 0) {
             throw new BusinessException(ErrorCode.CUSTOMER_NOT_FOUND);
         }

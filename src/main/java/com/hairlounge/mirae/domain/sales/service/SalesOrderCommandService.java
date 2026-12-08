@@ -9,9 +9,10 @@ import com.hairlounge.mirae.domain.product.service.ProductQueryService;
 import com.hairlounge.mirae.domain.sales.domain.DocSequenceType;
 import com.hairlounge.mirae.domain.sales.domain.SalesOrderStatus;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderCreateRequest;
+import com.hairlounge.mirae.domain.sales.dto.SalesOrderInput;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderItemRequest;
-import com.hairlounge.mirae.domain.sales.dto.SalesOrderItemResponse;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderResponse;
+import com.hairlounge.mirae.domain.sales.dto.SalesOrderUpdateRequest;
 import com.hairlounge.mirae.domain.sales.mapper.DocSequenceMapper;
 import com.hairlounge.mirae.domain.sales.mapper.SalesOrderInsertParam;
 import com.hairlounge.mirae.domain.sales.mapper.SalesOrderItemValues;
@@ -39,9 +40,10 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 판매 등록(임시 저장, DRAFT). (T06-01 — F-SAL-01, 설계: docs/menus/M05-sales.md 3·4장, 2026-12-08 사용자 승인 추천안)
+ * 판매 등록(임시 저장, DRAFT)·수정·삭제. (T06-01 — F-SAL-01 등록, T06-02 — F-SAL-03 수정·삭제,
+ * 설계: docs/menus/M05-sales.md 3·4장, 2026-12-08 사용자 승인 추천안)
  *
- * <p><b>등록 규칙</b></p>
+ * <p><b>등록·수정 공통 규칙</b> ({@link #prepare})</p>
  * <ul>
  *   <li>판매일: 오늘(한국 날짜) 기준 1년 전 ~ 30일 후. 벗어나면 400</li>
  *   <li>거래처: 없거나 삭제됨 404 {@code CUSTOMER_NOT_FOUND}, 비활성 409 {@code CUSTOMER_INACTIVE}</li>
@@ -57,6 +59,11 @@ import java.util.Set;
  *       롤백되면 그 번호는 비고 다시 쓰지 않는다)</li>
  *   <li>재고는 건드리지 않는다 — 차감은 확정(T06-03) 때. 확정 때 옵션·거래처 상태와 재고를 다시 검사한다</li>
  * </ul>
+ *
+ * <p><b>수정·삭제</b> (T06-02): 임시 저장(DRAFT) 건만. 판매 행을 잠그고({@code FOR UPDATE}) 상태를 확인한 뒤 바꾼다 —
+ * 같은 판매를 동시에 수정·확정해도 한쪽은 잠금을 기다렸다가 바뀐 상태를 보고 409 를 받는다.
+ * 수정은 전체 교체(품목을 모두 지우고 다시 저장), 판매번호는 바꾸지 않는다(판매일이 바뀌어도 — 2026-12-08 사용자 결정).
+ * 권한은 로그인 사용자 누구나 (설계서 — 본인 건 제한은 취소에만, 2026-12-08 사용자 결정).</p>
  *
  * <p>거래처·옵션 정보는 각 도메인 서비스로 읽는다 (다른 도메인 Mapper 를 직접 쓰지 않는다).</p>
  */
@@ -87,15 +94,17 @@ public class SalesOrderCommandService {
     private final DocSequenceMapper sequenceMapper;
     private final CustomerQueryService customerQueryService;
     private final ProductQueryService productQueryService;
+    private final SalesOrderQueryService queryService;
     private final Clock clock;
 
     public SalesOrderCommandService(SalesOrderMapper orderMapper, DocSequenceMapper sequenceMapper,
                                     CustomerQueryService customerQueryService, ProductQueryService productQueryService,
-                                    Clock clock) {
+                                    SalesOrderQueryService queryService, Clock clock) {
         this.orderMapper = orderMapper;
         this.sequenceMapper = sequenceMapper;
         this.customerQueryService = customerQueryService;
         this.productQueryService = productQueryService;
+        this.queryService = queryService;
         this.clock = clock;
     }
 
@@ -109,10 +118,74 @@ public class SalesOrderCommandService {
      *                           409 {@code CUSTOMER_INACTIVE}·{@code PRODUCT_SKU_STOPPED}
      */
     public SalesOrderResponse create(long actorId, SalesOrderCreateRequest request) {
-        checkOrderDate(request.orderDate());
-        CustomerSaleInfo customer = orderableCustomer(request.customerId());
-        Map<Long, SkuSaleInfo> skus = orderableSkus(request.items());
-        List<SalesOrderItemValues> items = mergeLines(request.items(), skus);
+        Prepared p = prepare(request);
+        String orderNo = nextOrderNo(request.orderDate());
+        SalesOrderInsertParam param = new SalesOrderInsertParam(orderNo, p.customer().customerId(), request.orderDate(),
+                p.total(), p.supply(), p.vat(), p.memo(), OffsetDateTime.now(clock), actorId);
+        orderMapper.insert(param);
+        long orderId = param.getOrderId();
+        orderMapper.insertItems(orderId, p.items());
+
+        log.info("판매 등록: orderId={}, orderNo={}, customerId={}, items={}, total={}, by={}",
+                orderId, orderNo, p.customer().customerId(), p.items().size(), p.total(), actorId);
+        logPriceChanges(orderId, orderNo, p.items(), actorId);
+        return queryService.detail(orderId);
+    }
+
+    // ===== 수정 · 삭제 (T06-02) =====
+
+    /**
+     * 임시 저장 판매를 전체 수정한다 — 거래처·판매일·메모·품목을 바꾸고 금액을 다시 계산한다. 판매번호는 그대로.
+     *
+     * @return 수정된 판매 상세
+     * @throws BusinessException 404 {@code SALES_ORDER_NOT_FOUND} / 409 {@code INVALID_ORDER_STATUS} 확정·취소 건 /
+     *                           그 밖의 오류는 등록과 같다
+     */
+    public SalesOrderResponse update(long actorId, long orderId, SalesOrderUpdateRequest request) {
+        // 없는 판매·확정 건이 입력 오류(400)보다 먼저 알려지도록 잠금·상태 확인을 앞에 둔다
+        requireDraft(orderId, "확정·취소된 판매는 수정할 수 없습니다.");
+        Prepared p = prepare(request);
+        orderMapper.updateHeader(orderId, p.customer().customerId(), request.orderDate(), p.total(), p.supply(), p.vat(),
+                p.memo(), OffsetDateTime.now(clock), actorId);
+        orderMapper.deleteItems(orderId);
+        orderMapper.insertItems(orderId, p.items());
+
+        log.info("판매 수정: orderId={}, customerId={}, items={}, total={}, by={}",
+                orderId, p.customer().customerId(), p.items().size(), p.total(), actorId);
+        logPriceChanges(orderId, null, p.items(), actorId);
+        return queryService.detail(orderId);
+    }
+
+    /**
+     * 임시 저장 판매를 삭제한다 (물리 삭제 — 품목도 함께).
+     *
+     * @throws BusinessException 404 {@code SALES_ORDER_NOT_FOUND} / 409 {@code INVALID_ORDER_STATUS} 확정·취소 건
+     */
+    public void delete(long actorId, long orderId) {
+        requireDraft(orderId, "확정·취소된 판매는 삭제할 수 없습니다. 확정 건은 취소해 주세요.");
+        orderMapper.deleteDraft(orderId);
+        log.info("판매 삭제(임시 저장): orderId={}, by={}", orderId, actorId);
+    }
+
+    /** 판매 행을 잠그고 DRAFT 인지 확인한다 — 없으면 404, DRAFT 가 아니면 409 (문구는 작업별) */
+    private void requireDraft(long orderId, String notDraftMessage) {
+        SalesOrderStatus status = orderMapper.lockStatus(orderId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.SALES_ORDER_NOT_FOUND));
+        if (status != SalesOrderStatus.DRAFT) {
+            throw new BusinessException(ErrorCode.INVALID_ORDER_STATUS, notDraftMessage);
+        }
+    }
+
+    // ===== 등록·수정 공통 =====
+
+    /**
+     * 등록·수정 요청을 검사하고 저장할 값으로 정리한다 — 판매일 범위 → 거래처 → 옵션 → 같은 옵션 줄 합치기 → 금액 계산.
+     */
+    private Prepared prepare(SalesOrderInput input) {
+        checkOrderDate(input.orderDate());
+        CustomerSaleInfo customer = orderableCustomer(input.customerId());
+        Map<Long, SkuSaleInfo> skus = orderableSkus(input.items());
+        List<SalesOrderItemValues> items = mergeLines(input.items(), skus);
 
         BigDecimal total = items.stream().map(SalesOrderItemValues::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
         if (total.compareTo(MAX_TOTAL) > 0) {
@@ -120,17 +193,11 @@ public class SalesOrderCommandService {
                     List.of(new FieldErrorDetail("items", "합계 금액이 너무 큽니다. 최대 999,999,999,999원까지 등록할 수 있습니다.")));
         }
         BigDecimal supply = supplyAmount(total);
-        BigDecimal vat = total.subtract(supply);
+        return new Prepared(customer, items, total, supply, total.subtract(supply), blankToNull(input.memo()));
+    }
 
-        String orderNo = nextOrderNo(request.orderDate());
-        SalesOrderInsertParam param = new SalesOrderInsertParam(orderNo, customer.customerId(), request.orderDate(), total,
-                supply, vat, blankToNull(request.memo()), OffsetDateTime.now(clock), actorId);
-        orderMapper.insert(param);
-        long orderId = param.getOrderId();
-        orderMapper.insertItems(orderId, items);
-
-        log.info("판매 등록: orderId={}, orderNo={}, customerId={}, items={}, total={}, by={}",
-                orderId, orderNo, customer.customerId(), items.size(), total, actorId);
+    /** 단가를 기준가와 다르게 입력한 줄을 기록한다 (orderNo 는 등록 때만) */
+    private static void logPriceChanges(long orderId, String orderNo, List<SalesOrderItemValues> items, long actorId) {
         for (SalesOrderItemValues item : items) {
             if (item.priceChanged()) {
                 // TODO(T08-01): audit_log 테이블에 기록 (지금은 애플리케이션 로그)
@@ -138,10 +205,11 @@ public class SalesOrderCommandService {
                         orderId, orderNo, item.skuId(), item.basePrice(), item.unitPrice(), actorId);
             }
         }
+    }
 
-        return new SalesOrderResponse(orderId, orderNo, SalesOrderStatus.DRAFT, customer.customerId(),
-                customer.customerCode(), customer.salonName(), request.orderDate(), total, supply, vat,
-                param.getMemo(), items.stream().map(SalesOrderItemResponse::of).toList());
+    /** 검사·계산을 마친 저장 값 */
+    private record Prepared(CustomerSaleInfo customer, List<SalesOrderItemValues> items, BigDecimal total,
+                            BigDecimal supply, BigDecimal vat, String memo) {
     }
 
     // ===== 검사 =====

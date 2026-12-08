@@ -1,6 +1,6 @@
 # 03. 공통 부품 — 새로 만들지 말고 이것을 쓴다
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T06-01 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T06-02 완료 시점)
 > **언제 읽나**: 구현 전 (매 기능 개발) — 같은 기능을 다시 만들지 않기 위해
 > **언제 고치나**: 새 공통 부품·패턴을 만들거나 사용법이 바뀔 때 — 코드와 같은 커밋에서. 목차: [README.md](README.md) · 갱신 규칙: [../harness/maintenance.md](../harness/maintenance.md)
 
@@ -23,11 +23,13 @@
 - 검색어 LIKE: 서비스에서 `LikePattern.escape(keyword)`(`global/common`, `\ % _` 이스케이프·공백뿐이면 null) + XML `ILIKE '%' || #{kw} || '%' ESCAPE '\'` (본보기: `ProductQueryService.search`)
 - 본보기: `UserAdminApiController.list` → `UserQueryService.search` → `UserMapper.xml#searchWhere·search·count`
 - **부모 + 자식 목록**(상품 + 옵션): 부모 한 페이지를 읽고 자식은 `IN (<foreach> #{id})` 한 번으로 읽어 서비스에서 묶는다 (N+1 금지). 본보기: `ProductQueryService.withSkus`, `ProductSkuMapper.xml#findByProductIds`
+- **목록 + 조건 전체 합계**(판매 목록의 확정·임시 저장 합계): 공통 `PageResponse` 를 바꾸지 말고, 같은 5개 필드에 합계 필드를 더한 메뉴 전용 응답 record 를 만든다 — 합계는 같은 검색 조건 `<sql>` 을 재사용한 `sum(…) FILTER (WHERE …)` 한 문장 (본보기: `SalesOrderPageResponse.of`, `SalesOrderMapper.xml#totals`)
 - **예외 — 코드성 작은 목록**(수십 건 이하, 선택 목록용)은 페이지 없이 배열로 (사용자 결정 필요, API 명세에 사유 기록). 본보기: `ProductCategoryApiController.list` (2026-12-03)
 
 ## 3. 로그인 사용자 · 시간 · 권한
 - 컨트롤러에서 로그인 사용자: `@AuthenticationPrincipal LoginUser actor` → `actor.userId()`, `role()`, `sessionId()`
 - 현재 시각은 **`Clock` 빈 주입** (`OffsetDateTime.now(clock)`) — 테스트에서 고정 시계 사용. `now()` 직접 호출 금지
+- **DATE 칼럼 기간 조회**(판매일 등 업무 날짜): 시간대 변환 없이 `>= from`·`<= to` 로 그대로 비교 — 규칙(시작일 ≤ 종료일·최대 1년)만 같다 (본보기: `SalesOrderQueryService.search`). 아래 시각(TIMESTAMPTZ) 기간과 구별
 - **날짜 기간 조회**(이력·매출 등): 요청은 `yyyy-MM-dd` 날짜(`@DateTimeFormat(iso = DATE) LocalDate`), 서비스가 한국 시간(Asia/Seoul) 기준 [시작일 00:00, 종료일 다음 날 00:00) 시각 범위로 바꿔 `>=`·`<` 로 조회 — DB 는 UTC. 시작일 ≤ 종료일·최대 기간은 서비스에서 400 (본보기: `InventoryHistoryQueryService.search`). 한국 날짜·시간대는 공통 `BusinessTime`(`global/common`) — `BusinessTime.today(clock)`(오늘 한국 날짜, 판매일 범위 검사), `BusinessTime.startOf(date)`(그날 00:00) (T06-01 에 공통으로 옮김)
 - 권한: URL 규칙은 `SecurityConfig.authorizeHttpRequests` (관리자 `/admin/**`, `/api/v1/users/**`, 상품 메뉴 변경 요청 `PRODUCT_MENU_APIS`, 거래처 비활성·삭제 `CUSTOMER_MENU_APIS`). 기능별 세부 권한은 컨트롤러 `@PreAuthorize("hasRole('ADMIN')")` (이중 방어)
   - 조회는 모두, 변경만 ADMIN 인 메뉴는 **URL 규칙(HttpMethod 별)도 꼭** 둔다 — `@PreAuthorize` 만 있으면 권한 없는 사용자가 403 대신 입력 검증 400 을 받는다 (S-042, 보안 설정 변경이라 승인 필요)
@@ -48,6 +50,7 @@
 - `<if test>` 안에서 record 값은 **메서드 호출 형태** `cond.role() != null` → S-012
 - 생성 키가 필요한 INSERT 는 setter 있는 Param 클래스 (`UserInsertParam`, `useGeneratedKeys`)
 - 동시성이 걸린 불변 조건(예: "관리자 최소 1명")은 `SELECT … ORDER BY pk FOR UPDATE` 로 잠근 뒤 판단 (본보기: `UserMapper#lockActiveAdmins`)
+- **상태가 있는 문서의 수정·삭제**(판매 DRAFT 만): 행을 `SELECT status … FOR UPDATE`(`flushCache="true" useCache="false"`)로 잠그고 상태 확인 → 아니면 409, 없으면 404를 입력 검사보다 먼저. 변경 SQL 에도 `AND status = 'DRAFT'` 를 두어 이중 방어 (본보기: `SalesOrderMapper#lockStatus`, `SalesOrderCommandService.requireDraft`). 자식 목록 수정은 전체 교체(모두 삭제 → 다시 등록)
 - **부모-자식 변경의 동시성**(옵션 최소 1개·이름 중복 금지 등): 자식을 바꾸기 전에 부모 행을 `SELECT … FOR UPDATE` 로 잠그고 자식 목록을 읽어 판단 (본보기: `ProductMapper#lockForUpdate`, `ProductCommandService.deleteSku`)
 - **코드 자동 채번**: 부모 행의 번호 칼럼을 `UPDATE … SET n = n + 1 … RETURNING n` 한 문장으로 올린다 (동시 요청에도 안 겹침). `<select flushCache="true" useCache="false">` 필수 → S-043. 이미 쓰인 코드면 다음 번호로 건너뛴다 (본보기: `ProductCategoryMapper#nextProductSeq`, `ProductCommandService.nextProductCode`)
 - **부모 행이 없는 코드 채번**(거래처 `C-0001`): DB 시퀀스 `SELECT nextval('…')` — 같은 이유로 `flushCache="true" useCache="false"` 필수(S-043). 롤백된 번호는 비고 재사용하지 않는다 (본보기: `CustomerMapper#nextCodeSeq`, `CustomerCommandService.nextCode`)
@@ -55,7 +58,7 @@
 - **등록·수정 요청의 항목이 같으면**: 두 record 가 같은 인터페이스(접근자)를 구현하게 해 서비스의 정리 로직을 하나로 (본보기: `CustomerInput`, `CustomerCommandService.normalize`). 수정 시 유일값 중복 확인은 자기 자신 제외(`excludeCustomerId`)
 - **여러 행을 잠그고 판단**(재고 등): `SELECT … WHERE id IN (<foreach>) ORDER BY id FOR UPDATE OF 별칭` — ID 오름차순으로 잠가 교착 방지, 조인한 다른 테이블은 잠그지 않게 `OF`. 결과를 받아 판단 (본보기: `InventoryMapper#lockBySkuIds`, `InventoryCommandService.ensureNoStock`)
 - **일자별 문서번호**(판매번호 `SO-yyyyMMdd-0001`): `doc_sequence` 에 `INSERT … ON CONFLICT DO UPDATE SET last_value = last_value + 1 RETURNING last_value` 한 문장 — 동시 요청에도 안 겹침, `flushCache="true" useCache="false"` 필수(S-043). 새 문서 종류는 `DocSequenceType` + CHECK 확장 (본보기: `DocSequenceMapper#next`, `SalesOrderCommandService.create`)
-- **다른 도메인 정보 읽기**(판매 → 거래처·옵션): 그 도메인 서비스에 용도별 조회 메서드를 두고(개인정보 없이 필요한 값만 record 로) 호출한다 (본보기: `CustomerQueryService.findForSale`, `ProductQueryService.findSaleInfo` — 여러 ID 는 한 번에 읽어 Map)
+- **다른 도메인 정보 읽기**(판매 → 거래처·옵션, 거래처 삭제 → 판매 이력): 그 도메인 서비스에 용도별 조회 메서드를 두고(개인정보 없이 필요한 값만 record 로) 호출한다 (본보기: `CustomerQueryService.findForSale`, `ProductQueryService.findSaleInfo` — 여러 ID 는 한 번에 읽어 Map, `SalesOrderQueryService.existsByCustomer`). 서로 호출할 때는 조회 서비스끼리만 의존하게 해 순환을 피한다
 - **금액은 서버가 계산**: 요청 record 에 금액·합계 필드를 두지 않는다(보내도 Jackson 이 무시). 서버가 계산해 저장하고 DB CHECK(금액=수량×단가, 공급가액+세액=합계)가 한 번 더 막는다. 공급가액은 `×10/11` 반올림 (본보기: `SalesOrderCommandService.supplyAmount`)
 - **다른 도메인의 부속 행**(옵션 → 재고 행): 그 도메인의 서비스 메서드를 호출해 같은 트랜잭션에서 만든다 — 다른 도메인 Mapper 를 직접 쓰지 않는다 (본보기: `ProductCommandService.create` → `InventoryCommandService.openStock`)
 - **재고 수량은 `inventory` 한 곳**, 증감은 반드시 이력(`inventory_transaction`) 1건과 같은 트랜잭션 — 이력은 앱이 고치거나 지울 수 없다(정정은 반대 방향 조정). 증감 방향은 `InventoryTxnType.increases()`

@@ -72,6 +72,8 @@ public enum ErrorCode {
     CUSTOMER_NOT_FOUND(HttpStatus.NOT_FOUND, "거래처 없음", "요청한 거래처를 찾을 수 없습니다."),
     /** 없는(또는 삭제된) 옵션의 재고 (T05-01) */
     INVENTORY_NOT_FOUND(HttpStatus.NOT_FOUND, "재고 없음", "요청한 옵션의 재고를 찾을 수 없습니다."),
+    /** 없는 판매 (T06-02) — DRAFT 를 삭제한 뒤에도 404 */
+    SALES_ORDER_NOT_FOUND(HttpStatus.NOT_FOUND, "판매 없음", "요청한 판매를 찾을 수 없습니다."),
     /** URL 은 있으나 지원하지 않는 HTTP 메서드로 요청한 경우 (예: 조회 전용 URL 에 DELETE) */
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "지원하지 않는 요청 방식", "지원하지 않는 요청 방식입니다."),
     /** 지원하지 않는 Content-Type 으로 본문을 보낸 경우 (예: JSON API 에 form 데이터 전송) */
@@ -117,6 +119,10 @@ public enum ErrorCode {
     CUSTOMER_INACTIVE(HttpStatus.CONFLICT, "비활성 거래처", "비활성 거래처에는 판매를 등록할 수 없습니다. 거래처를 거래중으로 바꾼 뒤 등록해 주세요."),
     /** 판매중지된 옵션을 판매 품목에 넣음 (T06-01, F-SAL-01) — 어느 줄인지는 errors[] (items[n].skuId) */
     PRODUCT_SKU_STOPPED(HttpStatus.CONFLICT, "판매중지 옵션", "판매중지된 옵션은 판매할 수 없습니다. 품목을 확인해 주세요."),
+    /** 판매 상태에서 허용되지 않는 작업 (T06-02 확정·취소 건 수정·삭제, T06-03 상태 전이) — 실제 문구는 작업별로 담는다 */
+    INVALID_ORDER_STATUS(HttpStatus.CONFLICT, "처리할 수 없는 판매 상태", "지금 판매 상태에서는 할 수 없는 작업입니다. 판매 상태를 확인해 주세요."),
+    /** 판매 이력이 있는 거래처 삭제 (T06-02, F-CUS-04) — 임시 저장·취소 건도 이력으로 본다. 비활성을 권한다 */
+    CUSTOMER_HAS_ORDERS(HttpStatus.CONFLICT, "판매 이력 있음", "판매 이력이 있는 거래처는 삭제할 수 없습니다. 거래를 멈추려면 비활성으로 바꿔 주세요."),
     /** 현재고보다 많이 줄이려 함 (T05-02 조정 감소, T06 판매 확정) — 실제 문구에는 현재고를 담는다 */
     INSUFFICIENT_STOCK(HttpStatus.CONFLICT, "재고 부족", "현재고보다 많이 줄일 수 없습니다. 재고를 확인해 주세요."),
 

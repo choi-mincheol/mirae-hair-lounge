@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <!--
-    판매(sales_order)·판매 품목(sales_order_item) SQL — T06-01 (명세: docs/tables/sales_order.md, sales_order_item.md)
-    - 바인딩은 #{} 만 사용한다.
+    판매(sales_order)·판매 품목(sales_order_item) SQL — T06-01 등록, T06-02 조회·수정·삭제
+    (명세: docs/tables/sales_order.md, sales_order_item.md, 설계: docs/menus/M05-sales.md)
+    - 바인딩은 #{} 만 사용한다. 정렬 컬럼은 SalesOrderSortColumn enum 을 <choose> 로 바꾼다 (${} 금지 — SQL Injection 방지).
     - 금액은 서비스가 계산한 값을 저장한다 (DB CHECK 가 공급가액+세액=합계, 금액=수량×단가 를 한 번 더 확인).
 -->
 <mapper namespace="com.hairlounge.mirae.domain.sales.mapper.SalesOrderMapper">
@@ -27,4 +28,132 @@
              #{it.unitPrice}, #{it.amount})
         </foreach>
     </insert>
+
+    <!--
+        목록 검색 조건 (F-SAL-02)
+        - 검색어: 판매번호·상호·거래처 코드 부분 일치 (대소문자 무시). 이스케이프는 서비스에서 마침
+        - 판매일 기간: DATE 그대로 [from, to] (둘 다 포함) / 거래처·상태: 정확히 일치
+        - record 조건은 <if test> 에서 메서드 호출 형태로 읽는다 (S-012)
+    -->
+    <sql id="searchFrom">
+          FROM sales_order o
+          JOIN customer c ON c.customer_id = o.customer_id
+        <where>
+            <if test="cond.keywordPattern() != null">
+                AND (o.order_no ILIKE '%' || #{cond.keywordPattern} || '%' ESCAPE '\'
+                     OR c.salon_name ILIKE '%' || #{cond.keywordPattern} || '%' ESCAPE '\'
+                     OR c.customer_code ILIKE '%' || #{cond.keywordPattern} || '%' ESCAPE '\')
+            </if>
+            <if test="cond.customerId() != null">
+                AND o.customer_id = #{cond.customerId}
+            </if>
+            <if test="cond.status() != null">
+                AND o.status = #{cond.status}
+            </if>
+            <if test="cond.fromDate() != null">
+                AND o.order_date &gt;= #{cond.fromDate}
+            </if>
+            <if test="cond.toDate() != null">
+                AND o.order_date &lt;= #{cond.toDate}
+            </if>
+        </where>
+    </sql>
+
+    <!-- 목록 한 페이지 — 품목 수·등록자 이름은 상관 서브쿼리(한 페이지 최대 100건, searchFrom 의 WHERE 뒤에 조인을 둘 수 없음), 같은 값이면 최근 등록(order_id 큰 것) 먼저 -->
+    <select id="search" resultType="com.hairlounge.mirae.domain.sales.dto.SalesOrderSummaryResponse">
+        SELECT o.order_id, o.order_no, o.order_date, o.status, o.customer_id, c.customer_code, c.salon_name,
+               o.total_amount,
+               (SELECT count(*) FROM sales_order_item i WHERE i.order_id = o.order_id) AS item_count,
+               (SELECT u.user_name FROM app_user u WHERE u.user_id = o.created_by) AS created_by_name, o.created_at
+        <include refid="searchFrom"/>
+         ORDER BY
+        <choose>
+            <when test="sort.column().name() == 'ORDER_NO'">o.order_no</when>
+            <when test="sort.column().name() == 'TOTAL_AMOUNT'">o.total_amount</when>
+            <otherwise>o.order_date</otherwise>
+        </choose>
+        <choose>
+            <when test="sort.direction().name() == 'DESC'">DESC</when>
+            <otherwise>ASC</otherwise>
+        </choose>
+         , o.order_id DESC
+         LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT count(*)
+        <include refid="searchFrom"/>
+    </select>
+
+    <!-- 조건 전체 합계 — 확정(매출)·임시 저장을 나눠 더한다. 취소 건은 어느 쪽에도 넣지 않는다 -->
+    <select id="totals" resultType="com.hairlounge.mirae.domain.sales.mapper.SalesOrderTotals">
+        SELECT COALESCE(sum(o.total_amount) FILTER (WHERE o.status = 'CONFIRMED'), 0) AS confirmed_total,
+               COALESCE(sum(o.total_amount) FILTER (WHERE o.status = 'DRAFT'), 0) AS draft_total
+        <include refid="searchFrom"/>
+    </select>
+
+    <!-- 상세 머리 정보 — 처리자 이름은 사용자 테이블 조인 (사용자는 물리 삭제하지 않음) -->
+    <select id="findDetail" resultType="com.hairlounge.mirae.domain.sales.mapper.SalesOrderDetailRow">
+        SELECT o.order_id, o.order_no, o.status, o.customer_id, c.customer_code, c.salon_name, o.order_date,
+               o.total_amount, o.supply_amount, o.vat_amount, o.memo,
+               o.created_at, cu.user_name AS created_by_name, o.updated_at,
+               o.confirmed_at, fu.user_name AS confirmed_by_name,
+               o.canceled_at, xu.user_name AS canceled_by_name, o.cancel_reason
+          FROM sales_order o
+          JOIN customer c ON c.customer_id = o.customer_id
+          LEFT JOIN app_user cu ON cu.user_id = o.created_by
+          LEFT JOIN app_user fu ON fu.user_id = o.confirmed_by
+          LEFT JOIN app_user xu ON xu.user_id = o.canceled_by
+         WHERE o.order_id = #{orderId}
+    </select>
+
+    <!-- 품목 (판매 시점 스냅샷) — 행 번호 순 -->
+    <select id="findItems" resultType="com.hairlounge.mirae.domain.sales.dto.SalesOrderItemResponse">
+        SELECT line_no, sku_id, sku_code_snapshot AS sku_code, product_name_snapshot AS product_name,
+               option_name_snapshot AS option_name, spec_snapshot AS spec, unit_snapshot AS unit,
+               quantity, base_price, unit_price, amount
+          FROM sales_order_item
+         WHERE order_id = #{orderId}
+         ORDER BY line_no ASC
+    </select>
+
+    <select id="existsByCustomer" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM sales_order WHERE customer_id = #{customerId})
+    </select>
+
+    <!--
+        판매 행 잠금 + 상태 — 수정·삭제(T06-02)·확정·취소(T06-03) 전에 부른다.
+        판매 행만 잠근다. 행 잠금을 기다린 뒤에는 커밋된 최신 상태를 읽는다 (READ COMMITTED).
+        1차 캐시를 쓰지 않는다 (S-043).
+    -->
+    <select id="lockStatus" resultType="com.hairlounge.mirae.domain.sales.domain.SalesOrderStatus"
+            flushCache="true" useCache="false">
+        SELECT status
+          FROM sales_order
+         WHERE order_id = #{orderId}
+           FOR UPDATE
+    </select>
+
+    <update id="updateHeader">
+        UPDATE sales_order
+           SET customer_id = #{customerId},
+               order_date = #{orderDate},
+               total_amount = #{totalAmount},
+               supply_amount = #{supplyAmount},
+               vat_amount = #{vatAmount},
+               memo = #{memo},
+               updated_at = #{now},
+               updated_by = #{updatedBy}
+         WHERE order_id = #{orderId}
+           AND status = 'DRAFT'
+    </update>
+
+    <delete id="deleteItems">
+        DELETE FROM sales_order_item WHERE order_id = #{orderId}
+    </delete>
+
+    <!-- 임시 저장만 삭제 — 품목은 fk_sales_order_item_order ON DELETE CASCADE 로 함께 삭제 -->
+    <delete id="deleteDraft">
+        DELETE FROM sales_order WHERE order_id = #{orderId} AND status = 'DRAFT'
+    </delete>
 </mapper>

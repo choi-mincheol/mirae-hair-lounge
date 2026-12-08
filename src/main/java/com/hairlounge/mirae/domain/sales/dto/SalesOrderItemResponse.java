@@ -1,11 +1,10 @@
 package com.hairlounge.mirae.domain.sales.dto;
 
-import com.hairlounge.mirae.domain.sales.mapper.SalesOrderItemValues;
 
 import java.math.BigDecimal;
 
 /**
- * 판매 품목 응답 (T06-01). 상품 정보는 판매 시점 스냅샷이다.
+ * 판매 품목 응답 (T06-01, T06-02 부터 Mapper 가 바로 매핑). 상품 정보는 판매 시점 스냅샷이다.
  *
  * @param basePrice 기준가(옵션 판매가) — {@code unitPrice} 와 다르면 단가를 직접 바꾼 것
  */
@@ -21,9 +20,4 @@ public record SalesOrderItemResponse(
         BigDecimal basePrice,
         BigDecimal unitPrice,
         BigDecimal amount) {
-
-    public static SalesOrderItemResponse of(SalesOrderItemValues v) {
-        return new SalesOrderItemResponse(v.lineNo(), v.skuId(), v.skuCode(), v.productName(), v.optionName(), v.spec(),
-                v.unit(), v.quantity(), v.basePrice(), v.unitPrice(), v.amount());
-    }
 }

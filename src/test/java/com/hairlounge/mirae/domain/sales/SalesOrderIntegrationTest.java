@@ -23,6 +23,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.LocalDate;
@@ -31,17 +33,23 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 판매 등록 통합 테스트 (T06-01 — 시나리오: docs/menus/M05-sales.md 5장 1·2·3).
+ * 판매 통합 테스트 — T06-01 등록 (시나리오: docs/menus/M05-sales.md 5장 1·2·3), T06-02 상세·목록·수정·삭제·확정 건 잠금(시나리오 7)·
+ * 동시 확정 중 삭제 대기·판매 이력 있는 거래처 삭제 409.
  *
  * <p>실제 앱 + embedded PostgreSQL + 로컬 Redis(15번 DB). 테스트마다 전용 거래처·카테고리·상품을 DB 에 직접 만들고,
  * 끝나면 그 거래처의 판매(품목은 함께 삭제)·옵션·상품·카테고리·거래처와 Redis 키를 지운다.
@@ -69,6 +77,8 @@ class SalesOrderIntegrationTest {
     private JdbcTemplate jdbc;
     @Autowired
     private Clock clock;
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private final List<String> redisKeys = new ArrayList<>();
     private Cookie[] user;
@@ -200,7 +210,154 @@ class SalesOrderIntegrationTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    // ===== 목록 · 상세 · 수정 · 삭제 (T06-02) =====
+
+    @Test
+    @DisplayName("등록 → Location 상세 200 → 목록(거래처 조건, 임시 저장 합계) → 수정 200(판매번호 유지·금액 재계산·품목 교체) → 삭제 204 → 상세 404")
+    void draftLifecycle() throws Exception {
+        LocalDate today = BusinessTime.today(clock);
+        MvcResult created = create("{\"customerId\":%d,\"orderDate\":\"%s\",\"items\":[{\"skuId\":%d,\"quantity\":2}]}"
+                .formatted(customerId, today, dyeSku)).andExpect(status().isCreated()).andReturn();
+        String location = created.getResponse().getHeader("Location");
+        String orderNo = JsonPath.read(created.getResponse().getContentAsString(), "$.orderNo");
+        long orderId = ((Number) JsonPath.read(created.getResponse().getContentAsString(), "$.orderId")).longValue();
+
+        // 등록 응답의 Location 으로 상세 조회 — 등록자 이름·품목
+        mockMvc.perform(get(location).cookie(user))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.orderNo").value(orderNo))
+                .andExpect(jsonPath("$.createdByName").value("판매테스트"))
+                .andExpect(jsonPath("$.items[0].skuId").value(dyeSku))
+                .andExpect(jsonPath("$.totalAmount").value(18000));
+        // 거래처별 목록 — 한 건, 임시 저장 합계
+        mockMvc.perform(get(URL).cookie(user).param("customerId", String.valueOf(customerId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].orderNo").value(orderNo))
+                .andExpect(jsonPath("$.content[0].itemCount").value(1))
+                .andExpect(jsonPath("$.confirmedTotal").value(0))
+                .andExpect(jsonPath("$.draftTotal").value(18000));
+
+        // 수정: 판매일을 어제로, 품목 교체(가위 1 + 염모제 1 단가 8,000) → 97,000원. 금액 조작 필드는 무시
+        String newDate = today.minusDays(1).toString();
+        mockMvc.perform(put(location).with(csrf()).cookie(user).contentType(MediaType.APPLICATION_JSON).content("""
+                        {"customerId":%d,"orderDate":"%s","memo":"수정됨","totalAmount":1,
+                         "items":[{"skuId":%d,"quantity":1},{"skuId":%d,"quantity":1,"unitPrice":8000}]}"""
+                        .formatted(customerId, newDate, scissorsSku, dyeSku)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.orderNo").value(orderNo))
+                .andExpect(jsonPath("$.orderDate").value(newDate))
+                .andExpect(jsonPath("$.totalAmount").value(97000))
+                .andExpect(jsonPath("$.items.length()").value(2));
+        Map<String, Object> order = jdbc.queryForMap("SELECT * FROM sales_order WHERE order_id = ?", orderId);
+        assertThat(order.get("order_no")).as("판매일이 바뀌어도 번호는 그대로").isEqualTo(orderNo);
+        assertThat(order.get("total_amount").toString()).isEqualTo("97000");
+        assertThat(order.get("supply_amount").toString()).isEqualTo("88182");
+        assertThat(order.get("vat_amount").toString()).isEqualTo("8818");
+        assertThat(order.get("memo")).isEqualTo("수정됨");
+        assertThat(order.get("updated_by")).isEqualTo(userId);
+        assertThat(jdbc.queryForList("SELECT sku_id FROM sales_order_item WHERE order_id = ? ORDER BY line_no", Long.class, orderId))
+                .containsExactly(scissorsSku, dyeSku);
+
+        // 삭제 → 품목까지 사라지고 상세 404
+        mockMvc.perform(delete(location).with(csrf()).cookie(user)).andExpect(status().isNoContent());
+        mockMvc.perform(get(location).cookie(user))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("SALES_ORDER_NOT_FOUND"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM sales_order_item WHERE order_id = ?", Integer.class, orderId)).isZero();
+    }
+
+    @Test
+    @DisplayName("확정·취소된 판매는 수정·삭제 409 INVALID_ORDER_STATUS — 저장 값은 그대로 (시나리오 7)")
+    void confirmedOrderIsLocked() throws Exception {
+        long orderId = createDraft();
+        jdbc.update("UPDATE sales_order SET status = 'CONFIRMED', confirmed_at = now() WHERE order_id = ?", orderId);
+
+        mockMvc.perform(put(URL + "/" + orderId).with(csrf()).cookie(user).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"customerId\":%d,\"orderDate\":\"%s\",\"items\":[{\"skuId\":%d,\"quantity\":9}]}"
+                                .formatted(customerId, BusinessTime.today(clock), scissorsSku)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_ORDER_STATUS"))
+                .andExpect(jsonPath("$.detail").value("확정·취소된 판매는 수정할 수 없습니다."));
+        mockMvc.perform(delete(URL + "/" + orderId).with(csrf()).cookie(user))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_ORDER_STATUS"));
+
+        jdbc.update("UPDATE sales_order SET status = 'CANCELED', canceled_at = now(), cancel_reason = '테스트' WHERE order_id = ?", orderId);
+        mockMvc.perform(delete(URL + "/" + orderId).with(csrf()).cookie(user)).andExpect(status().isConflict());
+
+        Map<String, Object> after = jdbc.queryForMap("SELECT * FROM sales_order WHERE order_id = ?", orderId);
+        assertThat(after.get("total_amount").toString()).isEqualTo("9000");
+        assertThat(after.get("updated_by")).isEqualTo(userId);
+        assertThat(jdbc.queryForList("SELECT quantity FROM sales_order_item WHERE order_id = ?", Integer.class, orderId)).containsExactly(1);
+    }
+
+    @Test
+    @DisplayName("동시성: 다른 트랜잭션이 판매 행을 잠그고 확정하는 중에 삭제 요청 → 잠금이 풀릴 때까지 기다렸다가 바뀐 상태를 보고 409 (삭제되지 않음)")
+    void deleteWaitsForConcurrentConfirm() throws Exception {
+        long orderId = createDraft();
+        CountDownLatch locked = new CountDownLatch(1);
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        // 확정(T06-03)을 흉내 — 행을 잠그고 상태를 바꾼 뒤 잠시 뒤에 커밋
+        Thread confirmer = new Thread(() -> tx.executeWithoutResult(status -> {
+            jdbc.queryForObject("SELECT status FROM sales_order WHERE order_id = ? FOR UPDATE", String.class, orderId);
+            jdbc.update("UPDATE sales_order SET status = 'CONFIRMED', confirmed_at = now() WHERE order_id = ?", orderId);
+            locked.countDown();
+            try {
+                Thread.sleep(500);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }));
+        confirmer.start();
+        assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+
+        long started = System.nanoTime();
+        mockMvc.perform(delete(URL + "/" + orderId).with(csrf()).cookie(user))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_ORDER_STATUS"));
+        long waitedMillis = (System.nanoTime() - started) / 1_000_000;
+        confirmer.join(10_000);
+
+        assertThat(waitedMillis).as("확정 트랜잭션이 커밋될 때까지 기다림").isGreaterThanOrEqualTo(300);
+        assertThat(jdbc.queryForObject("SELECT status FROM sales_order WHERE order_id = ?", String.class, orderId)).isEqualTo("CONFIRMED");
+    }
+
+    @Test
+    @DisplayName("판매 이력이 있는 거래처는 관리자도 삭제 불가 409 CUSTOMER_HAS_ORDERS — 판매를 지우면 삭제 가능 (F-CUS-04)")
+    void customerWithOrdersCannotBeDeleted() throws Exception {
+        Cookie[] admin = cookies(login(createUser(UserRole.ADMIN)));
+        long orderId = createDraft();
+
+        mockMvc.perform(delete("/api/v1/customers/" + customerId).with(csrf()).cookie(admin))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CUSTOMER_HAS_ORDERS"));
+        assertThat(jdbc.queryForObject("SELECT is_deleted FROM customer WHERE customer_id = ?", Boolean.class, customerId)).isFalse();
+
+        mockMvc.perform(delete(URL + "/" + orderId).with(csrf()).cookie(user)).andExpect(status().isNoContent());
+        mockMvc.perform(delete("/api/v1/customers/" + customerId).with(csrf()).cookie(admin)).andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("SELECT is_deleted FROM customer WHERE customer_id = ?", Boolean.class, customerId)).isTrue();
+    }
+
+    @Test
+    @DisplayName("비로그인 목록·상세·수정·삭제 401")
+    void anonymousCrud() throws Exception {
+        mockMvc.perform(get(URL)).andExpect(status().isUnauthorized());
+        mockMvc.perform(get(URL + "/1")).andExpect(status().isUnauthorized());
+        mockMvc.perform(put(URL + "/1").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(delete(URL + "/1").with(csrf())).andExpect(status().isUnauthorized());
+    }
+
     // ===== 도우미 =====
+
+    /** 오늘 날짜로 염모제 1개(9,000원) 임시 저장 → 판매 ID */
+    private long createDraft() throws Exception {
+        MvcResult r = create("{\"customerId\":%d,\"orderDate\":\"%s\",\"items\":[{\"skuId\":%d,\"quantity\":1}]}"
+                .formatted(customerId, BusinessTime.today(clock), dyeSku)).andExpect(status().isCreated()).andReturn();
+        return ((Number) JsonPath.read(r.getResponse().getContentAsString(), "$.orderId")).longValue();
+    }
+
 
     private ResultActions create(String body) throws Exception {
         return mockMvc.perform(post(URL).with(csrf()).cookie(user).contentType(MediaType.APPLICATION_JSON).content(body));

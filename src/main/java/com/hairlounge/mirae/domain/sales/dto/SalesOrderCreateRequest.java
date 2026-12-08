@@ -30,5 +30,5 @@ public record SalesOrderCreateRequest(
 
         @NotNull(message = "품목을 1개 이상 입력해 주세요.")
         @Size(min = 1, max = 100, message = "품목은 1~100줄까지 입력할 수 있습니다.")
-        List<@NotNull(message = "빈 품목 줄이 있습니다.") @Valid SalesOrderItemRequest> items) {
+        List<@NotNull(message = "빈 품목 줄이 있습니다.") @Valid SalesOrderItemRequest> items) implements SalesOrderInput {
 }

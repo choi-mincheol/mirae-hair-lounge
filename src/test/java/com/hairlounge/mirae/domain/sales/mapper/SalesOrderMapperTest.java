@@ -4,6 +4,13 @@ import com.hairlounge.mirae.domain.product.domain.ProductUnit;
 import com.hairlounge.mirae.domain.product.domain.SkuStatus;
 import com.hairlounge.mirae.domain.product.mapper.ProductSkuMapper;
 import com.hairlounge.mirae.domain.product.mapper.SkuSaleInfo;
+import com.hairlounge.mirae.domain.sales.domain.SalesOrderSortColumn;
+import com.hairlounge.mirae.domain.sales.domain.SalesOrderStatus;
+import com.hairlounge.mirae.domain.sales.dto.SalesOrderItemResponse;
+import com.hairlounge.mirae.domain.sales.dto.SalesOrderSummaryResponse;
+import com.hairlounge.mirae.global.common.LikePattern;
+import com.hairlounge.mirae.global.common.Sort;
+import com.hairlounge.mirae.global.common.SortDirection;
 import com.hairlounge.mirae.support.db.UseEmbeddedPostgres;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -25,7 +32,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 /**
- * 판매 등록 SQL 테스트 (T06-01) — 판매·품목 등록, 판매 등록용 옵션 정보 조회({@code ProductSkuMapper#findSaleInfoByIds}).
+ * 판매 SQL 테스트 — T06-01 판매·품목 등록, 판매 등록용 옵션 정보 조회({@code ProductSkuMapper#findSaleInfoByIds}),
+ * T06-02 목록 검색·정렬·합계, 상세·품목, 거래처별 존재, 잠금, 머리 수정, 품목 교체, 임시 저장 삭제.
  *
  * <p>공유 DB 라 거래처·상품 코드와 판매번호는 무작위 (S-033). 각 테스트는 끝나면 롤백된다.</p>
  */
@@ -111,7 +119,280 @@ class SalesOrderMapperTest {
         assertThat(found).allSatisfy(info -> assertThat(info.skuCode()).isNotBlank());
     }
 
+    // ===== 조회 (T06-02) =====
+
+    @Test
+    @DisplayName("목록: 거래처 조건, 기본 정렬 판매일 최신순(같은 날은 최근 등록 먼저), 품목 수·등록자 이름, 개수·페이지")
+    void searchByCustomerDefaultSort() {
+        long customer = newCustomer();
+        long other = newCustomer();
+        long userId = newUser("김판매");
+        long first = insertOrder(customer, "2026-12-01", SalesOrderStatus.DRAFT, 11000, userId);
+        long second = insertOrder(customer, "2026-12-05", SalesOrderStatus.CONFIRMED, 22000, userId);
+        long third = insertOrder(customer, "2026-12-05", SalesOrderStatus.CANCELED, 33000, null);
+        insertOrder(other, "2026-12-05", SalesOrderStatus.DRAFT, 44000, userId);
+        insertItem(first, 1, newSku("6N", 9000, false, false, SkuStatus.ON_SALE));
+        insertItem(first, 2, newSku("7N", 9000, false, false, SkuStatus.ON_SALE));
+
+        SalesOrderSearchCondition cond = condition(null, customer, null, null, null);
+        List<SalesOrderSummaryResponse> rows = orderMapper.search(cond, sort(SalesOrderSortColumn.ORDER_DATE, SortDirection.DESC), 10, 0);
+
+        assertThat(orderMapper.count(cond)).isEqualTo(3);
+        assertThat(rows).extracting(SalesOrderSummaryResponse::orderId).containsExactly(third, second, first);
+        SalesOrderSummaryResponse firstRow = rows.get(2);
+        assertThat(firstRow.status()).isEqualTo(SalesOrderStatus.DRAFT);
+        assertThat(firstRow.orderDate()).isEqualTo(LocalDate.of(2026, 12, 1));
+        assertThat(firstRow.customerId()).isEqualTo(customer);
+        assertThat(firstRow.salonName()).isEqualTo("판매매퍼 미용실");
+        assertThat(firstRow.customerCode()).startsWith("C-");
+        assertThat(firstRow.totalAmount()).isEqualByComparingTo("11000");
+        assertThat(firstRow.itemCount()).isEqualTo(2);
+        assertThat(firstRow.createdByName()).isEqualTo("김판매");
+        assertThat(firstRow.createdAt()).isNotNull();
+        assertThat(rows.get(0).itemCount()).isZero();
+        assertThat(rows.get(0).createdByName()).isNull();
+        // 페이지: 두 번째 줄부터 1건
+        assertThat(orderMapper.search(cond, sort(SalesOrderSortColumn.ORDER_DATE, SortDirection.DESC), 1, 1))
+                .extracting(SalesOrderSummaryResponse::orderId).containsExactly(second);
+    }
+
+    @Test
+    @DisplayName("목록: 상태·판매일 기간(양 끝 포함) 조건, 합계·판매일·판매번호 정렬")
+    void searchFiltersAndSorts() {
+        long customer = newCustomer();
+        long a = insertOrder(customer, "2026-11-30", SalesOrderStatus.CONFIRMED, 33000, null);
+        long b = insertOrder(customer, "2026-12-01", SalesOrderStatus.CONFIRMED, 11000, null);
+        long c = insertOrder(customer, "2026-12-31", SalesOrderStatus.DRAFT, 22000, null);
+        long d = insertOrder(customer, "2027-01-01", SalesOrderStatus.CONFIRMED, 44000, null);
+
+        assertThat(ids(condition(null, customer, null, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31)),
+                SalesOrderSortColumn.TOTAL_AMOUNT, SortDirection.ASC)).containsExactly(b, c);
+        assertThat(ids(condition(null, customer, SalesOrderStatus.CONFIRMED, null, null),
+                SalesOrderSortColumn.TOTAL_AMOUNT, SortDirection.DESC)).containsExactly(d, a, b);
+        assertThat(ids(condition(null, customer, null, LocalDate.of(2027, 1, 1), null),
+                SalesOrderSortColumn.ORDER_DATE, SortDirection.ASC)).containsExactly(d);
+        assertThat(ids(condition(null, customer, null, null, LocalDate.of(2026, 11, 30)),
+                SalesOrderSortColumn.ORDER_DATE, SortDirection.ASC)).containsExactly(a);
+        assertThat(ids(condition(null, customer, null, null, null),
+                SalesOrderSortColumn.ORDER_DATE, SortDirection.ASC)).containsExactly(a, b, c, d);
+        // 판매번호 정렬은 번호(문자열) 순 — 등록 순서와 무관
+        List<String> numbers = jdbc.queryForList("SELECT order_no FROM sales_order WHERE customer_id = ? ORDER BY order_no DESC",
+                String.class, customer);
+        assertThat(orderMapper.search(condition(null, customer, null, null, null), sort(SalesOrderSortColumn.ORDER_NO, SortDirection.DESC), 10, 0))
+                .extracting(SalesOrderSummaryResponse::orderNo).containsExactlyElementsOf(numbers);
+    }
+
+    @Test
+    @DisplayName("목록 검색어: 판매번호·상호·거래처 코드 부분 일치(대소문자 무시), LIKE 특수문자 % 는 글자 그대로")
+    void searchByKeyword() {
+        String tag = UUID.randomUUID().toString().replace("-", "").substring(0, 10);
+        long customer = jdbc.queryForObject("INSERT INTO customer (customer_code, salon_name) VALUES (?, ?) RETURNING customer_id",
+                Long.class, "C-" + (10000000 + ThreadLocalRandom.current().nextInt(89999999)), "hair" + tag + " 100%살롱");
+        long order = insertOrder(customer, "2026-12-01", SalesOrderStatus.DRAFT, 11000, null);
+        String orderNo = jdbc.queryForObject("SELECT order_no FROM sales_order WHERE order_id = ?", String.class, order);
+        String customerCode = jdbc.queryForObject("SELECT customer_code FROM customer WHERE customer_id = ?", String.class, customer);
+
+        assertThat(keywordIds(("HAIR" + tag).toUpperCase())).containsExactly(order);
+        assertThat(keywordIds(orderNo.substring(3).toLowerCase())).containsExactly(order);
+        assertThat(keywordIds(customerCode)).containsExactly(order);
+        assertThat(keywordIds(tag + " 100%")).containsExactly(order);
+        // '%' 가 와일드카드라면 "1%살롱" 이 "100%살롱" 에 걸린다 — 글자 그대로 비교라 걸리지 않아야 한다
+        assertThat(orderMapper.count(condition(tag + " 1%살롱", null, null, null, null))).isZero();
+    }
+
+    @Test
+    @DisplayName("합계: 조건 전체(페이지 무관)의 확정 합계·임시 저장 합계 — 취소는 빼고, 없으면 0")
+    void totals() {
+        long customer = newCustomer();
+        insertOrder(customer, "2026-12-01", SalesOrderStatus.CONFIRMED, 11000, null);
+        insertOrder(customer, "2026-12-02", SalesOrderStatus.CONFIRMED, 22000, null);
+        insertOrder(customer, "2026-12-03", SalesOrderStatus.DRAFT, 55000, null);
+        insertOrder(customer, "2026-12-04", SalesOrderStatus.CANCELED, 44000, null);
+
+        SalesOrderTotals all = orderMapper.totals(condition(null, customer, null, null, null));
+        assertThat(all.confirmedTotal()).isEqualByComparingTo("33000");
+        assertThat(all.draftTotal()).isEqualByComparingTo("55000");
+        SalesOrderTotals period = orderMapper.totals(condition(null, customer, null, LocalDate.of(2026, 12, 2), null));
+        assertThat(period.confirmedTotal()).isEqualByComparingTo("22000");
+        SalesOrderTotals none = orderMapper.totals(condition(null, newCustomer(), null, null, null));
+        assertThat(none.confirmedTotal()).isEqualByComparingTo("0");
+        assertThat(none.draftTotal()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    @DisplayName("상세: 머리 정보·거래처·처리자 이름(등록·확정·취소)·취소 사유, 품목은 행 번호 순 스냅샷 / 없으면 빈 Optional")
+    void findDetailAndItems() {
+        long customer = newCustomer();
+        long creator = newUser("김등록");
+        long confirmer = newUser("이확정");
+        long canceler = newUser("박취소");
+        long orderId = insertOrder(customer, "2026-12-05", SalesOrderStatus.CANCELED, 11000, creator);
+        jdbc.update("UPDATE sales_order SET confirmed_by = ?, canceled_by = ?, memo = '메모' WHERE order_id = ?", confirmer, canceler, orderId);
+        long skuA = newSku("6N", 9000, false, false, SkuStatus.ON_SALE);
+        long skuB = newSku("7N", 9000, false, false, SkuStatus.ON_SALE);
+        insertItem(orderId, 2, skuB);
+        insertItem(orderId, 1, skuA);
+
+        SalesOrderDetailRow row = orderMapper.findDetail(orderId).orElseThrow();
+        assertThat(row.orderNo()).startsWith("SO-");
+        assertThat(row.status()).isEqualTo(SalesOrderStatus.CANCELED);
+        assertThat(row.customerId()).isEqualTo(customer);
+        assertThat(row.salonName()).isEqualTo("판매매퍼 미용실");
+        assertThat(row.orderDate()).isEqualTo(LocalDate.of(2026, 12, 5));
+        assertThat(row.totalAmount()).isEqualByComparingTo("11000");
+        assertThat(row.supplyAmount()).isEqualByComparingTo("10000");
+        assertThat(row.vatAmount()).isEqualByComparingTo("1000");
+        assertThat(row.memo()).isEqualTo("메모");
+        assertThat(row.createdByName()).isEqualTo("김등록");
+        assertThat(row.confirmedByName()).isEqualTo("이확정");
+        assertThat(row.canceledByName()).isEqualTo("박취소");
+        assertThat(row.createdAt()).isNotNull();
+        assertThat(row.updatedAt()).isNotNull();
+        assertThat(row.confirmedAt()).isNotNull();
+        assertThat(row.canceledAt()).isNotNull();
+        assertThat(row.cancelReason()).isEqualTo("테스트 취소");
+
+        assertThat(orderMapper.findItems(orderId))
+                .extracting(SalesOrderItemResponse::lineNo, SalesOrderItemResponse::skuId, SalesOrderItemResponse::skuCode,
+                        SalesOrderItemResponse::productName, SalesOrderItemResponse::unit, SalesOrderItemResponse::quantity,
+                        i -> i.basePrice().toPlainString(), i -> i.unitPrice().toPlainString(), i -> i.amount().toPlainString())
+                .containsExactly(tuple(1, skuA, "SNAP", "스냅상품", "EA", 2, "5000", "5000", "10000"),
+                        tuple(2, skuB, "SNAP", "스냅상품", "EA", 2, "5000", "5000", "10000"));
+        assertThat(orderMapper.findDetail(Long.MAX_VALUE)).isEmpty();
+        assertThat(orderMapper.findItems(Long.MAX_VALUE)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("거래처별 판매 존재: 상태와 무관(취소만 있어도 true), 판매 없는 거래처 false")
+    void existsByCustomer() {
+        long withCanceled = newCustomer();
+        insertOrder(withCanceled, "2026-12-01", SalesOrderStatus.CANCELED, 11000, null);
+
+        assertThat(orderMapper.existsByCustomer(withCanceled)).isTrue();
+        assertThat(orderMapper.existsByCustomer(newCustomer())).isFalse();
+    }
+
+    // ===== 수정 · 삭제 (T06-02) =====
+
+    @Test
+    @DisplayName("잠금: 상태를 읽는다 — 같은 트랜잭션에서 상태가 바뀐 뒤 다시 불러도 새 값(1차 캐시 안 씀), 없으면 빈 Optional")
+    void lockStatus() {
+        long orderId = insertOrder(newCustomer(), "2026-12-01", SalesOrderStatus.DRAFT, 11000, null);
+
+        assertThat(orderMapper.lockStatus(orderId)).contains(SalesOrderStatus.DRAFT);
+        jdbc.update("UPDATE sales_order SET status = 'CONFIRMED', confirmed_at = now() WHERE order_id = ?", orderId);
+        assertThat(orderMapper.lockStatus(orderId)).contains(SalesOrderStatus.CONFIRMED);
+        assertThat(orderMapper.lockStatus(Long.MAX_VALUE)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("머리 수정: 거래처·판매일·금액·메모·수정자/일시만 바뀌고 판매번호·등록자는 그대로, 확정 건은 0행")
+    void updateHeader() {
+        long customer = newCustomer();
+        long changedCustomer = newCustomer();
+        long orderId = insertOrder(customer, "2026-12-01", SalesOrderStatus.DRAFT, 11000, 5L);
+        long confirmed = insertOrder(customer, "2026-12-01", SalesOrderStatus.CONFIRMED, 11000, 5L);
+        String orderNo = jdbc.queryForObject("SELECT order_no FROM sales_order WHERE order_id = ?", String.class, orderId);
+
+        assertThat(orderMapper.updateHeader(orderId, changedCustomer, LocalDate.of(2026, 12, 3), new BigDecimal("22000"),
+                new BigDecimal("20000"), new BigDecimal("2000"), "바뀐 메모", NOW.plusHours(1), 9L)).isEqualTo(1);
+        assertThat(orderMapper.updateHeader(confirmed, changedCustomer, LocalDate.of(2026, 12, 3), new BigDecimal("22000"),
+                new BigDecimal("20000"), new BigDecimal("2000"), "바뀐 메모", NOW.plusHours(1), 9L)).isZero();
+
+        Map<String, Object> row = jdbc.queryForMap("SELECT * FROM sales_order WHERE order_id = ?", orderId);
+        assertThat(row.get("order_no")).isEqualTo(orderNo);
+        assertThat(row.get("customer_id")).isEqualTo(changedCustomer);
+        assertThat(row.get("order_date").toString()).isEqualTo("2026-12-03");
+        assertThat(row.get("total_amount").toString()).isEqualTo("22000");
+        assertThat(row.get("supply_amount").toString()).isEqualTo("20000");
+        assertThat(row.get("vat_amount").toString()).isEqualTo("2000");
+        assertThat(row.get("memo")).isEqualTo("바뀐 메모");
+        assertThat(row.get("status")).isEqualTo("DRAFT");
+        assertThat(row.get("created_by")).isEqualTo(5L);
+        assertThat(row.get("updated_by")).isEqualTo(9L);
+        assertThat(jdbc.queryForObject("SELECT customer_id FROM sales_order WHERE order_id = ?", Long.class, confirmed)).isEqualTo(customer);
+    }
+
+    @Test
+    @DisplayName("품목 교체: 모두 지운 뒤 같은 옵션·행 번호로 다시 넣어도 유일 제약에 걸리지 않는다")
+    void deleteItemsThenInsert() {
+        long orderId = insertOrder(newCustomer(), "2026-12-01", SalesOrderStatus.DRAFT, 11000, null);
+        long sku = newSku("6N", 9000, false, false, SkuStatus.ON_SALE);
+        insertItem(orderId, 1, sku);
+        insertItem(orderId, 2, newSku("7N", 9000, false, false, SkuStatus.ON_SALE));
+
+        assertThat(orderMapper.deleteItems(orderId)).isEqualTo(2);
+        orderMapper.insertItems(orderId, List.of(new SalesOrderItemValues(1, sku, "NEW", "새상품", null, null, "EA", 3,
+                new BigDecimal("9000"), new BigDecimal("9000"), new BigDecimal("27000"))));
+
+        assertThat(orderMapper.findItems(orderId)).extracting(SalesOrderItemResponse::skuCode, SalesOrderItemResponse::quantity)
+                .containsExactly(tuple("NEW", 3));
+    }
+
+    @Test
+    @DisplayName("임시 저장 삭제: 품목까지 함께 지워지고, 확정·취소 건은 지우지 않는다(0행)")
+    void deleteDraft() {
+        long customer = newCustomer();
+        long draft = insertOrder(customer, "2026-12-01", SalesOrderStatus.DRAFT, 11000, null);
+        long confirmed = insertOrder(customer, "2026-12-01", SalesOrderStatus.CONFIRMED, 11000, null);
+        long canceled = insertOrder(customer, "2026-12-01", SalesOrderStatus.CANCELED, 11000, null);
+        insertItem(draft, 1, newSku("6N", 9000, false, false, SkuStatus.ON_SALE));
+
+        assertThat(orderMapper.deleteDraft(draft)).isEqualTo(1);
+        assertThat(orderMapper.deleteDraft(confirmed)).isZero();
+        assertThat(orderMapper.deleteDraft(canceled)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM sales_order_item WHERE order_id = ?", Long.class, draft)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM sales_order WHERE order_id IN (?, ?, ?)", Long.class, draft, confirmed, canceled))
+                .isEqualTo(2);
+    }
+
     // ===== 도우미 =====
+
+    private List<Long> ids(SalesOrderSearchCondition cond, SalesOrderSortColumn column, SortDirection direction) {
+        return orderMapper.search(cond, sort(column, direction), 100, 0).stream().map(SalesOrderSummaryResponse::orderId).toList();
+    }
+
+    private List<Long> keywordIds(String keyword) {
+        return ids(condition(keyword, null, null, null, null), SalesOrderSortColumn.ORDER_DATE, SortDirection.DESC);
+    }
+
+    private static SalesOrderSearchCondition condition(String keyword, Long customerId, SalesOrderStatus status, LocalDate from, LocalDate to) {
+        return new SalesOrderSearchCondition(LikePattern.escape(keyword), customerId, status, from, to);
+    }
+
+    private static Sort<SalesOrderSortColumn> sort(SalesOrderSortColumn column, SortDirection direction) {
+        return new Sort<>(column, direction);
+    }
+
+    /**
+     * 상태별 판매 한 건 (합계는 11의 배수 — 공급가액 = 합계 / 11 × 10). 확정·취소 건은 CHECK 에 맞게 확정 일시·취소 일시/사유를 채운다.
+     */
+    private long insertOrder(long customerId, String orderDate, SalesOrderStatus status, long total, Long createdBy) {
+        long supply = total / 11 * 10;
+        return jdbc.queryForObject("""
+                        INSERT INTO sales_order (order_no, customer_id, order_date, status, total_amount, supply_amount, vat_amount,
+                                                 created_by, confirmed_at, canceled_at, cancel_reason)
+                        VALUES (?, ?, CAST(? AS DATE), ?, ?, ?, ?, ?,
+                                CASE WHEN ? <> 'DRAFT' THEN now() END,
+                                CASE WHEN ? = 'CANCELED' THEN now() END,
+                                CASE WHEN ? = 'CANCELED' THEN '테스트 취소' END)
+                        RETURNING order_id""",
+                Long.class, randomOrderNo(), customerId, orderDate, status.name(), total, supply, total - supply, createdBy,
+                status.name(), status.name(), status.name());
+    }
+
+    /** 품목 한 줄 (수량 2 × 5,000원) */
+    private void insertItem(long orderId, int lineNo, long skuId) {
+        jdbc.update("""
+                INSERT INTO sales_order_item (order_id, line_no, sku_id, sku_code_snapshot, product_name_snapshot, unit_snapshot,
+                                              quantity, base_price, unit_price, amount)
+                VALUES (?, ?, ?, 'SNAP', '스냅상품', 'EA', 2, 5000, 5000, 10000)""", orderId, lineNo, skuId);
+    }
+
+    private long newUser(String name) {
+        return jdbc.queryForObject("INSERT INTO app_user (login_id, password_hash, user_name, role) VALUES (?, 'x', ?, 'USER') RETURNING user_id",
+                Long.class, "s" + UUID.randomUUID().toString().replace("-", "").substring(0, 12), name);
+    }
 
     private long newOrder() {
         return jdbc.queryForObject("INSERT INTO sales_order (order_no, customer_id, order_date) VALUES (?, ?, '2026-12-08') RETURNING order_id",

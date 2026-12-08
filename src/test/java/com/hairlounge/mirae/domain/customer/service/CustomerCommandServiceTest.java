@@ -9,6 +9,7 @@ import com.hairlounge.mirae.domain.customer.mapper.CustomerInsertParam;
 import com.hairlounge.mirae.domain.customer.mapper.CustomerMapper;
 import com.hairlounge.mirae.domain.customer.mapper.CustomerRow;
 import com.hairlounge.mirae.domain.customer.mapper.CustomerValues;
+import com.hairlounge.mirae.domain.sales.service.SalesOrderQueryService;
 import com.hairlounge.mirae.global.error.BusinessException;
 import com.hairlounge.mirae.global.error.ErrorCode;
 import org.junit.jupiter.api.DisplayName;
@@ -48,8 +49,10 @@ class CustomerCommandServiceTest {
     private static final OffsetDateTime NOW_ODT = NOW.atOffset(ZoneOffset.UTC);
 
     private final CustomerMapper mapper = mock(CustomerMapper.class);
+    /** 판매 이력 확인 (T06-02) — Mock 기본값 false = 판매 이력 없음 */
+    private final SalesOrderQueryService salesOrderQueryService = mock(SalesOrderQueryService.class);
     private final CustomerCommandService service = new CustomerCommandService(mapper, new CustomerQueryService(mapper),
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            salesOrderQueryService, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     @DisplayName("등록: 코드 C-0001 채번, 공백 제거·빈 값 null, 전화·사업자번호는 숫자만 저장, 등록자 기록, 응답 휴대폰은 마스킹")
@@ -240,6 +243,19 @@ class CustomerCommandServiceTest {
         assertThatThrownBy(() -> service.delete(ACTOR, 99L))
                 .extracting(e -> ((BusinessException) e).getErrorCode())
                 .isEqualTo(ErrorCode.CUSTOMER_NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("삭제: 판매 이력(상태 무관)이 있으면 409 CUSTOMER_HAS_ORDERS — 지우지 않고 비활성을 안내 (T06-02, F-CUS-04)")
+    void deleteRejectedWhenCustomerHasOrders() {
+        given(salesOrderQueryService.existsByCustomer(10L)).willReturn(true);
+
+        assertThatThrownBy(() -> service.delete(ACTOR, 10L))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.CUSTOMER_HAS_ORDERS);
+                    assertThat(e.getMessage()).contains("비활성으로 바꿔 주세요");
+                });
+        verify(mapper, never()).softDelete(anyLong(), any(), anyLong());
     }
 
     // ===== 도우미 =====
