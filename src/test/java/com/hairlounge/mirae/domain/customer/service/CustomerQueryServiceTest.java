@@ -4,6 +4,7 @@ import com.hairlounge.mirae.domain.customer.domain.CustomerSortColumn;
 import com.hairlounge.mirae.domain.customer.domain.CustomerStatus;
 import com.hairlounge.mirae.domain.customer.dto.CustomerResponse;
 import com.hairlounge.mirae.domain.customer.dto.CustomerSummaryResponse;
+import com.hairlounge.mirae.domain.customer.dto.CustomerStatementInfo;
 import com.hairlounge.mirae.domain.customer.mapper.CustomerMapper;
 import com.hairlounge.mirae.domain.customer.mapper.CustomerRow;
 import com.hairlounge.mirae.domain.customer.mapper.CustomerSearchCondition;
@@ -129,6 +130,38 @@ class CustomerQueryServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getErrorCode())
                 .isEqualTo(ErrorCode.CUSTOMER_NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("명세서용(T06-05): 상호·사업자번호(하이픈)·대표자명 원문·주소(기본+상세)·매장 전화(하이픈) — 대표자 휴대폰은 담지 않고, toString 은 대표자명 마스킹")
+    void findForStatement() {
+        CustomerRow r = new CustomerRow(5L, "C-0005", "헤어살롱 봄", "김민희", "01012345678", "0311234567", "1234567890", "16455",
+                "수원시 팔달구 1", " 2층 ", "수원", CustomerStatus.ACTIVE, null, T, T);
+        given(mapper.findById(5L)).willReturn(Optional.of(r));
+
+        CustomerStatementInfo info = service.findForStatement(1L, 5L, "SO-20261208-0001").orElseThrow();
+
+        assertThat(info.customerCode()).isEqualTo("C-0005");
+        assertThat(info.salonName()).isEqualTo("헤어살롱 봄");
+        assertThat(info.businessNo()).isEqualTo("123-45-67890");
+        assertThat(info.ownerName()).isEqualTo("김민희");
+        assertThat(info.address()).isEqualTo("수원시 팔달구 1 2층");
+        assertThat(info.salonTel()).isEqualTo("031-123-4567");
+        assertThat(info.toString()).doesNotContain("김민희").doesNotContain("01012345678");
+    }
+
+    @Test
+    @DisplayName("명세서용: 주소·사업자번호·전화가 없으면 null, 없거나 삭제된 거래처면 빈 결과(404 아님 — 명세서는 판매의 상호로 인쇄)")
+    void findForStatementEmptyValuesAndMissing() {
+        given(mapper.findById(6L)).willReturn(Optional.of(new CustomerRow(6L, "C-0006", "살롱", "이수", null, null, null, null,
+                null, null, null, CustomerStatus.ACTIVE, null, T, T)));
+        given(mapper.findById(99L)).willReturn(Optional.empty());
+
+        CustomerStatementInfo info = service.findForStatement(1L, 6L, "SO-1").orElseThrow();
+        assertThat(info.businessNo()).isNull();
+        assertThat(info.address()).isNull();
+        assertThat(info.salonTel()).isNull();
+        assertThat(service.findForStatement(1L, 99L, "SO-1")).isEmpty();
     }
 
     private static CustomerRow row(long id, String ownerName, String ownerPhone, String salonTel) {

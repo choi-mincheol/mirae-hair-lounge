@@ -2,7 +2,7 @@
  * 판매 상세 화면 스크립트 — T06-04 (설계: docs/menus/M05-sales.md 1·3장, F-SAL-03·04·05)
  *
  * - 조회: GET /api/v1/sales-orders/{id} (없으면 "판매를 찾을 수 없습니다")
- * - 상태별 버튼: 임시 저장 → [수정](/edit 화면)·[삭제](DELETE)·[확정](PATCH CONFIRMED) / 확정 → [판매 취소](PATCH CANCELED + 사유)
+ * - 상태별 버튼: 임시 저장 → [수정](/edit 화면)·[삭제](DELETE)·[확정](PATCH CONFIRMED) / 확정 → [명세서 인쇄](새 탭, T06-05)·[판매 취소](PATCH CANCELED + 사유)
  * - 확정 실패(재고 부족 409·판매중지 옵션 409·비활성 거래처 409)는 위 오류 상자에 문구와 사유를 보여 주고,
  *   errors[].field 의 items[n] 으로 해당 품목 줄을 강조한다 (예: "재고 부족 — OO 염모제 7N: 요청 3개, 현재 1개")
  * - [판매 취소]는 모두에게 보인다. 일반 사용자가 남의 판매를 취소하면 서버의 403 문구를 대화상자에 보여 준다 (사용자 결정)
@@ -71,6 +71,7 @@
         $('btn-delete').hidden = !draft;
         $('btn-confirm').hidden = !draft;
         $('btn-cancel').hidden = o.status !== 'CONFIRMED';
+        $('btn-statement').hidden = o.status !== 'CONFIRMED'; // 거래명세서는 확정 건만 (T06-05)
 
         $('detail-card').hidden = false;
         $('items-card').hidden = false;

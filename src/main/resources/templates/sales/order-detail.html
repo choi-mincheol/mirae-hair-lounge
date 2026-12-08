@@ -2,7 +2,7 @@
 <!--/*
   판매 상세 화면 — T06-04 (설계: docs/menus/M05-sales.md 1·3장, F-SAL-03·04·05)
   - 내용은 static/js/sales/order-detail.js 가 GET /api/v1/sales-orders/{id} 로 채운다
-  - 상태별 버튼: 임시 저장 → [수정]·[삭제]·[확정] / 확정 → [취소](사유 대화상자). 버튼은 모두 숨겨 두고 JS 가 상태에 맞게 보인다
+  - 상태별 버튼: 임시 저장 → [수정]·[삭제]·[확정] / 확정 → [명세서 인쇄](새 탭, T06-05)·[취소](사유 대화상자). 버튼은 모두 숨겨 두고 JS 가 상태에 맞게 보인다
   - [취소]는 모두에게 보인다 — 일반 사용자가 남의 판매를 취소하면 서버의 403 문구를 대화상자에 보여 준다 (사용자 결정)
   - 확정이 재고 부족·판매중지 옵션으로 막히면 문제 품목 줄에 사유를 표시한다
 */-->
@@ -23,6 +23,9 @@
                 <a class="btn btn-secondary" id="btn-edit" th:href="@{/sales-orders/{id}/edit(id=${orderId})}" href="#" hidden>수정</a>
                 <button type="button" class="btn btn-ghost btn-danger-text" id="btn-delete" hidden>삭제</button>
                 <button type="button" class="btn btn-primary" id="btn-confirm" hidden>확정 (재고 차감)</button>
+                <!--/* 거래명세서(T06-05)는 확정 건만 — 새 탭에서 열어 인쇄 */-->
+                <a class="btn btn-primary" id="btn-statement" th:href="@{/sales-orders/{id}/statement(id=${orderId})}" href="#"
+                   target="_blank" rel="noopener" hidden>명세서 인쇄</a>
                 <button type="button" class="btn btn-secondary btn-danger-text" id="btn-cancel" hidden>판매 취소</button>
             </div>
         </div>

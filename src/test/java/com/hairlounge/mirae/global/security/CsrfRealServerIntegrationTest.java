@@ -375,6 +375,58 @@ class CsrfRealServerIntegrationTest {
         assertThat(adjusted.body()).contains("\"quantityAfter\":7");
     }
 
+    @Test
+    @DisplayName("판매 화면 흐름(T06-04·05): 등록 화면 → 거래처·상품 검색 → 등록 201 → 상세 화면 → 수정 200 → 확정 200(재고 차감) → 명세서 화면 → 취소 200 (각 화면의 토큰 하나로)")
+    void salesPageFlow() throws Exception {
+        // 판매·재고 이력은 지울 수 없어(재고 원장 권한) 거래처·옵션도 지울 수 없다 → 뒷정리 목록에 넣지 않는 전용 데이터로 격리
+        String code = randomCategoryCode();
+        String salon = "판매화면" + UUID.randomUUID().toString().substring(0, 8);
+        String customerCode = "C-" + (10000000 + java.util.concurrent.ThreadLocalRandom.current().nextInt(89999999));
+        long customerId = jdbc.queryForObject("INSERT INTO customer (customer_code, salon_name, owner_name) VALUES (?, ?, '김판매') RETURNING customer_id",
+                Long.class, customerCode, salon);
+        long categoryId = jdbc.queryForObject("INSERT INTO product_category (category_code, category_name) VALUES (?, ?) RETURNING category_id",
+                Long.class, code, "판매화면" + UUID.randomUUID());
+        long productId = jdbc.queryForObject("INSERT INTO product (product_code, category_id, product_name) VALUES (?, ?, '판매화면상품') "
+                + "RETURNING product_id", Long.class, code + "-0001", categoryId);
+        long skuId = jdbc.queryForObject("INSERT INTO product_sku (product_id, sku_code, sale_price) VALUES (?, ?, 9000) RETURNING sku_id",
+                Long.class, productId, code + "-0001");
+        jdbc.update("INSERT INTO inventory (sku_id, quantity) VALUES (?, 10)", skuId);
+
+        Browser user = loggedInBrowser(false, UserRole.USER);
+        HttpResponse<String> form = user.get("/sales-orders/new");
+        assertThat(form.statusCode()).isEqualTo(200);
+        String formToken = find(META_TOKEN, form.body());
+        // 자동완성이 부르는 검색 두 가지 (거래중 거래처, 재고 현황 — 판매가 포함)
+        assertThat(user.get("/api/v1/customers?status=ACTIVE&size=10&keyword=" + customerCode).body()).contains(salon);
+        assertThat(user.get("/api/v1/inventories?size=15&keyword=" + code).body()).contains("\"salePrice\":9000");
+        HttpResponse<String> created = user.send("POST", "/api/v1/sales-orders", "application/json",
+                "{\"customerId\":%d,\"orderDate\":\"%s\",\"items\":[{\"skuId\":%d,\"quantity\":2,\"unitPrice\":null}]}"
+                        .formatted(customerId, java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")), skuId), formToken);
+        assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+        long orderId = Long.parseLong(find(Pattern.compile("\"orderId\":(\\d+)"), created.body()));
+
+        HttpResponse<String> detail = user.get("/sales-orders/" + orderId);
+        assertThat(detail.statusCode()).isEqualTo(200);
+        String detailToken = find(META_TOKEN, detail.body());
+        HttpResponse<String> updated = user.send("PUT", "/api/v1/sales-orders/" + orderId, "application/json",
+                "{\"customerId\":%d,\"orderDate\":\"%s\",\"memo\":\"오후 납품\",\"items\":[{\"skuId\":%d,\"quantity\":3}]}"
+                        .formatted(customerId, java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")), skuId), detailToken);
+        assertThat(updated.statusCode()).as(updated.body()).isEqualTo(200);
+        HttpResponse<String> confirmed = user.send("PATCH", "/api/v1/sales-orders/" + orderId, "application/json",
+                "{\"status\":\"CONFIRMED\"}", detailToken);
+        assertThat(confirmed.statusCode()).as(confirmed.body()).isEqualTo(200);
+        assertThat(jdbc.queryForObject("SELECT quantity FROM inventory WHERE sku_id = ?", Integer.class, skuId)).isEqualTo(7);
+
+        HttpResponse<String> statement = user.get("/sales-orders/" + orderId + "/statement");
+        assertThat(statement.statusCode()).isEqualTo(200);
+        assertThat(statement.body()).contains("거 래 명 세 서").contains(salon).contains("김판매").contains("판매화면상품").contains("27,000");
+
+        HttpResponse<String> canceled = user.send("PATCH", "/api/v1/sales-orders/" + orderId, "application/json",
+                "{\"status\":\"CANCELED\",\"cancelReason\":\"주문 취소\"}", detailToken);
+        assertThat(canceled.statusCode()).as(canceled.body()).isEqualTo(200);
+        assertThat(jdbc.queryForObject("SELECT quantity FROM inventory WHERE sku_id = ?", Integer.class, skuId)).isEqualTo(10);
+    }
+
     /** 영문 대문자 5자 카테고리 코드 (기본 카테고리는 3자라 겹치지 않음) */
     private static String randomCategoryCode() {
         StringBuilder code = new StringBuilder("Z");

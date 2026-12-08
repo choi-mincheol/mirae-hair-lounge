@@ -66,6 +66,7 @@
 | 사업자번호 중복 | 삭제되지 않은 거래처끼리만 409 `BUSINESS_NO_DUPLICATED` (삭제된 거래처의 번호는 재등록 가능) |
 | 목록 | 검색어 상호·대표자명·코드 부분 일치(대소문자 무시), 지역 정확히 일치, 상태(없으면 전체), 정렬 `customerCode`(기본)·`salonName`·`createdAt`. 응답: `customerId, customerCode, salonName, ownerName(김*희), ownerPhone(010-****-5678), salonTel(하이픈 표시), region, status` |
 | 상세 | 대표자명은 원문, 휴대폰은 마스킹 + `ownerPhoneMasked: true`(번호 없으면 false). 매장 전화·사업자번호는 사업장 정보라 하이픈만 넣어 그대로 |
+| 거래명세서 (T06-05) | 판매 거래명세서의 공급받는자 칸에 상호·사업자번호·**대표자명 원문**·주소·매장 전화를 인쇄 (대표자 휴대폰 제외). 조회 기록: 애플리케이션 로그 `거래명세서 거래처 정보 조회: customerId, code, orderNo, by` (원문 미기록) — `CustomerQueryService.findForStatement` |
 | 원문 조회 `?unmask=true` | 로그인 사용자 누구나 (직원이 거래처에 연락해야 함 — 2026-12-03 사용자 결정). **조회 기록**: `audit_log`(T08-01) 전까지 애플리케이션 로그 `거래처 연락처 원문 조회: customerId, code, by` — 번호 자체는 남기지 않음 → T08-01 에서 audit_log 로 교체 |
 | 로그 | 요청·조회 행·상세 응답의 `toString` 은 대표자명·휴대폰 마스킹 (ISMS L-4) |
 | 최근 거래일·이번달 매출 칸 | 판매 테이블이 생기는 T06 이후에 목록 응답에 추가 |

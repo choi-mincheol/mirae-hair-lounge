@@ -106,6 +106,14 @@ mirae:
     login-id: ${MIRAE_INIT_ADMIN_LOGIN_ID:}
     password: ${MIRAE_INIT_ADMIN_PASSWORD:}
     name: ${MIRAE_INIT_ADMIN_NAME:관리자}
+  # 공급자(우리 회사) 정보 — 거래명세서 "공급자" 칸 (T06-05, docs/menus/M05-sales.md F-SAL-06)
+  # 비밀 값은 아니지만 회사 고유 정보라 저장소에 넣지 않고 ~/.mirae/mirae.env 에 적는다. 비어 있으면 명세서에 "(설정 필요)" 로 인쇄된다
+  company:
+    name: ${MIRAE_COMPANY_NAME:}
+    business-no: ${MIRAE_COMPANY_BUSINESS_NO:}
+    owner-name: ${MIRAE_COMPANY_OWNER_NAME:}
+    address: ${MIRAE_COMPANY_ADDRESS:}
+    tel: ${MIRAE_COMPANY_TEL:}
 
 # ===== MyBatis (T00-04) =====
 mybatis:

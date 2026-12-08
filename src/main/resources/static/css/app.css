@@ -672,3 +672,63 @@ textarea.input { resize: vertical; }
 .order-amounts dd { justify-content: flex-end; font-variant-numeric: tabular-nums; }
 /* 등록 화면은 품목 표가 있어 일반 입력 카드(520px)보다 넓게 */
 .form-card.order-form { max-width: 960px; }
+
+
+/* ---------- 20. 거래명세서 인쇄 (A4) — T06-05 ---------- */
+/* 화면: 흰 바탕에 A4 폭 종이처럼. 사이드바·상단 바 없음 */
+.statement-page { background: var(--color-bg); padding: var(--space-4); }
+.statement-toolbar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3);
+    max-width: 210mm; margin: 0 auto var(--space-3);
+}
+.statement-notice { max-width: 210mm; margin: 0 auto var(--space-3); }
+.statement-sheet {
+    max-width: 210mm; margin: 0 auto var(--space-4); padding: 14mm 12mm;
+    background: #fff; color: #000; box-shadow: var(--shadow);
+    font-size: 13px;
+}
+.statement-head { position: relative; text-align: center; margin-bottom: 6mm; }
+.statement-title { margin: 0; font-size: 26px; letter-spacing: 0.3em; }
+.statement-copy { margin: 1mm 0 0; font-size: 12px; color: #444; }
+.statement-meta { display: grid; grid-template-columns: auto auto; gap: 1mm 3mm; justify-content: start; margin: 4mm 0 0; text-align: left; }
+.statement-meta dt { color: #444; }
+.statement-meta dd { margin: 0; font-weight: 600; }
+
+/* 공급자 / 공급받는자 두 칸 나란히 */
+.statement-parties { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; margin-bottom: 4mm; }
+.statement-party { width: 100%; border-collapse: collapse; }
+.statement-party caption { padding: 1mm 0; font-weight: 700; text-align: left; }
+.statement-party th, .statement-party td { border: 1px solid #000; padding: 1.5mm 2mm; text-align: left; vertical-align: top; }
+.statement-party th { width: 18mm; background: #f2f2f2; font-weight: 600; white-space: nowrap; }
+.statement-party td { word-break: break-all; }
+
+.statement-total { display: flex; align-items: baseline; gap: 3mm; margin: 0 0 3mm; padding: 2mm 3mm; border: 2px solid #000; font-weight: 600; }
+.statement-total-sub { font-weight: 400; font-size: 12px; }
+.statement-total strong { margin-left: auto; font-size: 18px; font-variant-numeric: tabular-nums; }
+
+/* 품목 표 — 줄이 많으면 다음 쪽으로 이어지고 머리글을 쪽마다 반복 */
+.statement-items, .statement-sum { width: 100%; border-collapse: collapse; }
+.statement-items th, .statement-items td, .statement-sum th, .statement-sum td { border: 1px solid #000; padding: 1.5mm 2mm; text-align: left; }
+.statement-items th, .statement-sum th { background: #f2f2f2; font-weight: 600; }
+.statement-items .col-no { width: 10mm; text-align: center; }
+.statement-items .col-num, .statement-sum .col-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.statement-items thead { display: table-header-group; }
+.statement-items tr { break-inside: avoid; }
+.statement-sum { margin-top: -1px; }
+.statement-sum th { width: 18mm; white-space: nowrap; }
+
+.statement-memo { margin: 3mm 0 0; white-space: pre-wrap; word-break: break-word; }
+.statement-memo span:first-child { font-weight: 600; margin-right: 2mm; }
+.statement-sign { display: flex; justify-content: space-between; align-items: baseline; margin: 8mm 0 0; }
+.statement-blank { display: inline-block; width: 30mm; border-bottom: 1px solid #000; }
+
+@page { size: A4; margin: 10mm; }
+@media print {
+    .no-print { display: none !important; }
+    .statement-page { background: #fff; padding: 0; }
+    .statement-sheet { max-width: none; margin: 0; padding: 0; box-shadow: none; }
+    /* 공급자 보관용(둘째 장)은 새 쪽에서 시작 — hidden 인 장은 [hidden] 규칙으로 인쇄되지 않는다 */
+    .statement-sheet + .statement-sheet { break-before: page; }
+    /* 표 테두리·머리글 배경이 인쇄에서 빠지지 않게 */
+    .statement-party th, .statement-items th, .statement-sum th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

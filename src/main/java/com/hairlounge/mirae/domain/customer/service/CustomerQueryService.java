@@ -4,6 +4,7 @@ import com.hairlounge.mirae.domain.customer.domain.CustomerSortColumn;
 import com.hairlounge.mirae.domain.customer.domain.CustomerStatus;
 import com.hairlounge.mirae.domain.customer.dto.CustomerResponse;
 import com.hairlounge.mirae.domain.customer.dto.CustomerSaleInfo;
+import com.hairlounge.mirae.domain.customer.dto.CustomerStatementInfo;
 import com.hairlounge.mirae.domain.customer.dto.CustomerSummaryResponse;
 import com.hairlounge.mirae.domain.customer.mapper.CustomerMapper;
 import com.hairlounge.mirae.domain.customer.mapper.CustomerRow;
@@ -15,6 +16,7 @@ import com.hairlounge.mirae.global.common.Sort;
 import com.hairlounge.mirae.global.common.SortDirection;
 import com.hairlounge.mirae.global.error.BusinessException;
 import com.hairlounge.mirae.global.error.ErrorCode;
+import com.hairlounge.mirae.global.util.Masking;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -93,5 +95,34 @@ public class CustomerQueryService {
     public Optional<CustomerSaleInfo> findForSale(long customerId) {
         return customerMapper.findById(customerId)
                 .map(row -> new CustomerSaleInfo(row.customerId(), row.customerCode(), row.salonName(), row.status()));
+    }
+
+    /**
+     * 거래명세서 "공급받는자" 칸 정보 (T06-05 — 판매 도메인이 거래처 Mapper 를 직접 쓰지 않도록 여기서 제공).
+     *
+     * <p>대표자명 원문을 인쇄하므로 <b>누가 어느 판매의 명세서로 어느 거래처 정보를 봤는지 기록</b>한다 (원문은 기록하지 않는다).
+     * 감사 로그(audit_log)는 T08-01 — 그때까지 애플리케이션 로그.</p>
+     *
+     * @param actorId    명세서를 연 사용자 ID
+     * @param customerId 판매의 거래처 ID
+     * @param orderNo    판매번호 (기록용)
+     * @return 삭제되지 않은 거래처면 정보, 없거나 삭제됐으면 빈 Optional (판매 이력이 있으면 삭제가 막혀 보통은 있다)
+     */
+    public Optional<CustomerStatementInfo> findForStatement(long actorId, long customerId, String orderNo) {
+        Optional<CustomerStatementInfo> info = customerMapper.findById(customerId).map(row -> new CustomerStatementInfo(
+                row.customerCode(), row.salonName(), Masking.formatBusinessNo(row.businessNo()), row.ownerName(),
+                joinAddress(row.address(), row.addressDetail()), Masking.formatPhone(row.salonTel())));
+        if (info.isPresent()) {
+            // TODO(T08-01): audit_log 테이블에 기록 (지금은 애플리케이션 로그 — 대표자명 원문은 남기지 않는다)
+            log.info("거래명세서 거래처 정보 조회: customerId={}, code={}, orderNo={}, by={}",
+                    customerId, info.get().customerCode(), orderNo, actorId);
+        }
+        return info;
+    }
+
+    /** "기본 주소 상세 주소" (둘 다 없으면 null) */
+    private static String joinAddress(String address, String detail) {
+        String joined = ((address == null ? "" : address.strip()) + " " + (detail == null ? "" : detail.strip())).strip();
+        return joined.isEmpty() ? null : joined;
     }
 }
