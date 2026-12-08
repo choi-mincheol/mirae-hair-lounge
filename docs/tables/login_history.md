@@ -6,7 +6,7 @@
 | 한글명 | 접속기록 (로그 테이블) |
 | 스키마 | `mirae` |
 | 마이그레이션 | `V2__create_app_user_and_login_history.sql` (T01-01, 2026-12-01) |
-| 관련 기능 | F-AUTH-08 접속기록 저장(T01-08 ✅ — `LoginHistoryMapper.insert`, `LoginHistoryRecorder`), F-SYS-03 접속기록 조회(T08-02) — ISMS 2.9.4 |
+| 관련 기능 | F-AUTH-08 접속기록 저장(T01-08 ✅ — `LoginHistoryMapper.insert`, `LoginHistoryRecorder`), F-SYS-03 접속기록 조회(T08-02b) — ISMS 2.9.4 |
 | 보관 정책 | **1년 이상 보관**. 경과분 정리는 `mirae_owner` 권한의 운영 스크립트로만 (앱 계정은 삭제 불가) |
 | 위변조 방지 | 앱 계정은 **SELECT·INSERT 만** — `UPDATE`·`DELETE` 회수 (ISMS L-3) |
 | 개인정보 | `login_id` 는 비밀번호를 아이디 칸에 잘못 입력한 경우가 있을 수 있어 조회 화면에서 마스킹 |

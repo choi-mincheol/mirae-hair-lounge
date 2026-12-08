@@ -44,6 +44,7 @@ import java.util.Map;
  *   <tr><td>상태 확인(GET /actuator/health)</td><td>누구나 — UP/DOWN 만 보이고 상세는 숨김 (운영 점검 스크립트용)</td></tr>
  *   <tr><td>내 정보(/api/v1/users/me/**)</td><td>로그인 사용자</td></tr>
  *   <tr><td>관리자 화면(/admin/**), 사용자 관리 API(/api/v1/users/**)</td><td>ADMIN</td></tr>
+ *   <tr><td>감사 로그 조회 API(/api/v1/audit-logs/**)</td><td>ADMIN (T08-02, 2026-12-08 승인)</td></tr>
  *   <tr><td>상품 메뉴(M03) 변경 요청 — POST·PUT·PATCH·DELETE /api/v1/product-categories/**, /api/v1/products/**</td>
  *       <td>ADMIN (조회 GET 은 로그인 사용자 — T03-01, 2026-12-03 승인)</td></tr>
  *   <tr><td>거래처 메뉴(M04) 상태 변경·삭제 — PATCH·DELETE /api/v1/customers/**</td>
@@ -91,6 +92,10 @@ public class SecurityConfig {
     /** 거래처 메뉴(M04) API 주소 — 상태 변경(PATCH)·삭제(DELETE)만 ADMIN, 등록·수정은 로그인 사용자 (T04-02, 2026-12-03 승인) */
     static final String[] CUSTOMER_MENU_APIS = {"/api/v1/customers", "/api/v1/customers/**"};
 
+    /** 시스템 관리(M09) API 주소 — 모든 요청 ADMIN (T08-02 감사 로그, 2026-12-08 승인). @PreAuthorize 만 두면 일반 사용자가
+     *  날짜 형식 오류 등에서 403 대신 400 을 받는다 (S-042) */
+    static final String[] SYSTEM_MENU_APIS = {"/api/v1/audit-logs", "/api/v1/audit-logs/**"};
+
     /** 사용하지 않는 브라우저 기능 차단 */
     static final String PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(), payment=()";
 
@@ -133,6 +138,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                         .requestMatchers("/api/v1/users/me", "/api/v1/users/me/**").authenticated()
                         .requestMatchers("/admin/**", "/api/v1/users", "/api/v1/users/**").hasRole("ADMIN")
+                        // 시스템 관리(M09): 감사 로그 조회는 관리자만 — 컨트롤러 @PreAuthorize 와 이중 방어 (T08-02)
+                        .requestMatchers(SYSTEM_MENU_APIS).hasRole("ADMIN")
                         // 상품 메뉴(M03): 조회는 로그인 사용자, 변경은 ADMIN — 컨트롤러 @PreAuthorize 와 이중 방어 (T03-01)
                         .requestMatchers(HttpMethod.POST, PRODUCT_MENU_APIS).hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, PRODUCT_MENU_APIS).hasRole("ADMIN")

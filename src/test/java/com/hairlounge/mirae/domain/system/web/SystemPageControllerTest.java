@@ -1,0 +1,93 @@
+package com.hairlounge.mirae.domain.system.web;
+
+import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
+import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
+import com.hairlounge.mirae.global.audit.AuditAction;
+import com.hairlounge.mirae.global.audit.AuditTargetType;
+import com.hairlounge.mirae.global.config.AuthConfig;
+import com.hairlounge.mirae.global.config.SecurityConfig;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.util.Arrays;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.matchesPattern;
+import static org.hamcrest.Matchers.not;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
+
+/**
+ * {@link SystemPageController} 테스트 — 감사 로그 화면 골격·권한·메뉴, 선택지 ↔ enum 일치. (T08-02)
+ */
+@WebMvcTest(SystemPageController.class)
+@Import({SecurityConfig.class, AuthConfig.class, AuthCookieWriter.class})
+class SystemPageControllerTest {
+
+    @MockitoBean
+    private AuthSessionService authSessionService;
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    @DisplayName("관리자: 200 + 검색(기간·아이디·행위·대상)·표·페이지·상세 대화상자, 공통 부품 스크립트가 화면 스크립트보다 앞, 메뉴 '감사 로그' 활성, 수정·삭제 버튼 없음")
+    void adminSeesPage() throws Exception {
+        mockMvc.perform(get("/admin/audit-logs"))
+                .andExpect(status().isOk())
+                .andExpect(view().name("system/audit-logs"))
+                .andExpect(content().string(allOf(
+                        containsString("<title>감사 로그 - 미래미용마트 ERP</title>"),
+                        containsString("id=\"audit-search\""),
+                        containsString("id=\"search-from\""),
+                        containsString("id=\"search-login-id\""),
+                        containsString("id=\"search-action\""),
+                        containsString("id=\"search-target-type\""),
+                        containsString("id=\"audit-rows\""),
+                        containsString("id=\"page-prev\""),
+                        containsString("<dialog id=\"audit-detail-dialog\""),
+                        containsString("id=\"audit-detail-changes\""),
+                        matchesPattern("(?s).*src=\"/js/common/ui\\.js\".*src=\"/js/system/audit-logs\\.js\".*"),
+                        matchesPattern("(?s).*<a(?=[^>]*is-active)(?=[^>]*aria-current=\"page\")[^>]*href=\"/admin/audit-logs\"[^>]*>\\s*감사 로그\\s*</a>.*"),
+                        not(containsString("삭제</button>")),
+                        not(containsString("수정</button>")))));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    @DisplayName("행위·대상 선택지는 AuditAction·AuditTargetType 값과 하나도 빠짐없이 같다 (새 값을 추가하면 화면도 같이)")
+    void optionsMatchEnums() throws Exception {
+        String html = mockMvc.perform(get("/admin/audit-logs")).andReturn().getResponse().getContentAsString();
+
+        Arrays.stream(AuditAction.values()).forEach(a -> assertThat(html).contains("<option value=\"" + a.name() + "\">"));
+        Arrays.stream(AuditTargetType.values()).forEach(t -> assertThat(html).contains("<option value=\"" + t.name() + "\">"));
+        // 선택지 수 = enum 수 + "전체" 2개 (행위·대상)
+        long options = html.lines().filter(l -> l.contains("<option value=")).count();
+        assertThat(options).isEqualTo(AuditAction.values().length + AuditTargetType.values().length + 2);
+    }
+
+    @Test
+    @WithMockUser(roles = "USER")
+    @DisplayName("일반 사용자: 403 (M09 권한)")
+    void userForbidden() throws Exception {
+        mockMvc.perform(get("/admin/audit-logs")).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("비로그인: 로그인 화면으로 이동")
+    void anonymousRedirected() throws Exception {
+        mockMvc.perform(get("/admin/audit-logs")).andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/login"));
+    }
+}

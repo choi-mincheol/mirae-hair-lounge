@@ -166,6 +166,32 @@ class UserAdminIntegrationTest {
                 String.class, userId)).isEqualTo("ADMIN");
     }
 
+    @Test
+    @DisplayName("감사 로그 조회(T08-02): 역할 변경 → 감사 로그 API 에서 대상으로 찾으면 CHANGE_ROLE 한 줄, 행위자 아이디·이름, 상세는 객체(역할 전→후)")
+    void roleChangeShowsInAuditLogApi() throws Exception {
+        String loginId = createUser(UserRole.USER);
+        long userId = userMapper.findByLoginId(loginId).orElseThrow().userId();
+        mockMvc.perform(patch("/api/v1/users/" + userId).with(csrf()).cookie(admin)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"role\":\"ADMIN\"}"))
+                .andExpect(status().isOk());
+        String adminLoginId = userMapper.findById(adminId).orElseThrow().loginId();
+
+        mockMvc.perform(get("/api/v1/audit-logs").cookie(admin)
+                        .param("targetType", "USER").param("targetId", String.valueOf(userId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].action").value("CHANGE_ROLE"))
+                .andExpect(jsonPath("$.content[0].loginId").value(adminLoginId))
+                .andExpect(jsonPath("$.content[0].userName").value("관리테스트"))
+                .andExpect(jsonPath("$.content[0].detail.target.loginId").value(loginId))
+                .andExpect(jsonPath("$.content[0].detail.changes.role.before").value("USER"))
+                .andExpect(jsonPath("$.content[0].detail.changes.role.after").value("ADMIN"));
+        // 같은 대상, 3개월을 넘는 기간 → 400
+        mockMvc.perform(get("/api/v1/audit-logs").cookie(admin).param("from", "2026-01-01").param("to", "2026-12-31"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("to"));
+    }
+
     /** 이 사용자를 대상으로 한 감사 로그 — "행위 by 행위자ID" (기록 순, 대상 ID 로 격리 — 감사 로그는 지울 수 없어 남는다) */
     private List<String> audits(long targetUserId) {
         return jdbc.queryForList("SELECT action || ' by ' || user_id FROM audit_log WHERE target_type = 'USER' AND target_id = ? "

@@ -6,7 +6,7 @@
 | 한글명 | 감사 로그 (로그 테이블) |
 | 스키마 | `mirae` |
 | 마이그레이션 | `V7__create_audit_log.sql` (T08-01, 2026-12-08) |
-| 관련 기능 | F-SYS-01 감사 로그 기록(T08-01 — `AuditLogger`, `AuditLogMapper.insert`), F-SYS-02 조회(T08-02) — ISMS L-2 |
+| 관련 기능 | F-SYS-01 감사 로그 기록(T08-01 — `AuditLogger`, `AuditLogMapper.insert`), F-SYS-02 조회(T08-02 ✅ — `AuditLogMapper.search`·`count`, `AuditLogQueryService`, 화면 `/admin/audit-logs`) — ISMS L-2 |
 | 보관 정책 | **3년 보관**. 경과분 정리는 `mirae_owner` 권한의 운영 작업으로만 (앱 계정은 삭제 불가), 정리 자체도 `PURGE_LOG` 로 기록 (F-SYS-04) |
 | 위변조 방지 | 앱 계정은 **SELECT·INSERT 만** — `UPDATE`·`DELETE` 회수 (ISMS L-3) |
 | 개인정보 | `detail` 의 개인정보(휴대폰·대표자명 등)는 **마스킹해서** 저장, 비밀번호·해시·토큰은 저장 금지 (`AuditChanges` 가 거부) |

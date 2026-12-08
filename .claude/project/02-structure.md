@@ -1,6 +1,6 @@
 # 02. 현재 코드 구조
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T08-01 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T08-02 완료 시점)
 > **언제 읽나**: 작업 시작 시 — 어디에 무엇이 있는지, 새 파일을 어디에 둘지
 > **언제 고치나**: 새 패키지·주요 파일이 생기거나 옮겨질 때 — 코드와 같은 커밋에서. 목차: [README.md](README.md) · 갱신 규칙: [../harness/maintenance.md](../harness/maintenance.md)
 
@@ -8,11 +8,12 @@
 com.hairlounge.mirae
 ├─ global/
 │  ├─ common/    PageRequest · PageResponse · Sort · SortColumn · SortDirection   (목록 API 공통, T02-01) · LikePattern (검색어 이스케이프, T03-02) · BusinessTime (한국 날짜·시간대, T06-01)
-│  ├─ config/    SecurityConfig(필터 체인·권한·CSRF·헤더, PRODUCT_MENU_APIS 변경=ADMIN, CUSTOMER_MENU_APIS 비활성·삭제=ADMIN) · AuthConfig(@ConfigurationProperties 등록) · CompanyConfig(회사 정보 mirae.company.* 등록)
+│  ├─ config/    SecurityConfig(필터 체인·권한·CSRF·헤더, PRODUCT_MENU_APIS 변경=ADMIN, CUSTOMER_MENU_APIS 비활성·삭제=ADMIN, SYSTEM_MENU_APIS 전부 ADMIN) · AuthConfig(@ConfigurationProperties 등록) · CompanyConfig(회사 정보 mirae.company.* 등록)
 │  │             ClockConfig(Clock 빈) · JwtConfig · RedisConfig · RedisConnectionChecker
 │  │             devdb/ LocalDevDatabaseConfig·Starter·MiraeDatabaseBootstrap (local 전용 embedded DB)
 │  ├─ audit/     AuditLogger(감사 로그 기록 — record 같은 트랜잭션 MANDATORY · recordSeparately 별도 트랜잭션) · AuditChanges(상세 만들기, 비밀 값 이름 차단)
-│  │             AuditAction · AuditTargetType (DB CHECK 와 같은 값) · AuditLogMapper · AuditLogInsertParam   (T08-01, mapper/audit/AuditLogMapper.xml)
+│  │             AuditAction · AuditTargetType (DB CHECK 와 같은 값) · AuditLogMapper(insert · search · count) · AuditLogInsertParam   (T08-01, mapper/audit/AuditLogMapper.xml)
+│  │             조회(T08-02): AuditLogQueryService(기간 기본 7일·최대 3개월) · AuditLogSearchCondition · AuditLogRow · AuditLogResponse(상세 JSON 객체)
 │  ├─ util/      Masking (개인정보 마스킹 이름·휴대폰, 전화·사업자번호 하이픈 표시 — T04-01)
 │  ├─ error/     ErrorCode · BusinessException · FieldErrorDetail · ProblemDetailFactory
 │  │             GlobalExceptionHandler(API 예외 → ProblemDetail) · GlobalErrorController(/error)
@@ -66,15 +67,17 @@ com.hairlounge.mirae
    │        SalesOrderItemResponse · SalesOrderSummaryResponse(목록 한 줄) · SalesOrderPageResponse(페이지 + 합계) · SalesStatisticsResponse(통계 한 줄)
    │   (다른 도메인 정보는 그 서비스로: CustomerQueryService.findForSale → CustomerSaleInfo, findForStatement → CustomerStatementInfo(명세서용, 대표자명 원문·조회 기록), ProductQueryService.findSaleInfo → SkuSaleInfo.
    │    반대로 거래처 삭제는 SalesOrderQueryService.existsByCustomer 로 판매 이력 확인)
-   └─ dashboard/ web/DashboardController(/dashboard 골격만 — 숫자·차트는 JS, 관리자 칸은 sec:authorize) · api/DashboardApiController(/api/v1/dashboard-summaries/current)
+   ├─ dashboard/ web/DashboardController(/dashboard 골격만 — 숫자·차트는 JS, 관리자 칸은 sec:authorize) · api/DashboardApiController(/api/v1/dashboard-summaries/current)
+   └─ system/    시스템 관리 메뉴 (M09, 관리자 전용) — 컨트롤러만, 서비스는 각 로그의 주인 쪽(감사 로그 global/audit · 접속기록 auth)
+       api/AuditLogApiController(/api/v1/audit-logs — URL 규칙 SYSTEM_MENU_APIS + @PreAuthorize)   web/SystemPageController(/admin/audit-logs) — T08-02
                  service/DashboardQueryService(자기 테이블 없음 — 판매 통계·재고 검색·사용자 검색 서비스로 숫자를 모음, 관리자만 계정 수) · dto/DashboardSummaryResponse
 
 src/main/resources
 ├─ application.yml (공통·mirae.* 정책값) / application-local.yml / application-prod.yml
 ├─ db/migration/  V1__create_schema.sql · V2__create_app_user_and_login_history.sql · V3__create_product_and_category.sql · V4__create_customer.sql · V5__create_inventory.sql · V6__create_sales_order.sql
 ├─ mapper/{auth,user,product,customer,inventory,sales}/*.xml
-├─ templates/ fragments/layout.html · auth/login · dashboard/index · user/password · user/admin-users · product/products·categories · customer/customers · inventory/inventories·transactions · sales/orders·order-form(등록·수정 공용)·order-detail·statement(인쇄용, 사이드바 없음) · error/4xx·5xx
-└─ static/ css/app.css(섹션 번호로 구분, 21절 대시보드 막대 단계) · js/common/{api,notify,ui,autocomplete}.js · js/{auth,dashboard,user,product,customer,inventory,sales}/*.js
+├─ templates/ fragments/layout.html · auth/login · dashboard/index · user/password · user/admin-users · product/products·categories · customer/customers · inventory/inventories·transactions · system/audit-logs · sales/orders·order-form(등록·수정 공용)·order-detail·statement(인쇄용, 사이드바 없음) · error/4xx·5xx
+└─ static/ css/app.css(섹션 번호로 구분, 21절 대시보드 막대 단계, 22절 감사 로그) · js/common/{api,notify,ui,autocomplete}.js · js/{auth,dashboard,user,product,customer,inventory,sales,system}/*.js
            (dashboard/index.js — 요약·일별 30일·TOP5·재고 부족·서버 상태를 칸마다 따로 조회)
 ```
 

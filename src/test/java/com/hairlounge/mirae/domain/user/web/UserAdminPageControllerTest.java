@@ -60,12 +60,14 @@ class UserAdminPageControllerTest {
 
     @Test
     @WithMockUser(roles = "ADMIN")
-    @DisplayName("관리자 메뉴의 '사용자 관리'는 '준비 중'이 아닌 링크다 (감사 로그·접속 기록은 아직 준비 중)")
+    @DisplayName("관리자 메뉴의 '사용자 관리'·'감사 로그'(T08-02)는 '준비 중'이 아닌 링크다 (접속 기록은 아직 준비 중 — T08-02b)")
     void sidebarLink() throws Exception {
         mockMvc.perform(get("/admin/users"))
                 .andExpect(content().string(allOf(
                         not(containsString("사용자 관리 <span class=\"badge\">준비 중</span>")),
-                        containsString("감사 로그 <span class=\"badge\">준비 중</span>"))));
+                        not(containsString("감사 로그 <span class=\"badge\">준비 중</span>")),
+                        matchesPattern("(?s).*<a[^>]*href=\"/admin/audit-logs\"[^>]*>\\s*감사 로그\\s*</a>.*"),
+                        containsString("접속 기록 <span class=\"badge\">준비 중</span>"))));
     }
 
     @Test

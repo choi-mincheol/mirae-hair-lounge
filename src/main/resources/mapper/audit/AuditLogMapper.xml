@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <!--
-    감사 로그(audit_log) SQL — T08-01 (명세: docs/tables/audit_log.md)
+    감사 로그(audit_log) SQL — T08-01 등록, T08-02 조회 (명세: docs/tables/audit_log.md)
     - 바인딩은 #{} 만 사용 (${} 금지)
     - 앱 계정은 INSERT·SELECT 만 가능 (UPDATE·DELETE 권한 회수 — 로그 위변조 방지, ISMS L-3)
     - enum 은 이름 문자열로 저장 (DB CHECK 제약과 동일), detail 은 JSON 문자열을 JSONB 로 바꿔 저장
@@ -15,5 +15,52 @@
                 (SELECT u.login_id FROM app_user u WHERE u.user_id = #{userId}),
                 #{action}, #{targetType}, #{targetId}, CAST(#{detail} AS JSONB), #{clientIp})
     </insert>
+
+    <!--
+        조회 조건 (T08-02 — F-SYS-02)
+        - 기간: [시작일 00:00, 종료일 다음 날 00:00) 한국 시간 — 경계는 서비스가 계산 (인덱스 idx_audit_log_created)
+        - 아이디: 기록 당시 아이디 스냅샷과 정확히 일치 (사용자가 비활성·정리돼도 찾을 수 있게)
+        - 대상: 종류 + ID (인덱스 idx_audit_log_target)
+        - record 조건은 <if test> 에서 메서드 호출 형태로 읽는다 (S-012)
+    -->
+    <sql id="searchWhere">
+        <where>
+            <if test="cond.fromInclusive() != null">
+                AND a.created_at &gt;= #{cond.fromInclusive}
+            </if>
+            <if test="cond.toExclusive() != null">
+                AND a.created_at &lt; #{cond.toExclusive}
+            </if>
+            <if test="cond.loginId() != null">
+                AND a.login_id = #{cond.loginId}
+            </if>
+            <if test="cond.action() != null">
+                AND a.action = #{cond.action}
+            </if>
+            <if test="cond.targetType() != null">
+                AND a.target_type = #{cond.targetType}
+            </if>
+            <if test="cond.targetId() != null">
+                AND a.target_id = #{cond.targetId}
+            </if>
+        </where>
+    </sql>
+
+    <!-- 최신순 고정 — 같은 시각이면 나중에 남긴 기록(큰 ID)이 위. 상세(JSONB)는 문자열로 읽어 서비스가 객체로 바꾼다 -->
+    <select id="search" resultType="com.hairlounge.mirae.global.audit.AuditLogRow">
+        SELECT a.audit_id, a.created_at, a.user_id, a.login_id, u.user_name,
+               a.action, a.target_type, a.target_id, a.detail::text AS detail, a.client_ip
+          FROM audit_log a
+          LEFT JOIN app_user u ON u.user_id = a.user_id
+        <include refid="searchWhere"/>
+         ORDER BY a.created_at DESC, a.audit_id DESC
+         LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT count(*)
+          FROM audit_log a
+        <include refid="searchWhere"/>
+    </select>
 
 </mapper>

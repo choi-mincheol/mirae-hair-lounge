@@ -458,6 +458,30 @@ class CsrfRealServerIntegrationTest {
         assertThat(admin.get("/api/v1/dashboard-summaries/current").body()).contains("\"lockedUserCount\"").contains("\"inactiveUserCount\"");
     }
 
+    @Test
+    @DisplayName("감사 로그 화면(T08-02, 실제 서버): 관리자 → 화면 → 기본 조회(최근 7일)·조건 조회 200 → CSRF 쿠키 그대로 / 일반 사용자 화면·API 403")
+    void auditLogPageFlow() throws Exception {
+        // 감사 로그 화면은 조회만 한다 (변경 요청 없음) — 화면을 연 쿠키로 화면 JS 가 부르는 조회가 통과하는지 확인
+        Browser admin = loggedInBrowser(false, UserRole.ADMIN);
+        HttpResponse<String> page = admin.get("/admin/audit-logs");
+        assertThat(page.statusCode()).isEqualTo(200);
+        assertThat(page.body()).contains("id=\"audit-rows\"").contains("<dialog id=\"audit-detail-dialog\"");
+        String csrfBefore = admin.cookie("XSRF-TOKEN");
+
+        HttpResponse<String> list = admin.get("/api/v1/audit-logs?page=0&size=20");
+        assertThat(list.statusCode()).as(list.body()).isEqualTo(200);
+        assertThat(list.body()).contains("\"content\"").contains("\"totalElements\"");
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul"));
+        HttpResponse<String> filtered = admin.get("/api/v1/audit-logs?from=" + today.minusDays(6) + "&to=" + today
+                + "&action=CHANGE_ROLE&targetType=USER&page=0&size=20");
+        assertThat(filtered.statusCode()).as(filtered.body()).isEqualTo(200);
+        assertThat(admin.cookie("XSRF-TOKEN")).isEqualTo(csrfBefore);
+
+        Browser user = loggedInBrowser(false, UserRole.USER);
+        assertThat(user.get("/admin/audit-logs").statusCode()).isEqualTo(403);
+        assertThat(user.get("/api/v1/audit-logs").statusCode()).isEqualTo(403);
+    }
+
     /** 영문 대문자 5자 카테고리 코드 (기본 카테고리는 3자라 겹치지 않음) */
     private static String randomCategoryCode() {
         StringBuilder code = new StringBuilder("Z");

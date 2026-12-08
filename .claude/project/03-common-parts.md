@@ -1,6 +1,6 @@
 # 03. 공통 부품 — 새로 만들지 말고 이것을 쓴다
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T08-01 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T08-02 완료 시점)
 > **언제 읽나**: 구현 전 (매 기능 개발) — 같은 기능을 다시 만들지 않기 위해
 > **언제 고치나**: 새 공통 부품·패턴을 만들거나 사용법이 바뀔 때 — 코드와 같은 커밋에서. 목차: [README.md](README.md) · 갱신 규칙: [../harness/maintenance.md](../harness/maintenance.md)
 
@@ -31,7 +31,7 @@
 - 현재 시각은 **`Clock` 빈 주입** (`OffsetDateTime.now(clock)`) — 테스트에서 고정 시계 사용. `now()` 직접 호출 금지
 - **DATE 칼럼 기간 조회**(판매일 등 업무 날짜): 시간대 변환 없이 `>= from`·`<= to` 로 그대로 비교 — 규칙(시작일 ≤ 종료일·최대 1년)만 같다 (본보기: `SalesOrderQueryService.search`). 아래 시각(TIMESTAMPTZ) 기간과 구별
 - **날짜 기간 조회**(이력·매출 등): 요청은 `yyyy-MM-dd` 날짜(`@DateTimeFormat(iso = DATE) LocalDate`), 서비스가 한국 시간(Asia/Seoul) 기준 [시작일 00:00, 종료일 다음 날 00:00) 시각 범위로 바꿔 `>=`·`<` 로 조회 — DB 는 UTC. 시작일 ≤ 종료일·최대 기간은 서비스에서 400 (본보기: `InventoryHistoryQueryService.search`). 한국 날짜·시간대는 공통 `BusinessTime`(`global/common`) — `BusinessTime.today(clock)`(오늘 한국 날짜, 판매일 범위 검사), `BusinessTime.startOf(date)`(그날 00:00) (T06-01 에 공통으로 옮김)
-- 권한: URL 규칙은 `SecurityConfig.authorizeHttpRequests` (관리자 `/admin/**`, `/api/v1/users/**`, 상품 메뉴 변경 요청 `PRODUCT_MENU_APIS`, 거래처 비활성·삭제 `CUSTOMER_MENU_APIS`). 기능별 세부 권한은 컨트롤러 `@PreAuthorize("hasRole('ADMIN')")` (이중 방어)
+- 권한: URL 규칙은 `SecurityConfig.authorizeHttpRequests` (관리자 `/admin/**`, `/api/v1/users/**`, 상품 메뉴 변경 요청 `PRODUCT_MENU_APIS`, 거래처 비활성·삭제 `CUSTOMER_MENU_APIS`, 시스템 관리(감사 로그) 전부 `SYSTEM_MENU_APIS`). 기능별 세부 권한은 컨트롤러 `@PreAuthorize("hasRole('ADMIN')")` (이중 방어)
   - 조회는 모두, 변경만 ADMIN 인 메뉴는 **URL 규칙(HttpMethod 별)도 꼭** 둔다 — `@PreAuthorize` 만 있으면 권한 없는 사용자가 403 대신 입력 검증 400 을 받는다 (S-042, 보안 설정 변경이라 승인 필요)
   - **같은 URL 에서 본문 값에 따라 권한이 갈리면**(입고는 모두·조정은 ADMIN): URL 규칙으로 나눌 수 없다. 본문에 `@Valid` 를 붙이지 말고 ① 권한(본문 값 확인) → ② Bean Validation 검증기(jakarta Validator 주입)로 직접 검증(400 `INVALID_INPUT` + `errors[]`) → ③ 서비스 순으로, 서비스도 권한을 한 번 더 검사 (본보기: `InventoryTransactionApiController.create`, `InventoryCommandService.record` — 2026-12-03 사용자 결정, SecurityConfig 변경 없음)
   - **관리자 전용 조회**(본문·입력값 없는 GET, 예: 매입가 기준 재고 금액): `@PreAuthorize("hasRole('ADMIN')")` + 서비스 재검사로 충분 — 입력 검증이 없어 S-042 문제가 없다 (본보기: `InventoryValuationApiController.current`, `InventoryQueryService.valuation` — 2026-12-03 사용자 결정 A안)
@@ -49,7 +49,9 @@
 - **변경**: 서비스 트랜잭션 안에서 `auditLogger.record(actorId, 행위, 대상 종류, 대상 ID, 상세)` — 같은 트랜잭션(MANDATORY)이라 업무와 함께 커밋·롤백. Redis 세션 종료처럼 **되돌릴 수 없는 작업보다 먼저** 부른다 (본보기: `UserCommandService.recordUpdate`, `PasswordChangeService.changePassword`)
 - **수정**: 변경 전 값을 먼저 읽어 두고 바뀐 항목이 없으면(`hasChanges()` false) 기록하지 않는다. 한 요청은 한 줄 (본보기: `SalesOrderCommandService.update` — 상세 조회로 전·후 비교)
 - **원문 조회**(읽기 전용 트랜잭션): `auditLogger.recordSeparately(…)` — 별도 트랜잭션. 원문을 돌려주기 **전에** 부르고 예외를 잡지 않는다 → 기록이 실패하면 원문이 나가지 않는다 (본보기: `CustomerQueryService.detail`)
-- 새 행위·대상 종류: `AuditAction`·`AuditTargetType` + V7 CHECK 를 함께 바꾼다 (스키마 변경 — 승인 필요, `AuditSchemaTest` 가 enum ↔ CHECK 확인)
+- 새 행위·대상 종류: `AuditAction`·`AuditTargetType` + V7 CHECK + **감사 로그 화면 선택지·한글 표(`audit-logs.html`, `audit-logs.js`)** 를 함께 바꾼다 (스키마 변경 — 승인 필요, `AuditSchemaTest` 가 enum ↔ CHECK, `SystemPageControllerTest#optionsMatchEnums` 가 enum ↔ 선택지 확인)
+- 상세에 새 항목 이름을 쓰면 화면 `audit-logs.js` 의 `FIELD_LABEL`(·코드 값이면 `VALUE_LABEL`)에 한글을 더한다 — 없어도 이름 그대로 보이지만 읽기 어렵다
+- 조회(T08-02): `AuditLogQueryService.search` — 관리자 전용, 기간 기본 최근 7일·최대 3개월, 상세는 JSON 객체로 응답. 다른 화면에서 "이 대상의 변경 이력" 이 필요하면 API 의 `targetType`·`targetId` 조건을 쓴다
 - 기존 애플리케이션 로그(`log.info`)는 지우지 않는다 (감사 로그와 별개)
 
 ## 5. MyBatis

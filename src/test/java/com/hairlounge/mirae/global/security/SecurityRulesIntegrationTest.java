@@ -272,6 +272,23 @@ class SecurityRulesIntegrationTest {
                 .andExpect(jsonPath("$.errors[0].field").value("status"));
     }
 
+    @Test
+    @DisplayName("감사 로그 API(T08-02): 일반 사용자는 날짜 형식이 틀려도 URL 규칙 단계에서 403 (@PreAuthorize 만이면 400 — S-042), 관리자는 같은 요청이 400·정상 요청 200")
+    void auditLogApiRequiresAdmin() throws Exception {
+        Cookie user = tokenFor(UserRole.USER);
+        mockMvc.perform(get("/api/v1/audit-logs").cookie(user)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/audit-logs").param("from", "bad-date").cookie(user))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        mockMvc.perform(get("/admin/audit-logs").cookie(user)).andExpect(status().isForbidden());
+
+        Cookie admin = tokenFor(UserRole.ADMIN);
+        mockMvc.perform(get("/api/v1/audit-logs").param("from", "bad-date").cookie(admin)).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/audit-logs").cookie(admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isArray());
+    }
+
     // ===== CSRF (ISMS W-3) =====
 
     @Test

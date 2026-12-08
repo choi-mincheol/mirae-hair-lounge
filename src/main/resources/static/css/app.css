@@ -818,3 +818,16 @@ a.kpi-link.is-attention .kpi-value { color: var(--color-danger); }
 .todo-list dt { color: var(--color-text-muted); }
 .todo-list dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 .todo-list dd.is-attention { color: var(--color-danger); }
+
+/* ---------- 22. 감사 로그: 목록·상세 대화상자 — T08-02 ---------- */
+.audit-hint { margin: calc(-1 * var(--space-2)) 0 var(--space-3); }
+.audit-table td { vertical-align: top; }
+.audit-table .audit-summary { max-width: 360px; color: var(--color-text-muted); font-size: 13px; overflow-wrap: anywhere; }
+.audit-table .audit-user-name { display: block; color: var(--color-text-muted); font-size: 12px; }
+.audit-section { margin: var(--space-3) 0 0; }
+.audit-section-title { font-size: 14px; margin: 0 0 var(--space-2); color: var(--color-text-muted); }
+.audit-meta { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-3); margin: 0; font-size: 14px; }
+.audit-meta dt { color: var(--color-text-muted); }
+.audit-meta dd { margin: 0; overflow-wrap: anywhere; }
+.audit-changes td { font-size: 13px; overflow-wrap: anywhere; vertical-align: top; }
+.audit-changes .audit-after { font-weight: 600; }
