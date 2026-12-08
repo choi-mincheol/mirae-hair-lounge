@@ -23,7 +23,7 @@
 | 11 | 문서: 메뉴 문서(구현 규칙), `04-api-spec`, `05`(해당 ISMS 항목), 로드맵, 작업 기록, 테스트 기록 | `docs/...` | `docs/tasks/T02-02.md` |
 
 **완료 체크리스트** (보고 전에 스스로 확인)
-- [ ] 응답에 해시·비밀 값 없음 (테스트로 `doesNotExist` 확인), 개인정보는 목록 마스킹·원문 조회 기록·`toString` 마스킹 (`../03-common-parts.md` 3절 Masking)
+- [ ] 응답에 해시·비밀 값 없음 (테스트로 `doesNotExist` 확인 — 역할별로 null 이 되어 빠지는 칸은 본문 문자열로, S-044), 개인정보는 목록 마스킹·원문 조회 기록·`toString` 마스킹 (`../03-common-parts.md` 3절 Masking)
 - [ ] 정렬·검색에 `${}` 없음, LIKE 이스케이프
 - [ ] 변경 API: 비로그인 401, 권한 없음 403, CSRF 없음 403 테스트
 - [ ] 화면: `CsrfRealServerIntegrationTest` 에 "화면 → JS 조회 → 변경 요청" 흐름 추가

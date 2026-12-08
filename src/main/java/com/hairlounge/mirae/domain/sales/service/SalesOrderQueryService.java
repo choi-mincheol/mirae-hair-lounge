@@ -84,8 +84,8 @@ public class SalesOrderQueryService {
         return orderMapper.existsByCustomer(customerId);
     }
 
-    /** 시작일 ≤ 종료일, 기간 최대 1년 (재고 이력 조회와 같은 규칙) */
-    private static void checkPeriod(LocalDate from, LocalDate to) {
+    /** 시작일 ≤ 종료일, 기간 최대 1년 (재고 이력 조회와 같은 규칙) — 매출 통계(SalesStatisticsQueryService)도 같은 규칙을 쓴다 */
+    static void checkPeriod(LocalDate from, LocalDate to) {
         if (from == null || to == null) {
             return;
         }

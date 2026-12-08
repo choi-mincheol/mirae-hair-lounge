@@ -1,6 +1,6 @@
 # 03. 공통 부품 — 새로 만들지 말고 이것을 쓴다
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T06-05 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T07-01 완료 시점)
 > **언제 읽나**: 구현 전 (매 기능 개발) — 같은 기능을 다시 만들지 않기 위해
 > **언제 고치나**: 새 공통 부품·패턴을 만들거나 사용법이 바뀔 때 — 코드와 같은 커밋에서. 목차: [README.md](README.md) · 갱신 규칙: [../harness/maintenance.md](../harness/maintenance.md)
 
@@ -37,7 +37,7 @@
   - **관리자 전용 조회**(본문·입력값 없는 GET, 예: 매입가 기준 재고 금액): `@PreAuthorize("hasRole('ADMIN')")` + 서비스 재검사로 충분 — 입력 검증이 없어 S-042 문제가 없다 (본보기: `InventoryValuationApiController.current`, `InventoryQueryService.valuation` — 2026-12-03 사용자 결정 A안)
 - 등록자·수정자: 테이블의 `created_by`/`updated_by` 에 `actor.userId()`
 - **개인정보 마스킹** (ISMS P-2·L-4): `global/util/Masking` — `name`(김*희)·`phone`(010-****-5678, 숫자만 저장된 값)·`formatPhone`·`formatBusinessNo`. 목록 응답은 항상 마스킹, 원문은 상세의 `unmask=true` 로만 주고 **누가 언제 어느 대상을 봤는지 기록**(audit_log 전에는 애플리케이션 로그, 번호는 남기지 않음). 원문을 담는 record(조회 행·요청·상세 응답)는 `toString` 을 마스킹으로 재정의 (본보기: `CustomerRow`, `CustomerCreateRequest`, `CustomerQueryService.detail`)
-- **역할별로 숨길 필드**(예: 매입가는 관리자만): 서비스가 `show…` 플래그로 값을 null 로 만들고 응답 record 필드에 `@JsonInclude(JsonInclude.Include.NON_NULL)` — 필드 자체가 빠진다 (본보기: `SkuResponse.of`, 컨트롤러 `ProductApiController.isAdmin`)
+- **역할별로 숨길 필드**(예: 매입가는 관리자만): 서비스가 `show…` 플래그로 값을 null 로 만들고 응답 record 필드에 `@JsonInclude(JsonInclude.Include.NON_NULL)` — 필드 자체가 빠진다 (본보기: `SkuResponse.of`, 컨트롤러 `ProductApiController.isAdmin`, 대시보드 관리자 칸 `DashboardSummaryResponse`). 테스트는 `jsonPath(…).doesNotExist()` 가 null 값도 통과시키므로 본문에 필드 이름이 없는지로 확인 → S-044
 
 ## 4. 세션·인증 (건드리기 전 `01-invariants.md` 확인)
 - 사용자 로그인 강제 종료: `SessionStore.deleteAllForUser(userId, keepSessionIdOrNull)` — 역할·상태 변경, 비밀번호 초기화/변경, 재사용 탐지에서 사용
@@ -59,6 +59,8 @@
 - **여러 행을 잠그고 판단**(재고 등): `SELECT … WHERE id IN (<foreach>) ORDER BY id FOR UPDATE OF 별칭` — ID 오름차순으로 잠가 교착 방지, 조인한 다른 테이블은 잠그지 않게 `OF`. 결과를 받아 판단 (본보기: `InventoryMapper#lockBySkuIds`, `InventoryCommandService.ensureNoStock`)
 - **일자별 문서번호**(판매번호 `SO-yyyyMMdd-0001`): `doc_sequence` 에 `INSERT … ON CONFLICT DO UPDATE SET last_value = last_value + 1 RETURNING last_value` 한 문장 — 동시 요청에도 안 겹침, `flushCache="true" useCache="false"` 필수(S-043). 새 문서 종류는 `DocSequenceType` + CHECK 확장 (본보기: `DocSequenceMapper#next`, `SalesOrderCommandService.create`)
 - **다른 도메인 정보 읽기**(판매 → 거래처·옵션, 거래처 삭제 → 판매 이력): 그 도메인 서비스에 용도별 조회 메서드를 두고(개인정보 없이 필요한 값만 record 로) 호출한다 (본보기: `CustomerQueryService.findForSale`, `ProductQueryService.findSaleInfo` — 여러 ID 는 한 번에 읽어 Map, `SalesOrderQueryService.existsByCustomer`). 서로 호출할 때는 조회 서비스끼리만 의존하게 해 순환을 피한다
+- **여러 도메인을 모으는 요약**(대시보드): 자기 테이블·Mapper 없이 각 도메인 **서비스**를 부른다. 건수는 기존 목록 검색을 한 행짜리 페이지(`new PageRequest(0, 1)`)로 불러 `totalElements` 를 쓴다 — 목록 화면의 필터와 같은 기준이라 카드를 눌러 가도 숫자가 같다. 집계 SQL 은 데이터가 있는 도메인에 둔다 (본보기: `DashboardQueryService.summary`, `SalesStatisticsQueryService`)
+- **집계 SQL**: 기간 안 여러 합계는 한 번 읽고 `sum(…) FILTER (WHERE …)` + `COALESCE(…, 0)` (없어도 0, null 아님). 빈 날을 0 으로 채우는 일별은 `generate_series` 에 `LEFT JOIN`. 묶음 기준(`groupBy`)은 enum 별로 SQL 을 따로 두어 입력이 SQL 에 들어가지 않게, 상위 N 은 `LIMIT #{limit}` + 같은 값이면 코드 순 (본보기: `SalesStatisticsMapper.xml`, `SalesStatisticsGroup.parse`). 기간 검사(시작 ≤ 종료, 최대 1년)는 `SalesOrderQueryService.checkPeriod` 를 같이 쓴다
 - **금액은 서버가 계산**: 요청 record 에 금액·합계 필드를 두지 않는다(보내도 Jackson 이 무시). 서버가 계산해 저장하고 DB CHECK(금액=수량×단가, 공급가액+세액=합계)가 한 번 더 막는다. 공급가액은 `×10/11` 반올림 (본보기: `SalesOrderCommandService.supplyAmount`)
 - **다른 도메인의 부속 행**(옵션 → 재고 행): 그 도메인의 서비스 메서드를 호출해 같은 트랜잭션에서 만든다 — 다른 도메인 Mapper 를 직접 쓰지 않는다 (본보기: `ProductCommandService.create` → `InventoryCommandService.openStock`)
 - **재고 수량은 `inventory` 한 곳**, 증감은 반드시 이력(`inventory_transaction`) 1건과 같은 트랜잭션 — 이력은 앱이 고치거나 지울 수 없다(정정은 반대 방향 조정). 증감 방향은 `InventoryTxnType.increases()`

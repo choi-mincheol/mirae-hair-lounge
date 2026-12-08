@@ -10,7 +10,7 @@
 | [MyBatis · PostgreSQL](mybatis-postgres.md) | S-010 ~ S-019, S-043 |
 | [Spring Security · 인증 · CSRF · 웹](security-web.md) | S-020 ~ S-029, S-042 |
 | [트랜잭션 · 업무 로직](transaction.md) | S-030 ~ S-032 |
-| [테스트 작성](testing.md) | S-033 ~ S-041 |
+| [테스트 작성](testing.md) | S-033 ~ S-041, S-044 |
 | [Thymeleaf · JS · CSP](thymeleaf-js.md) | S-050 ~ S-053 |
 | [Redis](redis.md) | S-060 ~ S-063 |
 | [개발 환경](dev-env.md) | S-070 ~ S-072 |
@@ -67,6 +67,7 @@
 - S-039 렌더링 HTML 비교 테스트가 속성 순서 때문에 실패
 - S-040 외부 서비스(Redis 등)가 꺼져 있을 때 테스트가 엉뚱한 메시지로 실패
 - S-041 문서·저장소 파일을 읽는 테스트가 파일을 고쳐도 다시 돌지 않는다 (UP-TO-DATE)
+- S-044 "응답에 이 필드가 없다" 테스트가 필드가 null 로 나가도 통과한다
 
 **[Thymeleaf · JS · CSP](thymeleaf-js.md)**
 - S-050 Thymeleaf 주석이 브라우저 소스에 보인다 / 주석이 일찍 닫힌다

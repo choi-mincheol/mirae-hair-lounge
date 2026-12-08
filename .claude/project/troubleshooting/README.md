@@ -45,6 +45,7 @@
 | S-041 | - | T00-09 | `HarnessDocsTest` (빌드 명령이 `clean build` 라 정식 빌드에서는 해당 없음 — 문서만 고치고 단독 실행할 때 `--rerun`) |
 | S-042 | - | T03-01 (일부러 고장 내기 중 발견) | `SecurityRulesIntegrationTest#productMenuWritesRequireAdmin` |
 | S-043 | - | T03-02 (설계 중 예상 → 속성 제거로 실패 확인) | `ProductCategoryMapper.xml#nextProductSeq`, `ProductMapperTest#nextProductSeq` |
+| S-044 | - | T07-01 (일부러 고장 내기 중 발견) | `DashboardApiControllerTest#user` |
 | S-050 | TS-050 | T00-03 | - |
 | S-051 | TS-051 | T00-06 | `TemplateSecurityRulesTest` |
 | S-052 | TS-052 | T00-03 | - |

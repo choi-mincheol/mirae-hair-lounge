@@ -112,8 +112,8 @@ GET /api/v1/products?keyword=파마&categoryId=1&status=ON_SALE&page=0&size=20&s
 ### 대시보드 (M07)
 | 메서드 | URI | 설명 | 성공 | 권한 |
 |---|---|---|---|---|
-| GET | `/dashboard-summaries/current` | 오늘/이번달 매출, 건수, 재고 부족 수 | 200 | 로그인 |
-| GET | `/sales-statistics?from=&to=&groupBy=day\|product\|customer` | 매출 통계 | 200 | 로그인 |
+| GET | `/dashboard-summaries/current` | 기준일 `baseDate`, 오늘·이번 달·전월 같은 기간 매출과 건수(확정 판매, 판매일 기준), 미확정 판매 수 `draftCount`, 재고 부족 수 `lowStockCount`(재고 화면 미달 필터와 같은 기준). **관리자만** 잠긴 계정 `lockedUserCount`·90일 미접속 `inactiveUserCount` (일반 사용자 응답에는 칸 없음) — T07-01 | 200 | 로그인 |
+| GET | `/sales-statistics?from=&to=&groupBy=day\|product\|customer&limit=` | 매출 통계 `[{key, label, amount, count}]` — 확정 판매만. 기간 비우면 이번 달 1일~오늘, 한쪽만·시작일>종료일·1년 초과 400. `day` 는 판매 없는 날 0, `product`(옵션 합산)·`customer` 는 매출 큰 순 상위 `limit`(기본 5, 1~100). 허용 외 `groupBy` 400 — T07-01 | 200 | 로그인 |
 
 ### 미수금 / 수금 (M08, 추천)
 | 메서드 | URI | 설명 | 성공 | 권한 |

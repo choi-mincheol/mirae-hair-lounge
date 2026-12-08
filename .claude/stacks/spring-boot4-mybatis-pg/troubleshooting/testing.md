@@ -36,3 +36,8 @@
 - **증상**: 마크다운 문서를 일부러 깨뜨렸는데 `./gradlew test --tests ...` 가 통과, 테스트 결과 XML 은 이전 실행 그대로
 - **원인**: Gradle `test` 태스크의 입력은 컴파일된 클래스·클래스패스뿐이다. 클래스패스 밖 파일(문서, 저장소 루트 설정 등)만 바뀌면 태스크를 최신으로 보고 건너뛴다
 - **해결**: 문서만 고친 뒤 확인할 때는 `--rerun` (해당 태스크 강제 실행) 또는 `clean build`. 최종 확인은 항상 `clean build`. 필요하면 테스트 태스크에 `inputs.files(...)` 로 그 파일을 입력에 선언한다
+
+### S-044 "응답에 이 필드가 없다" 테스트가 필드가 null 로 나가도 통과한다
+- **증상**: 역할별로 숨기는 필드의 `@JsonInclude(NON_NULL)` 을 일부러 지웠는데(응답에 `"field": null` 이 나감) `jsonPath("$.field").doesNotExist()` 테스트가 통과
+- **원인**: Spring 의 `JsonPathExpectationsHelper.doesNotExist` 는 경로의 값이 null 이면 "없음" 으로 본다 — "필드 없음" 과 "값이 null" 을 구분하지 않는다
+- **해결**: 필드 자체가 빠져야 하면 본문 문자열로 확인 — `content().string(not(containsString("\"field\"")))` (이름이 겹치는 다른 필드가 없는지 확인, S-038). 값만 비면 되는 경우는 `jsonPath("$.field").value(nullValue())` 처럼 의도를 드러낸다

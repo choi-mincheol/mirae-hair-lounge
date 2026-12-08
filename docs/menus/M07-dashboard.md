@@ -37,8 +37,23 @@
 ## 3. API
 | 메서드 | URI | 응답 |
 |---|---|---|
-| GET | `/api/v1/dashboard-summaries/current` | `{todaySales, todayCount, monthSales, prevMonthSameDaySales, draftCount, lowStockCount}` |
-| GET | `/api/v1/sales-statistics?from=2026-11-01&to=2026-11-30&groupBy=day` | `[{key, amount, count}]` (`groupBy`: day / product / customer, 기간 최대 1년) |
+| GET | `/api/v1/dashboard-summaries/current` | `{baseDate, todaySales, todayCount, monthSales, monthCount, prevMonthSameDaySales, prevMonthSameDayCount, draftCount, lowStockCount}` + (ADMIN만) `lockedUserCount, inactiveUserCount` |
+| GET | `/api/v1/sales-statistics?from=2026-11-01&to=2026-11-30&groupBy=day&limit=5` | `[{key, label, amount, count}]` (`groupBy`: day / product / customer, 기간 최대 1년) |
+
+### 3.1 구현 규칙 (T07-01, 2026-12-08 사용자 결정 — 추천안)
+| 항목 | 규칙 |
+|---|---|
+| 매출 기준 | **확정(CONFIRMED) 판매만, 판매일(`order_date`) 기준** — 판매 목록의 확정 합계와 같은 숫자. 임시 저장·취소 제외. 금액은 부가세 포함 합계 |
+| 오늘 | 한국 날짜 (`BusinessTime.today`) — 요약 응답의 `baseDate` |
+| 전월 같은 기간 | 전월 1일 ~ 전월 같은 날, 그날이 없으면 전월 말일까지 (3/31 → 2/1~2/28). 증감률은 화면이 계산 (전월 0 이면 "비교 불가") |
+| 미확정 판매 수 | 임시 저장(DRAFT) 판매 전체 — 날짜 무관 (확정을 잊은 예전 판매도 할 일로) |
+| 재고 부족 수 | 재고 화면 "안전재고 미달"(`/api/v1/inventories?belowSafety=true`) 과 같은 기준·같은 개수 (판매중지 옵션 포함). 재고 부족 목록도 이 API 를 그대로 쓴다 |
+| 관리자 할 일 | `lockedUserCount` = 상태 잠김 계정 수, `inactiveUserCount` = 사용 중(ACTIVE) 계정 중 90일 이상 미접속(마지막 로그인, 없으면 등록일 기준) 수. **일반 사용자 응답에는 칸 자체가 없다** (서비스가 역할로 판단, 보안 설정 변경 없음) |
+| 통계 기간 | `from`·`to` 함께 입력(`yyyy-MM-dd`), 둘 다 비우면 이번 달 1일 ~ 오늘. 한쪽만·시작일 &gt; 종료일·1년 초과 → 400 |
+| `groupBy` | `day`(기본) — 기간의 모든 날, 판매 없는 날 0, `key`=날짜·`label`=null / `product` — **상품 단위(옵션 합산)**, `key`=상품코드·`label`=상품명, `count`=그 상품이 들어간 판매 수 / `customer` — `key`=거래처 코드·`label`=상호. 허용 외 값(대문자 포함) → 400 |
+| `limit` | 상품·거래처 상위 N, 기본 5, 1~100 (밖이면 400). 매출 큰 순, 같으면 코드 순. 일별에는 쓰지 않는다 |
+| 구조 | 판매 집계 SQL·서비스는 판매 도메인(`SalesStatisticsQueryService`), 대시보드 서비스는 판매·재고·사용자 **서비스**로 숫자를 모은다 (대시보드 자체 테이블 없음) |
+| 제외 | F-DSH-05 재구매 알림은 T09-03 (추천 기능) |
 
 ## 4. 테스트 시나리오
 | # | 시나리오 | 기대 |
@@ -47,3 +62,7 @@
 | 2 | 판매 없는 날 | 0 으로 채워짐 |
 | 3 | 기간 1년 초과 | 400 |
 | 4 | groupBy 허용 외 값 | 400 |
+| 5 | 전월에 같은 날이 없음 (3/31) | 전월 말일(2/28)까지 합산 |
+| 6 | 상품별 | 옵션을 합쳐 상품 단위, 매출 큰 순 상위 `limit` |
+| 7 | 일반 사용자 요약 | 잠긴·미접속 계정 칸이 응답에 없음 / 관리자는 있음 |
+| 8 | limit 0·101, 한쪽 날짜만 | 400 |
