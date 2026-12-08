@@ -94,7 +94,7 @@ GET /api/v1/products?keyword=파마&categoryId=1&status=ON_SALE&page=0&size=20&s
 |---|---|---|---|---|
 | GET | `/sales-orders` | 판매 목록 (기간/거래처/상태) | 200 | 로그인 |
 | GET | `/sales-orders/{orderId}` | 판매 상세(품목 포함) | 200 | 로그인 |
-| POST | `/sales-orders` | 판매 등록 (DRAFT) | 201 | 로그인 |
+| POST | `/sales-orders` | 판매 등록 (DRAFT) — T06-01: 금액·합계·공급가액·세액은 서버 계산(요청 금액 무시), 판매번호 `SO-판매일-0001`, 판매일 1년 전~30일 후, 같은 옵션·같은 단가 줄 합산(단가 다르면 400), 단가 비우면 판매가. 404 거래처·옵션 없음 / 409 `CUSTOMER_INACTIVE`·`PRODUCT_SKU_STOPPED` (줄 위치는 `errors[].field` = `items[n].skuId`) — 상세 `docs/menus/M05-sales.md` 4.1 | 201 | 로그인 |
 | PUT | `/sales-orders/{orderId}` | 판매 수정 (DRAFT만) | 200 | 로그인 |
 | PATCH | `/sales-orders/{orderId}` | 상태 변경 `{"status":"CONFIRMED"}` / `{"status":"CANCELED","cancelReason":"..."}` | 200 | 로그인 |
 | DELETE | `/sales-orders/{orderId}` | 판매 삭제 (DRAFT만) | 204 | 로그인 |

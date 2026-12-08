@@ -1,6 +1,6 @@
 # 00. 하네스 지도 — AI 가 따르는 장치
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T00-10 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T06-01 완료 시점)
 > **언제 읽나**: **항상 (CLAUDE.md 가 자동으로 읽음)**
 > **언제 고치나**: 하네스 장치(규칙·절차·지침·가드 테스트)가 바뀔 때 — 코드와 같은 커밋에서. 목차: [README.md](README.md) · 갱신 규칙: [../harness/maintenance.md](../harness/maintenance.md)
 
@@ -27,7 +27,7 @@
 | `global/security/CsrfRealServerIntegrationTest` | **실제 서버**에서 CSRF 쿠키·토큰 흐름 (로그인, 로그인 후 화면 → 조회 → 변경 요청) |
 | `global/error/*Test` | ProblemDetail 형식(`code`·`timestamp`·`errors` 최상위), 오류 코드의 제목·문구·`type` 규칙, `/error` 응답 |
 | `config/EnvFileEncodingTest`, `ProdLoggingPropertiesTest`, `RedisPropertiesTest`, `DevLoginPropertiesTest` | 설정 키·인코딩·운영 로그·제거된 개발 계정이 되살아나지 않음 |
-| `support/db/FlywayMigrationTest`, `user/mapper/UserSchemaTest`, `product/mapper/ProductSchemaTest`, `customer/mapper/CustomerSchemaTest`, `inventory/mapper/InventorySchemaTest` | 마이그레이션 적용, 제약·권한(로그 테이블·재고 원장 수정·삭제 불가, 재고 음수 불가, 기존 옵션 재고 행 채움, 옵션명 중복·코드 재사용 금지, 번호 숫자만·사업자번호 부분 유일 등) |
+| `support/db/FlywayMigrationTest`, `user/mapper/UserSchemaTest`, `product/mapper/ProductSchemaTest`, `customer/mapper/CustomerSchemaTest`, `inventory/mapper/InventorySchemaTest`, `sales/mapper/SalesSchemaTest` | 마이그레이션 적용, 제약·권한(공급가액+세액=합계·확정/취소 일시, 로그 테이블·재고 원장 수정·삭제 불가, 재고 음수 불가, 기존 옵션 재고 행 채움, 옵션명 중복·코드 재사용 금지, 번호 숫자만·사업자번호 부분 유일 등) |
 | `config/HarnessDocsTest` | **하네스 문서 ↔ 코드 불일치**: 깨진 링크·`@` 자동 로드 경로, 지침의 파일·클래스·메서드 이름, 함정 번호(`S-`/`P-`), 범용·스택 층의 프로젝트 정보, 자동 로드 파일 길이(60줄), 스택 팩 원본과 동기화. 프로젝트 값은 `.claude/project/harness-check.properties` (외부 라이브러리 클래스는 `refs.external` 에) |
 
 ## 3. 빌드 전제

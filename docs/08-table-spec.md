@@ -418,6 +418,8 @@ CONSTRAINT ck_sales_order_cancel   CHECK (status <> 'CANCELED' OR (canceled_at I
 
 > 공통 감사 컬럼은 두지 않는다. (상위 sales_order 와 생명주기가 같음)
 
+- (T06-01 구현) 9~11장 3개 테이블 V6 생성 — 확정 명세: `docs/tables/doc_sequence.md`, `sales_order.md`, `sales_order_item.md`
+
 ---
 
 ## 12. audit_log — 감사 로그 (로그 테이블)
@@ -497,5 +499,6 @@ CONSTRAINT ck_sales_order_cancel   CHECK (status <> 'CANCELED' OR (canceled_at I
 | 일자 | 내용 | Task |
 |---|---|---|
 | 2026-11-27 | 최초 작성 (14개 테이블, DB 계정 분리, 채번 방식 확정) | T00-01 |
+| 2026-12-08 | `doc_sequence`·`sales_order`·`sales_order_item` 생성(V6): 제약·인덱스 이름을 `ck_sales_order_*`·`uk_sales_order_item_*` 등으로 풀어 씀, 판매번호 형식(`SO-yyyyMMdd-` + 4~8자리)·취소 사유 공백 금지 CHECK 추가, 판매번호는 판매일 기준 채번 (2026-12-08 승인) | T06-01 |
 | 2026-12-03 | `inventory`·`inventory_transaction` 생성(V5): 재고 이력 앱 계정 수정·삭제 권한 회수, `reason_code`·`supplier_name` CHECK 추가, 기존 옵션 재고 행 채움 | T05-01 |
 | 2026-12-03 | **상품 + 옵션 2단 구조**: `product` 는 공통 정보(가격·안전재고·상태 → 옵션으로 이동, `last_sku_seq` 추가, 코드 16자), `product_sku`(옵션 = 재고 단위) 신설. `inventory`·`inventory_transaction`·`sales_order_item`·`customer_product_price` 의 `product_id` → `sku_id`, 판매 품목에 옵션명 스냅샷 (사용자 결정 — 색상·호수별 재고 관리) | T03-01 |

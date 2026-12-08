@@ -1,11 +1,12 @@
 # 03. 공통 부품 — 새로 만들지 말고 이것을 쓴다
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-03, T05-01 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T06-01 완료 시점)
 > **언제 읽나**: 구현 전 (매 기능 개발) — 같은 기능을 다시 만들지 않기 위해
 > **언제 고치나**: 새 공통 부품·패턴을 만들거나 사용법이 바뀔 때 — 코드와 같은 커밋에서. 목차: [README.md](README.md) · 갱신 규칙: [../harness/maintenance.md](../harness/maintenance.md)
 
 ## 1. 오류 응답
 - 업무 오류: `throw new BusinessException(ErrorCode.XXX)` → `GlobalExceptionHandler` 가 ProblemDetail(`type·title·status·detail·instance·code·timestamp·errors`)로 변환
+- **목록(줄) 입력의 어느 줄이 문제인지**: 404·409 업무 오류도 `errors[]` 에 `items[n].skuId` 처럼 줄 위치를 담아 한 번에 모두 알린다 (본보기: `SalesOrderCommandService.orderableSkus`)
 - 필드별 사유가 여러 개: `new BusinessException(ErrorCode.INVALID_INPUT, null, List.of(new FieldErrorDetail("field", "사유")))` — 사유에 **입력값(비밀번호 등)을 넣지 않는다**
 - 새 코드는 `global/error/ErrorCode` 에 상태별 구역에 추가 (`USER_NOT_FOUND`, `LOGIN_ID_DUPLICATED` 처럼 도메인 접두어). 문구는 사용자에게 보이는 한글
 - `@Valid` 실패·잘못된 파라미터 타입·제약 위반은 자동으로 400 `INVALID_INPUT` + `errors[]`
@@ -27,7 +28,7 @@
 ## 3. 로그인 사용자 · 시간 · 권한
 - 컨트롤러에서 로그인 사용자: `@AuthenticationPrincipal LoginUser actor` → `actor.userId()`, `role()`, `sessionId()`
 - 현재 시각은 **`Clock` 빈 주입** (`OffsetDateTime.now(clock)`) — 테스트에서 고정 시계 사용. `now()` 직접 호출 금지
-- **날짜 기간 조회**(이력·매출 등): 요청은 `yyyy-MM-dd` 날짜(`@DateTimeFormat(iso = DATE) LocalDate`), 서비스가 한국 시간(Asia/Seoul) 기준 [시작일 00:00, 종료일 다음 날 00:00) 시각 범위로 바꿔 `>=`·`<` 로 조회 — DB 는 UTC. 시작일 ≤ 종료일·최대 기간은 서비스에서 400 (본보기: `InventoryHistoryQueryService.search`). 시간대 상수는 지금 그 서비스 안에 있다 — 두 번째로 쓰는 곳(판매·대시보드)이 생기면 공통으로 옮긴다
+- **날짜 기간 조회**(이력·매출 등): 요청은 `yyyy-MM-dd` 날짜(`@DateTimeFormat(iso = DATE) LocalDate`), 서비스가 한국 시간(Asia/Seoul) 기준 [시작일 00:00, 종료일 다음 날 00:00) 시각 범위로 바꿔 `>=`·`<` 로 조회 — DB 는 UTC. 시작일 ≤ 종료일·최대 기간은 서비스에서 400 (본보기: `InventoryHistoryQueryService.search`). 한국 날짜·시간대는 공통 `BusinessTime`(`global/common`) — `BusinessTime.today(clock)`(오늘 한국 날짜, 판매일 범위 검사), `BusinessTime.startOf(date)`(그날 00:00) (T06-01 에 공통으로 옮김)
 - 권한: URL 규칙은 `SecurityConfig.authorizeHttpRequests` (관리자 `/admin/**`, `/api/v1/users/**`, 상품 메뉴 변경 요청 `PRODUCT_MENU_APIS`, 거래처 비활성·삭제 `CUSTOMER_MENU_APIS`). 기능별 세부 권한은 컨트롤러 `@PreAuthorize("hasRole('ADMIN')")` (이중 방어)
   - 조회는 모두, 변경만 ADMIN 인 메뉴는 **URL 규칙(HttpMethod 별)도 꼭** 둔다 — `@PreAuthorize` 만 있으면 권한 없는 사용자가 403 대신 입력 검증 400 을 받는다 (S-042, 보안 설정 변경이라 승인 필요)
   - **같은 URL 에서 본문 값에 따라 권한이 갈리면**(입고는 모두·조정은 ADMIN): URL 규칙으로 나눌 수 없다. 본문에 `@Valid` 를 붙이지 말고 ① 권한(본문 값 확인) → ② Bean Validation 검증기(jakarta Validator 주입)로 직접 검증(400 `INVALID_INPUT` + `errors[]`) → ③ 서비스 순으로, 서비스도 권한을 한 번 더 검사 (본보기: `InventoryTransactionApiController.create`, `InventoryCommandService.record` — 2026-12-03 사용자 결정, SecurityConfig 변경 없음)
@@ -53,6 +54,9 @@
 - **숫자만 저장하는 번호**(전화·사업자번호): 요청 DTO 정규식은 하이픈 선택·빈 문자열 허용(`^$|…`), 서비스가 숫자만 남겨(빈 값 null) 저장, DB CHECK 가 숫자 형식 강제, 응답에서 `Masking.format…` 로 하이픈 표시 (본보기: `CustomerCreateRequest`)
 - **등록·수정 요청의 항목이 같으면**: 두 record 가 같은 인터페이스(접근자)를 구현하게 해 서비스의 정리 로직을 하나로 (본보기: `CustomerInput`, `CustomerCommandService.normalize`). 수정 시 유일값 중복 확인은 자기 자신 제외(`excludeCustomerId`)
 - **여러 행을 잠그고 판단**(재고 등): `SELECT … WHERE id IN (<foreach>) ORDER BY id FOR UPDATE OF 별칭` — ID 오름차순으로 잠가 교착 방지, 조인한 다른 테이블은 잠그지 않게 `OF`. 결과를 받아 판단 (본보기: `InventoryMapper#lockBySkuIds`, `InventoryCommandService.ensureNoStock`)
+- **일자별 문서번호**(판매번호 `SO-yyyyMMdd-0001`): `doc_sequence` 에 `INSERT … ON CONFLICT DO UPDATE SET last_value = last_value + 1 RETURNING last_value` 한 문장 — 동시 요청에도 안 겹침, `flushCache="true" useCache="false"` 필수(S-043). 새 문서 종류는 `DocSequenceType` + CHECK 확장 (본보기: `DocSequenceMapper#next`, `SalesOrderCommandService.create`)
+- **다른 도메인 정보 읽기**(판매 → 거래처·옵션): 그 도메인 서비스에 용도별 조회 메서드를 두고(개인정보 없이 필요한 값만 record 로) 호출한다 (본보기: `CustomerQueryService.findForSale`, `ProductQueryService.findSaleInfo` — 여러 ID 는 한 번에 읽어 Map)
+- **금액은 서버가 계산**: 요청 record 에 금액·합계 필드를 두지 않는다(보내도 Jackson 이 무시). 서버가 계산해 저장하고 DB CHECK(금액=수량×단가, 공급가액+세액=합계)가 한 번 더 막는다. 공급가액은 `×10/11` 반올림 (본보기: `SalesOrderCommandService.supplyAmount`)
 - **다른 도메인의 부속 행**(옵션 → 재고 행): 그 도메인의 서비스 메서드를 호출해 같은 트랜잭션에서 만든다 — 다른 도메인 Mapper 를 직접 쓰지 않는다 (본보기: `ProductCommandService.create` → `InventoryCommandService.openStock`)
 - **재고 수량은 `inventory` 한 곳**, 증감은 반드시 이력(`inventory_transaction`) 1건과 같은 트랜잭션 — 이력은 앱이 고치거나 지울 수 없다(정정은 반대 방향 조정). 증감 방향은 `InventoryTxnType.increases()`
   - **재고 증감 순서** (본보기: `InventoryCommandService.record`): 재고 행 잠금(`InventoryMapper#lockQuantity`, 재고 행만 `FOR UPDATE`) → **다음 문장으로** 옵션·상품 삭제 여부(`InventoryMapper#isActiveSku`) → 새 수량 계산(음수면 409 `INSUFFICIENT_STOCK`) → 수량 변경 + 이력 등록. 삭제 여부를 잠금 문장의 조인으로 보면 잠금을 기다리는 사이 커밋된 삭제를 못 볼 수 있다(READ COMMITTED 는 문장마다 새로 읽음). 판매 확정·취소(T06)도 이 순서를 따른다

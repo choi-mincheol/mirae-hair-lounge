@@ -1,13 +1,13 @@
 # 02. 현재 코드 구조
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-03, T05-01 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T06-01 완료 시점)
 > **언제 읽나**: 작업 시작 시 — 어디에 무엇이 있는지, 새 파일을 어디에 둘지
 > **언제 고치나**: 새 패키지·주요 파일이 생기거나 옮겨질 때 — 코드와 같은 커밋에서. 목차: [README.md](README.md) · 갱신 규칙: [../harness/maintenance.md](../harness/maintenance.md)
 
 ```
 com.hairlounge.mirae
 ├─ global/
-│  ├─ common/    PageRequest · PageResponse · Sort · SortColumn · SortDirection   (목록 API 공통, T02-01) · LikePattern (검색어 이스케이프, T03-02)
+│  ├─ common/    PageRequest · PageResponse · Sort · SortColumn · SortDirection   (목록 API 공통, T02-01) · LikePattern (검색어 이스케이프, T03-02) · BusinessTime (한국 날짜·시간대, T06-01)
 │  ├─ config/    SecurityConfig(필터 체인·권한·CSRF·헤더, PRODUCT_MENU_APIS 변경=ADMIN, CUSTOMER_MENU_APIS 비활성·삭제=ADMIN) · AuthConfig(@ConfigurationProperties 등록)
 │  │             ClockConfig(Clock 빈) · JwtConfig · RedisConfig · RedisConnectionChecker
 │  │             devdb/ LocalDevDatabaseConfig·Starter·MiraeDatabaseBootstrap (local 전용 embedded DB)
@@ -46,16 +46,22 @@ com.hairlounge.mirae
    │   service/ InventoryQueryService(현황·상세·재고 금액 관리자) · InventoryHistoryQueryService(이력 목록·한 건, 한국 날짜 → 시각 범위) · InventoryCommandService(openStock 옵션 재고 행 생성, ensureNoStock 삭제 전 잠금 확인 — 상품 서비스가 호출, record 입고·조정)
    │   mapper/ InventoryMapper(조회·잠금·수량 변경) · InventoryTransactionMapper(이력 등록·조회) · InventoryTransactionInsertParam · InventoryTransactionSearchCondition · InventorySearchCondition · InventoryStock(잠근 행 수량)
    │   domain/ InventoryTxnType(증감 방향·직접 등록·조정) · InventoryRefType · InventoryReasonCode · InventorySortColumn     dto/ InventoryResponse(옵션 단위, Mapper 가 바로 매핑, 매입가 없음) · InventoryTransactionRequest · InventoryTransactionResponse · InventoryHistoryResponse(이력 한 줄, signedQuantity) · InventoryValuationResponse(재고 금액)
+   ├─ sales/     판매 메뉴 (M05) — 판매(sales_order) + 품목 스냅샷(sales_order_item), 판매번호 일자별 채번(doc_sequence)
+   │   api/ SalesOrderApiController(/api/v1/sales-orders — 등록 로그인 사용자, T06-01)
+   │   service/ SalesOrderCommandService(등록: 판매일 범위·거래처/옵션 상태·같은 옵션 줄 합산·금액 서버 계산·판매번호)
+   │   mapper/ SalesOrderMapper(판매·품목 등록) · DocSequenceMapper(일자별 번호 upsert) · SalesOrderInsertParam · SalesOrderItemValues(정리된 품목 한 줄)
+   │   domain/ SalesOrderStatus · DocSequenceType     dto/ SalesOrderCreateRequest · SalesOrderItemRequest · SalesOrderResponse · SalesOrderItemResponse
+   │   (다른 도메인 정보는 그 서비스로: CustomerQueryService.findForSale → CustomerSaleInfo, ProductQueryService.findSaleInfo → SkuSaleInfo)
    └─ dashboard/ web/DashboardController
 
 src/main/resources
 ├─ application.yml (공통·mirae.* 정책값) / application-local.yml / application-prod.yml
-├─ db/migration/  V1__create_schema.sql · V2__create_app_user_and_login_history.sql · V3__create_product_and_category.sql · V4__create_customer.sql · V5__create_inventory.sql
-├─ mapper/{auth,user,product,customer,inventory}/*.xml
+├─ db/migration/  V1__create_schema.sql · V2__create_app_user_and_login_history.sql · V3__create_product_and_category.sql · V4__create_customer.sql · V5__create_inventory.sql · V6__create_sales_order.sql
+├─ mapper/{auth,user,product,customer,inventory,sales}/*.xml
 ├─ templates/ fragments/layout.html · auth/login · dashboard/index · user/password · user/admin-users · product/products·categories · customer/customers · inventory/inventories·transactions · error/4xx·5xx
 └─ static/ css/app.css(섹션 번호로 구분) · js/common/{api,notify,ui}.js · js/{auth,dashboard,user,product,customer,inventory}/*.js
 ```
 
-**구현된 테이블**: `app_user`, `password_history`, `login_history`, `product_category`(기본 8개), `product`, `product_sku`, `customer`(+ 시퀀스 `customer_code_seq`), `inventory`, `inventory_transaction`(앱 계정 조회·등록만) (명세: `docs/tables/`). 나머지는 `docs/08-table-spec.md` 의 설계 기준.
+**구현된 테이블**: `app_user`, `password_history`, `login_history`, `product_category`(기본 8개), `product`, `product_sku`, `customer`(+ 시퀀스 `customer_code_seq`), `inventory`, `inventory_transaction`(앱 계정 조회·등록만), `doc_sequence`, `sales_order`, `sales_order_item` (명세: `docs/tables/`). 나머지는 `docs/08-table-spec.md` 의 설계 기준.
 
 ---

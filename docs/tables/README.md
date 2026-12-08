@@ -21,6 +21,9 @@
 | 7 | `customer` | 거래처(미용실) | 거래처 | V4 | T04-01 | [customer.md](customer.md) |
 | 8 | `inventory` | 현재고 | 재고 | V5 | T05-01 | [inventory.md](inventory.md) |
 | 9 | `inventory_transaction` | 재고 변동 이력 (원장, 앱 수정·삭제 불가) | 재고 | V5 | T05-01 | [inventory_transaction.md](inventory_transaction.md) |
+| 10 | `doc_sequence` | 문서번호 채번 | 공통 | V6 | T06-01 | [doc_sequence.md](doc_sequence.md) |
+| 11 | `sales_order` | 판매 | 판매 | V6 | T06-01 | [sales_order.md](sales_order.md) |
+| 12 | `sales_order_item` | 판매 품목 | 판매 | V6 | T06-01 | [sales_order_item.md](sales_order_item.md) |
 
 ## 공통 규칙 (상세: `../08-table-spec.md` 0장)
 

@@ -9,6 +9,7 @@ import com.hairlounge.mirae.domain.product.mapper.ProductRow;
 import com.hairlounge.mirae.domain.product.mapper.ProductSearchCondition;
 import com.hairlounge.mirae.domain.product.mapper.ProductSkuMapper;
 import com.hairlounge.mirae.domain.product.mapper.ProductSkuRow;
+import com.hairlounge.mirae.domain.product.mapper.SkuSaleInfo;
 import com.hairlounge.mirae.global.common.LikePattern;
 import com.hairlounge.mirae.global.common.PageRequest;
 import com.hairlounge.mirae.global.common.PageResponse;
@@ -19,6 +20,7 @@ import com.hairlounge.mirae.global.error.ErrorCode;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -72,6 +74,20 @@ public class ProductQueryService {
         ProductRow row = productMapper.findById(productId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PRODUCT_NOT_FOUND));
         return withSkus(List.of(row), showPurchasePrice).getFirst();
+    }
+
+    /**
+     * 판매 등록용 옵션 정보를 옵션 ID 로 묶어 돌려준다 (T06-01 — 판매 도메인이 상품 Mapper 를 직접 쓰지 않도록 여기서 제공).
+     * 없거나 삭제된 옵션(상품 삭제 포함)은 결과에 없다. 판매중지 옵션은 들어 있다 — 판단은 판매 서비스가 한다.
+     *
+     * @param skuIds 옵션 ID 들 (비어 있으면 빈 결과)
+     */
+    public Map<Long, SkuSaleInfo> findSaleInfo(Collection<Long> skuIds) {
+        if (skuIds.isEmpty()) {
+            return Map.of();
+        }
+        return skuMapper.findSaleInfoByIds(skuIds).stream()
+                .collect(Collectors.toMap(SkuSaleInfo::skuId, info -> info));
     }
 
     /** 상품 행들에 옵션을 붙인다 — 옵션은 한 번의 조회로 읽어 상품 ID 로 묶는다 (상품 순서는 그대로) */

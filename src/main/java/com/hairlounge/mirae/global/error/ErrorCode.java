@@ -113,6 +113,10 @@ public enum ErrorCode {
     BUSINESS_NO_DUPLICATED(HttpStatus.CONFLICT, "사업자번호 중복", "이미 등록된 사업자등록번호입니다. 거래처 목록에서 확인해 주세요."),
     /** 재고가 남은 상품·옵션 삭제 (T05-01, F-PRD-06) — 먼저 재고 조정으로 0 개를 만든다. 실제 문구에는 옵션 코드·수량을 담는다 */
     PRODUCT_HAS_STOCK(HttpStatus.CONFLICT, "재고 있음", "재고가 남아 있어 삭제할 수 없습니다. 재고 조정으로 0 개를 만든 뒤 삭제해 주세요."),
+    /** 비활성 거래처에 판매 등록 (T06-01, F-SAL-01) — 거래중으로 바꾼 뒤 등록한다 */
+    CUSTOMER_INACTIVE(HttpStatus.CONFLICT, "비활성 거래처", "비활성 거래처에는 판매를 등록할 수 없습니다. 거래처를 거래중으로 바꾼 뒤 등록해 주세요."),
+    /** 판매중지된 옵션을 판매 품목에 넣음 (T06-01, F-SAL-01) — 어느 줄인지는 errors[] (items[n].skuId) */
+    PRODUCT_SKU_STOPPED(HttpStatus.CONFLICT, "판매중지 옵션", "판매중지된 옵션은 판매할 수 없습니다. 품목을 확인해 주세요."),
     /** 현재고보다 많이 줄이려 함 (T05-02 조정 감소, T06 판매 확정) — 실제 문구에는 현재고를 담는다 */
     INSUFFICIENT_STOCK(HttpStatus.CONFLICT, "재고 부족", "현재고보다 많이 줄일 수 없습니다. 재고를 확인해 주세요."),
 

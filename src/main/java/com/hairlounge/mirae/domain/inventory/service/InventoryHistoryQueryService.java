@@ -4,6 +4,7 @@ import com.hairlounge.mirae.domain.inventory.domain.InventoryTxnType;
 import com.hairlounge.mirae.domain.inventory.dto.InventoryHistoryResponse;
 import com.hairlounge.mirae.domain.inventory.mapper.InventoryTransactionMapper;
 import com.hairlounge.mirae.domain.inventory.mapper.InventoryTransactionSearchCondition;
+import com.hairlounge.mirae.global.common.BusinessTime;
 import com.hairlounge.mirae.global.common.LikePattern;
 import com.hairlounge.mirae.global.common.PageRequest;
 import com.hairlounge.mirae.global.common.PageResponse;
@@ -15,7 +16,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
-import java.time.ZoneId;
 import java.util.List;
 
 /**
@@ -27,9 +27,6 @@ import java.util.List;
 @Service
 @Transactional(readOnly = true)
 public class InventoryHistoryQueryService {
-
-    /** 업무 날짜 기준 시간대 (사용자가 고르는 "날짜" 는 한국 날짜) */
-    static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Seoul");
 
     private final InventoryTransactionMapper transactionMapper;
 
@@ -84,8 +81,8 @@ public class InventoryHistoryQueryService {
         }
     }
 
-    /** 그 날짜의 00:00 (한국 시간) */
+    /** 그 날짜의 00:00 (한국 시간 — 공통 {@link BusinessTime}) */
     private static OffsetDateTime startOf(LocalDate date) {
-        return date == null ? null : date.atStartOfDay(BUSINESS_ZONE).toOffsetDateTime();
+        return BusinessTime.startOf(date);
     }
 }

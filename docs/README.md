@@ -67,6 +67,7 @@
 - [T05-02 입고·재고 조정 등록 API](tasks/T05-02.md)
 - [T05-03 재고 이력 조회 API](tasks/T05-03.md)
 - [T05-04 재고 화면 + 재고 금액](tasks/T05-04.md)
+- [T06-01 판매 스키마 + 판매 등록(DRAFT) API](tasks/T06-01.md)
 
 ## 테스트 실행 기록 (HTML)
 - [테스트 실행 기록 목록](test-reports/README.md) — task 별로 실제 실행한 테스트 결과를 브라우저로 확인

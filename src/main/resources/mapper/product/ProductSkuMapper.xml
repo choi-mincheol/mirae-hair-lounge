@@ -22,6 +22,20 @@
          ORDER BY s.product_id ASC, s.sort_order ASC, s.sku_id ASC
     </select>
 
+    <!--
+        판매 등록용 옵션 정보 (T06-01): 품목 스냅샷(옵션 코드·상품명·옵션명·규격·단위)과 기본 단가(판매가), 판매 상태.
+        옵션·상품 중 하나라도 삭제됐으면 빠진다 → 서비스가 "없는 옵션"(404)으로 판단. 판매중지는 포함 (서비스가 409)
+    -->
+    <select id="findSaleInfoByIds" resultType="com.hairlounge.mirae.domain.product.mapper.SkuSaleInfo">
+        SELECT s.sku_id, s.sku_code, p.product_name, s.option_name, p.spec, p.unit, s.sale_price, s.status
+          FROM product_sku s
+          JOIN product p ON p.product_id = s.product_id
+         WHERE s.is_deleted = FALSE
+           AND p.is_deleted = FALSE
+           AND s.sku_id IN
+        <foreach collection="skuIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+
     <select id="existsByCode" resultType="boolean">
         SELECT EXISTS (SELECT 1 FROM product_sku WHERE sku_code = #{skuCode})
     </select>

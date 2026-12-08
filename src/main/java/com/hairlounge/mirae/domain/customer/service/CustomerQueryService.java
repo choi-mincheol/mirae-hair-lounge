@@ -3,6 +3,7 @@ package com.hairlounge.mirae.domain.customer.service;
 import com.hairlounge.mirae.domain.customer.domain.CustomerSortColumn;
 import com.hairlounge.mirae.domain.customer.domain.CustomerStatus;
 import com.hairlounge.mirae.domain.customer.dto.CustomerResponse;
+import com.hairlounge.mirae.domain.customer.dto.CustomerSaleInfo;
 import com.hairlounge.mirae.domain.customer.dto.CustomerSummaryResponse;
 import com.hairlounge.mirae.domain.customer.mapper.CustomerMapper;
 import com.hairlounge.mirae.domain.customer.mapper.CustomerRow;
@@ -20,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 거래처 목록·상세 조회. (T04-01 — F-CUS-02·03, 설계: docs/menus/M04-customer.md)
@@ -80,5 +82,16 @@ public class CustomerQueryService {
             log.info("거래처 연락처 원문 조회: customerId={}, code={}, by={}", customerId, row.customerCode(), actorId);
         }
         return CustomerResponse.of(row, unmask);
+    }
+
+    /**
+     * 판매 등록용 거래처 정보 (T06-01 — 판매 도메인이 거래처 Mapper 를 직접 쓰지 않도록 여기서 제공).
+     * 개인정보는 넘기지 않는다. 비활성 여부 판단은 판매 서비스가 한다.
+     *
+     * @return 삭제되지 않은 거래처면 정보, 없거나 삭제됐으면 빈 Optional
+     */
+    public Optional<CustomerSaleInfo> findForSale(long customerId) {
+        return customerMapper.findById(customerId)
+                .map(row -> new CustomerSaleInfo(row.customerId(), row.customerCode(), row.salonName(), row.status()));
     }
 }

@@ -22,6 +22,13 @@ public interface ProductSkuMapper {
      */
     List<ProductSkuRow> findByProductIds(@Param("productIds") Collection<Long> productIds);
 
+    /**
+     * 판매 등록용 옵션 정보 (T06-01) — 삭제되지 않은 옵션 중 상품도 삭제되지 않은 것만. 판매중지 옵션은 포함한다(호출하는 쪽이 판단).
+     *
+     * @param skuIds 비어 있으면 안 된다 (판매 품목은 1개 이상)
+     */
+    List<SkuSaleInfo> findSaleInfoByIds(@Param("skuIds") Collection<Long> skuIds);
+
     /** 이 옵션 코드를 쓰는 옵션이 있는가 — <b>삭제된 옵션 포함</b> (코드 재사용 금지) */
     boolean existsByCode(String skuCode);
 

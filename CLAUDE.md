@@ -169,6 +169,7 @@ src/main/resources
 - T04-01 (2026-12-03 사용자 승인): **DB 스키마 V4** — `customer` 테이블 + `customer_code_seq` 시퀀스(코드 `C-0001` 채번), 사업자번호 부분 유일 인덱스 / 결정: 원문 연락처 조회(`unmask`)는 로그인 사용자 누구나, `audit_log`(T08-01) 전까지 애플리케이션 로그에 기록
 - T05-01 (2026-12-03 사용자 승인): **DB 스키마 V5** — `inventory`(옵션당 1행, 수량 0 이상)·`inventory_transaction`(재고 원장, 판매 건·조정 사유 CHECK) + 기존 옵션 재고 행 채움 / 결정: ① 재고 이력은 앱 계정의 `UPDATE`·`DELETE` 권한 회수(수정·삭제 불가, 정정은 반대 방향 조정) ② 재고 금액(매입가 기준, 관리자)은 T05-04 화면 때
 - T04-02 (2026-12-03 사용자 승인): **보안 설정** — M04 상태 변경·삭제(PATCH·DELETE `/api/v1/customers/**`)를 `SecurityConfig` URL 규칙(`CUSTOMER_MENU_APIS`)에서도 ADMIN 으로 제한 (조회·등록·수정은 로그인 사용자, S-042)
+- T06-01 (2026-12-08 사용자 승인): **DB 스키마 V6** — `doc_sequence`(일자별 문서번호 채번)·`sales_order`(판매, DRAFT→CONFIRMED→CANCELED, 공급가액+세액=합계 CHECK)·`sales_order_item`(품목 스냅샷, 같은 판매 같은 옵션 1줄, DRAFT 삭제 시 CASCADE) / 결정(추천안): 판매번호 판매일 기준, 판매일 1년 전~30일 후, 같은 옵션·같은 단가 줄 합산(다르면 400), 단가 직접 입력 허용 + 감사 로그 전까지 애플리케이션 로그
 - Git 커밋 작성자: 개인 계정 (저장소 로컬 설정, 회사 계정 사용 금지)
 - Lombok: **미사용 확정** (2026-11-27 사용자 승인) — DTO·값 객체는 `record`, 그 외 클래스는 생성자/접근자를 직접 작성
   - 이유: Java 25 `record` 로 대체 가능, javac 내부 API 의존으로 인한 신규 JDK 호환성 위험, 의존성 최소화(공급망), 생성 코드가 숨지 않아 검토 용이, `@Data`/`@ToString` 으로 인한 민감정보 로그 노출 방지(ISMS L-4)

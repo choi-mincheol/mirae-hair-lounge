@@ -30,7 +30,7 @@
 | W-4 | 토큰 탈취 | HttpOnly 쿠키, 짧은 AT(15분), RT 회전 + 재사용 탐지 — T01-05: RT `{세션ID}.{난수}`·해시만 저장, 회전·재사용 판정을 Lua 로 원자 처리, 재사용 시 사용자 전체 세션 종료(유예 10초), 로그아웃 시 AT 블랙리스트 | T01-05 | ✅ |
 | W-5 | 클릭재킹 등 | 보안 헤더: `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'self'`(+ script/style/connect 'self', `frame-ancestors 'none'` 등), `Referrer-Policy: same-origin`, `Permissions-Policy` — 화면·API·정적·오류 응답 전부 (`SecurityHeadersTest`, `ErrorDispatchIntegrationTest`) | T00-06 | ✅ | ⬜ |
 | W-6 | 오류 정보 노출 | ProblemDetail에 스택트레이스/SQL/예외 메시지 미노출(500은 일반 문구, 원인은 서버 로그만), 표준 예외 detail 공통 문구 교체, `errors[]`에 입력값 미포함, `server.error.include-*=never`, Whitelabel 비활성, 오류 페이지 주석은 파서 주석 | T00-03 | ✅ |
-| W-7 | 입력 검증 | Bean Validation(`@Valid`) — 길이/형식/범위, 서버측 금액 재계산 | 전 task | ⬜ |
+| W-7 | 입력 검증 | Bean Validation(`@Valid`) — 길이/형식/범위, 서버측 금액 재계산 — T06-01: 판매 등록은 요청에 금액 필드가 없고 금액·합계·공급가액·세액을 서버가 계산(조작 금액 무시 통합 테스트), DB CHECK 이중 방어, 단가 직접 변경은 기록(감사 로그 전까지 애플리케이션 로그) | 전 task | ⬜ |
 | W-8 | 권한 우회(IDOR) | 모든 단건 API에서 권한/소유 검증 (USER 취소는 본인 등록 건만) | 각 task | ⬜ |
 | W-9 | 관리 엔드포인트 노출 | actuator는 `health` 만, 127.0.0.1 바인딩 | T00-02 | ✅ |
 | W-10 | 외부 스크립트 공급망 | 외부 CDN 미사용, 정적 파일 자체 호스팅, CSP 로 외부 스크립트 차단 — 템플릿·CSS 외부 주소 빌드 검사(`TemplateSecurityRulesTest`) | T00-06 | ✅ |

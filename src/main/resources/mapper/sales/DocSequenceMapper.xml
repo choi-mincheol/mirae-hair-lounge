@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    문서번호 채번(doc_sequence) SQL — T06-01 (명세: docs/tables/doc_sequence.md)
+-->
+<mapper namespace="com.hairlounge.mirae.domain.sales.mapper.DocSequenceMapper">
+
+    <!--
+        다음 번호: 그날 행이 없으면 1 로 만들고, 있으면 +1 한 값을 돌려준다.
+        한 문장(upsert)이라 동시 요청은 행 잠금으로 줄을 서서 번호가 겹치지 않는다.
+        값을 바꾸는 문장이므로 1차 캐시를 쓰지 않는다 (S-043 — 같은 파라미터로 두 번 부르면 캐시된 같은 번호가 나옴).
+    -->
+    <select id="next" resultType="int" flushCache="true" useCache="false">
+        INSERT INTO doc_sequence (seq_type, seq_date, last_value)
+        VALUES (#{type}, #{date}, 1)
+        ON CONFLICT (seq_type, seq_date)
+        DO UPDATE SET last_value = doc_sequence.last_value + 1
+        RETURNING last_value
+    </select>
+</mapper>

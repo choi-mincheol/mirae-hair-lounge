@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    판매(sales_order)·판매 품목(sales_order_item) SQL — T06-01 (명세: docs/tables/sales_order.md, sales_order_item.md)
+    - 바인딩은 #{} 만 사용한다.
+    - 금액은 서비스가 계산한 값을 저장한다 (DB CHECK 가 공급가액+세액=합계, 금액=수량×단가 를 한 번 더 확인).
+-->
+<mapper namespace="com.hairlounge.mirae.domain.sales.mapper.SalesOrderMapper">
+
+    <!-- 등록: 상태(DRAFT)는 DB 기본값, 수정 일시는 등록 일시와 같게 -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="orderId" keyColumn="order_id">
+        INSERT INTO sales_order (order_no, customer_id, order_date, total_amount, supply_amount, vat_amount, memo,
+                                 created_at, created_by, updated_at, updated_by)
+        VALUES (#{orderNo}, #{customerId}, #{orderDate}, #{totalAmount}, #{supplyAmount}, #{vatAmount}, #{memo},
+                #{createdAt}, #{createdBy}, #{createdAt}, #{createdBy})
+    </insert>
+
+    <!-- 품목 일괄 등록 (최대 100줄) — 판매 시점 상품 정보를 스냅샷으로 함께 저장 -->
+    <insert id="insertItems">
+        INSERT INTO sales_order_item (order_id, line_no, sku_id, sku_code_snapshot, product_name_snapshot,
+                                      option_name_snapshot, spec_snapshot, unit_snapshot, quantity, base_price,
+                                      unit_price, amount)
+        VALUES
+        <foreach collection="items" item="it" separator=",">
+            (#{orderId}, #{it.lineNo}, #{it.skuId}, #{it.skuCode}, #{it.productName},
+             #{it.optionName}, #{it.spec}, #{it.unit}, #{it.quantity}, #{it.basePrice},
+             #{it.unitPrice}, #{it.amount})
+        </foreach>
+    </insert>
+</mapper>
