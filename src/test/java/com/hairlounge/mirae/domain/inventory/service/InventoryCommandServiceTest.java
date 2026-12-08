@@ -3,6 +3,7 @@ package com.hairlounge.mirae.domain.inventory.service;
 import com.hairlounge.mirae.domain.inventory.domain.InventoryReasonCode;
 import com.hairlounge.mirae.domain.inventory.domain.InventoryRefType;
 import com.hairlounge.mirae.domain.inventory.domain.InventoryTxnType;
+import com.hairlounge.mirae.domain.inventory.dto.InventoryResponse;
 import com.hairlounge.mirae.domain.inventory.dto.InventoryTransactionRequest;
 import com.hairlounge.mirae.domain.inventory.dto.InventoryTransactionResponse;
 import com.hairlounge.mirae.domain.inventory.dto.StockChangeLine;
@@ -10,6 +11,12 @@ import com.hairlounge.mirae.domain.inventory.mapper.InventoryMapper;
 import com.hairlounge.mirae.domain.inventory.mapper.InventoryStock;
 import com.hairlounge.mirae.domain.inventory.mapper.InventoryTransactionInsertParam;
 import com.hairlounge.mirae.domain.inventory.mapper.InventoryTransactionMapper;
+import com.hairlounge.mirae.domain.product.domain.ProductUnit;
+import com.hairlounge.mirae.domain.product.domain.SkuStatus;
+import com.hairlounge.mirae.global.audit.AuditAction;
+import com.hairlounge.mirae.global.audit.AuditChanges;
+import com.hairlounge.mirae.global.audit.AuditLogger;
+import com.hairlounge.mirae.global.audit.AuditTargetType;
 import com.hairlounge.mirae.global.error.FieldErrorDetail;
 import com.hairlounge.mirae.global.error.BusinessException;
 import com.hairlounge.mirae.global.error.ErrorCode;
@@ -18,11 +25,13 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,6 +42,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.Mockito.inOrder;
@@ -53,7 +63,8 @@ class InventoryCommandServiceTest {
 
     private final InventoryMapper mapper = mock(InventoryMapper.class);
     private final InventoryTransactionMapper txnMapper = mock(InventoryTransactionMapper.class);
-    private final InventoryCommandService service = new InventoryCommandService(mapper, txnMapper,
+    private final AuditLogger auditLogger = mock(AuditLogger.class);
+    private final InventoryCommandService service = new InventoryCommandService(mapper, txnMapper, auditLogger,
             Clock.fixed(T.toInstant(), ZoneOffset.UTC));
 
     @Test
@@ -213,6 +224,84 @@ class InventoryCommandServiceTest {
     private void stock(long skuId, int quantity) {
         given(mapper.lockQuantity(skuId)).willReturn(Optional.of(quantity));
         given(mapper.isActiveSku(skuId)).willReturn(true);
+    }
+
+    // ===== 감사 로그 (T08-01b) =====
+
+    @Test
+    @DisplayName("감사 로그 — 입고: CREATE · INVENTORY(대상 ID = 옵션), 옵션 코드·상품명·옵션명, 재고 전→후, 유형·수량·매입처·이력 번호, 메모는 있음만")
+    void auditInbound() {
+        stock(22L, 5);
+        skuInfo(22L);
+        txnIdIs(900L);
+
+        service.record(ACTOR, false, new InventoryTransactionRequest(22L, InventoryTxnType.INBOUND, 20, null, " OO상사 ", "비밀 메모"));
+
+        Map<String, Object> map = recorded(AuditAction.CREATE, 22L);
+        assertThat(map).isEqualTo(Map.of(
+                "target", Map.of("skuCode", "PRM-0001-01", "productName", "파마약", "optionName", "500ml"),
+                "changes", Map.of("quantity", Map.of("before", 5, "after", 25)),
+                "txnType", InventoryTxnType.INBOUND, "changeQuantity", 20, "supplierName", "OO상사", "txnId", 900L,
+                "hasMemo", true));
+        assertThat(map.toString()).doesNotContain("비밀 메모");
+        // 재고 이력을 남긴 뒤 같은 흐름에서 기록
+        InOrder order = inOrder(txnMapper, auditLogger);
+        order.verify(txnMapper).insert(any());
+        order.verify(auditLogger).record(anyLong(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("감사 로그 — 조정 감소: ADJUST · 재고 전→후·사유 (매입처·메모 없으면 칸 없음)")
+    void auditAdjust() {
+        stock(22L, 5);
+        skuInfo(22L);
+        txnIdIs(901L);
+
+        service.record(ACTOR, true, adjust(InventoryTxnType.ADJUST_OUT, 2, InventoryReasonCode.DAMAGED));
+
+        assertThat(recorded(AuditAction.ADJUST, 22L)).isEqualTo(Map.of(
+                "target", Map.of("skuCode", "PRM-0001-01", "productName", "파마약", "optionName", "500ml"),
+                "changes", Map.of("quantity", Map.of("before", 5, "after", 3)),
+                "txnType", InventoryTxnType.ADJUST_OUT, "changeQuantity", 2, "reasonCode", InventoryReasonCode.DAMAGED,
+                "txnId", 901L));
+    }
+
+    @Test
+    @DisplayName("감사 로그 — 재고 부족 409·일반 사용자 조정 403·조합 규칙 400·옵션 없음 404 는 기록 없음 / 재고 행 생성·판매 출고·취소 입고도 기록 없음 (판매 기록이 대신)")
+    void auditNotRecorded() {
+        stock(22L, 3);
+        assertThatThrownBy(() -> service.record(ACTOR, true, adjust(InventoryTxnType.ADJUST_OUT, 4, InventoryReasonCode.LOST)))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.record(ACTOR, false, adjust(InventoryTxnType.ADJUST_OUT, 1, InventoryReasonCode.DAMAGED)))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.record(ACTOR, true, adjust(InventoryTxnType.ADJUST_OUT, 1, null)))
+                .isInstanceOf(BusinessException.class);
+        given(mapper.lockQuantity(98L)).willReturn(Optional.empty());
+        assertThatThrownBy(() -> service.record(ACTOR, false, inbound(98L, 1))).isInstanceOf(BusinessException.class);
+
+        service.openStock(30L, ACTOR);
+        given(mapper.lockBySkuIds(List.of(22L))).willReturn(List.of(new InventoryStock(22L, "PRM-0001-01", 3)));
+        service.saleOut(1L, "SO-1", List.of(new StockChangeLine(22L, 1, "x", "items[0]")), ACTOR);
+        service.saleCancelIn(1L, "SO-1", List.of(new StockChangeLine(22L, 1, "x", "items[0]")), ACTOR);
+        verifyNoInteractions(auditLogger);
+    }
+
+    private void skuInfo(long skuId) {
+        given(mapper.findBySkuId(skuId)).willReturn(Optional.of(new InventoryResponse(skuId, "PRM-0001-01", 15L, "PRM-0001", "파마약",
+                "500ml", 2L, "파마", ProductUnit.EA, 5, 0, false, null, SkuStatus.ON_SALE, BigDecimal.TEN)));
+    }
+
+    private void txnIdIs(long txnId) {
+        willAnswer(inv -> {
+            inv.<InventoryTransactionInsertParam>getArgument(0).setTxnId(txnId);
+            return 1;
+        }).given(txnMapper).insert(any());
+    }
+
+    private Map<String, Object> recorded(AuditAction action, long skuId) {
+        ArgumentCaptor<AuditChanges> detail = ArgumentCaptor.forClass(AuditChanges.class);
+        verify(auditLogger).record(eq(ACTOR), eq(action), eq(AuditTargetType.INVENTORY), eq(skuId), detail.capture());
+        return detail.getValue().toMap();
     }
 
     // ===== 판매 확정 · 취소 (T06-03) =====

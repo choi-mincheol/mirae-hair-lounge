@@ -15,6 +15,10 @@ import com.hairlounge.mirae.domain.product.mapper.ProductRow;
 import com.hairlounge.mirae.domain.product.mapper.ProductSkuInsertParam;
 import com.hairlounge.mirae.domain.product.mapper.ProductSkuMapper;
 import com.hairlounge.mirae.domain.product.mapper.ProductSkuRow;
+import com.hairlounge.mirae.global.audit.AuditAction;
+import com.hairlounge.mirae.global.audit.AuditChanges;
+import com.hairlounge.mirae.global.audit.AuditLogger;
+import com.hairlounge.mirae.global.audit.AuditTargetType;
 import com.hairlounge.mirae.global.error.BusinessException;
 import com.hairlounge.mirae.global.error.ErrorCode;
 import com.hairlounge.mirae.global.error.FieldErrorDetail;
@@ -29,8 +33,10 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -59,7 +65,10 @@ import java.util.Set;
  *       ({@link InventoryCommandService#ensureNoStock}, T05-01)</li>
  * </ul>
  *
- * <p>감사 로그는 T08-01 에서 연결한다 — 지금은 애플리케이션 로그에 누가 무엇을 했는지 남긴다.</p>
+ * <p><b>감사 로그</b> (T08-01b, 규칙: docs/menus/M09-system.md 1.1): 모든 변경을 업무와 같은 트랜잭션으로 남긴다 — 한 요청 한 줄.
+ * 상품({@code PRODUCT}): 등록(옵션 목록 포함)·수정(바뀐 항목, 메모는 바뀜만)·판매상태 일괄(실제로 바뀐 옵션 수, 0개면 없음)·삭제.
+ * 옵션({@code PRODUCT_SKU}): 추가·수정(옵션명·매입가·판매가·안전재고·정렬)·판매상태·삭제. 바뀐 것이 없으면 기록하지 않는다.
+ * 금액은 {@code compareTo} 로 비교한다(10000 과 10000.00 은 같음 — {@link AuditChanges}). 애플리케이션 로그도 그대로 남긴다.</p>
  */
 @Service
 @Transactional
@@ -81,16 +90,18 @@ public class ProductCommandService {
     private final ProductCategoryMapper categoryMapper;
     private final ProductQueryService queryService;
     private final InventoryCommandService inventoryService;
+    private final AuditLogger auditLogger;
     private final Clock clock;
 
     public ProductCommandService(ProductMapper productMapper, ProductSkuMapper skuMapper,
                                  ProductCategoryMapper categoryMapper, ProductQueryService queryService,
-                                 InventoryCommandService inventoryService, Clock clock) {
+                                 InventoryCommandService inventoryService, AuditLogger auditLogger, Clock clock) {
         this.productMapper = productMapper;
         this.skuMapper = skuMapper;
         this.categoryMapper = categoryMapper;
         this.queryService = queryService;
         this.inventoryService = inventoryService;
+        this.auditLogger = auditLogger;
         this.clock = clock;
     }
 
@@ -133,6 +144,11 @@ public class ProductCommandService {
             throw new BusinessException(violates(e, OPTION_UNIQUE_INDEX)
                     ? ErrorCode.PRODUCT_OPTION_DUPLICATED : ErrorCode.PRODUCT_CODE_DUPLICATED);
         }
+        // 한 요청 한 줄 — 옵션은 상품 기록 안의 목록으로 (2026-12-08 결정 5)
+        auditLogger.record(actorId, AuditAction.CREATE, AuditTargetType.PRODUCT, product.getProductId(),
+                identifyProduct(productCode, request.productName().trim())
+                        .value("categoryCode", category.categoryCode())
+                        .value("skus", drafts.stream().map(ProductCommandService::skuSummary).toList()));
         log.info("상품 등록: productId={}, code={}, skus={}, by={}", product.getProductId(), productCode, drafts.size(), actorId);
         return queryService.detail(product.getProductId(), true);
     }
@@ -148,15 +164,32 @@ public class ProductCommandService {
         lockProduct(productId);
         ProductRow current = productMapper.findById(productId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PRODUCT_NOT_FOUND));
+        String categoryName = current.categoryName();
         if (request.categoryId() != current.categoryId()) {
             ProductCategoryResponse category = categoryMapper.findById(request.categoryId())
                     .orElseThrow(() -> new BusinessException(ErrorCode.CATEGORY_NOT_FOUND));
             if (!category.active()) {
                 throw invalid("categoryId", "사용하지 않는 카테고리로는 옮길 수 없습니다.");
             }
+            categoryName = category.categoryName();
         }
-        productMapper.update(productId, request.categoryId(), request.productName().trim(), blankToNull(request.brand()),
-                blankToNull(request.spec()), request.unit(), blankToNull(request.memo()), now(), actorId);
+        String productName = request.productName().trim();
+        String brand = blankToNull(request.brand());
+        String spec = blankToNull(request.spec());
+        String memo = blankToNull(request.memo());
+        productMapper.update(productId, request.categoryId(), productName, brand, spec, request.unit(), memo, now(), actorId);
+
+        // 바뀐 항목만 전·후 (카테고리는 이름으로, 메모는 바뀌었음만) — 아무것도 바뀌지 않았으면 기록하지 않는다
+        AuditChanges changes = identifyProduct(current.productCode(), current.productName())
+                .change("categoryName", current.categoryName(), categoryName)
+                .change("productName", current.productName(), productName)
+                .change("brand", current.brand(), brand)
+                .change("spec", current.spec(), spec)
+                .change("unit", current.unit(), request.unit())
+                .changeHidden("memo", current.memo(), memo);
+        if (changes.hasChanges()) {
+            auditLogger.record(actorId, AuditAction.UPDATE, AuditTargetType.PRODUCT, productId, changes);
+        }
         log.info("상품 수정: productId={}, by={}", productId, actorId);
         return queryService.detail(productId, true);
     }
@@ -167,8 +200,17 @@ public class ProductCommandService {
      * @throws BusinessException 404 상품 없음
      */
     public ProductResponse changeStatus(long actorId, long productId, SkuStatusRequest request) {
-        lockProduct(productId);
+        String productCode = lockProduct(productId);
+        // 실제로 상태가 바뀌는 옵션 — 상태가 둘뿐이라 바뀌는 옵션의 이전 상태는 모두 같다
+        List<ProductSkuRow> switching = skuMapper.findByProductIds(List.of(productId)).stream()
+                .filter(sku -> sku.status() != request.status()).toList();
         int changed = skuMapper.updateStatusByProduct(productId, request.status(), now(), actorId);
+        if (!switching.isEmpty()) {
+            auditLogger.record(actorId, AuditAction.UPDATE, AuditTargetType.PRODUCT, productId,
+                    identifyProduct(productId, productCode)
+                            .change("status", switching.getFirst().status(), request.status())
+                            .value("skuCount", switching.size()));
+        }
         log.info("상품 판매상태 변경: productId={}, status={}, skus={}, by={}", productId, request.status(), changed, actorId);
         return queryService.detail(productId, true);
     }
@@ -181,10 +223,13 @@ public class ProductCommandService {
     public void delete(long actorId, long productId) {
         String productCode = lockProduct(productId);
         // 남은 옵션 모두의 재고가 0 이어야 한다 (재고 행을 잠근 뒤 확인 — T05-01)
-        inventoryService.ensureNoStock(skuMapper.findByProductIds(List.of(productId)).stream().map(ProductSkuRow::skuId).toList());
+        List<ProductSkuRow> skus = skuMapper.findByProductIds(List.of(productId));
+        inventoryService.ensureNoStock(skus.stream().map(ProductSkuRow::skuId).toList());
+        AuditChanges detail = identifyProduct(productId, productCode).value("skuCount", skus.size());
         OffsetDateTime now = now();
         skuMapper.softDeleteByProduct(productId, now, actorId);
         productMapper.softDelete(productId, now, actorId);
+        auditLogger.record(actorId, AuditAction.DELETE, AuditTargetType.PRODUCT, productId, detail);
         log.info("상품 삭제: productId={}, code={}, by={}", productId, productCode, actorId);
     }
 
@@ -223,6 +268,11 @@ public class ProductCommandService {
         }
         // 새 옵션의 재고 행 (수량 0) — 같은 트랜잭션 (T05-01)
         inventoryService.openStock(param.getSkuId(), actorId);
+        auditLogger.record(actorId, AuditAction.CREATE, AuditTargetType.PRODUCT_SKU, param.getSkuId(),
+                identifySku(skuCode, productCode, optionName)
+                        .value("purchasePrice", param.getPurchasePrice())
+                        .value("salePrice", param.getSalePrice())
+                        .value("safetyStock", param.getSafetyStock()));
         log.info("옵션 추가: productId={}, skuId={}, code={}, by={}", productId, param.getSkuId(), skuCode, actorId);
         return new ProductSkuCreated(param.getSkuId(), queryService.detail(productId, true));
     }
@@ -233,9 +283,9 @@ public class ProductCommandService {
      * @throws BusinessException 404 상품·옵션 없음 / 400 옵션이 2개 이상인데 옵션명 비움 / 409 옵션명 중복
      */
     public ProductResponse updateSku(long actorId, long productId, long skuId, SkuUpdateRequest request) {
-        lockProduct(productId);
+        String productCode = lockProduct(productId);
         List<ProductSkuRow> skus = skuMapper.findByProductIds(List.of(productId));
-        findSku(skus, skuId);
+        ProductSkuRow before = findSku(skus, skuId);
         String optionName = blankToNull(request.optionName());
         if (optionName == null && skus.size() > 1) {
             throw invalid("optionName", "옵션이 2개 이상인 상품은 옵션명을 비울 수 없습니다.");
@@ -249,6 +299,16 @@ public class ProductCommandService {
         } catch (DuplicateKeyException e) {
             throw new BusinessException(ErrorCode.PRODUCT_OPTION_DUPLICATED);
         }
+        // 매입가·판매가 변경이 핵심 — 바뀐 항목만 전·후, 아무것도 바뀌지 않았으면 기록하지 않는다
+        AuditChanges changes = identifySku(before.skuCode(), productCode, before.optionName())
+                .change("optionName", before.optionName(), optionName)
+                .change("purchasePrice", before.purchasePrice(), request.purchasePrice())
+                .change("salePrice", before.salePrice(), request.salePrice())
+                .change("safetyStock", before.safetyStock(), request.safetyStock())
+                .change("sortOrder", before.sortOrder(), request.sortOrder());
+        if (changes.hasChanges()) {
+            auditLogger.record(actorId, AuditAction.UPDATE, AuditTargetType.PRODUCT_SKU, skuId, changes);
+        }
         log.info("옵션 수정: productId={}, skuId={}, by={}", productId, skuId, actorId);
         return queryService.detail(productId, true);
     }
@@ -259,9 +319,14 @@ public class ProductCommandService {
      * @throws BusinessException 404 상품·옵션 없음
      */
     public ProductResponse changeSkuStatus(long actorId, long productId, long skuId, SkuStatusRequest request) {
-        lockProduct(productId);
-        findSku(skuMapper.findByProductIds(List.of(productId)), skuId);
+        String productCode = lockProduct(productId);
+        ProductSkuRow before = findSku(skuMapper.findByProductIds(List.of(productId)), skuId);
         skuMapper.updateStatus(skuId, request.status(), now(), actorId);
+        if (before.status() != request.status()) {
+            auditLogger.record(actorId, AuditAction.UPDATE, AuditTargetType.PRODUCT_SKU, skuId,
+                    identifySku(before.skuCode(), productCode, before.optionName())
+                            .change("status", before.status(), request.status()));
+        }
         log.info("옵션 판매상태 변경: productId={}, skuId={}, status={}, by={}", productId, skuId, request.status(), actorId);
         return queryService.detail(productId, true);
     }
@@ -272,7 +337,7 @@ public class ProductCommandService {
      * @throws BusinessException 404 상품·옵션 없음 / 409 {@code PRODUCT_SKU_REQUIRED} 마지막 옵션 / 409 {@code PRODUCT_HAS_STOCK} 재고 남음
      */
     public void deleteSku(long actorId, long productId, long skuId) {
-        lockProduct(productId);
+        String productCode = lockProduct(productId);
         List<ProductSkuRow> skus = skuMapper.findByProductIds(List.of(productId));
         ProductSkuRow target = findSku(skus, skuId);
         if (skus.size() <= 1) {
@@ -280,6 +345,8 @@ public class ProductCommandService {
         }
         inventoryService.ensureNoStock(List.of(skuId));
         skuMapper.softDelete(skuId, now(), actorId);
+        auditLogger.record(actorId, AuditAction.DELETE, AuditTargetType.PRODUCT_SKU, skuId,
+                identifySku(target.skuCode(), productCode, target.optionName()));
         log.info("옵션 삭제: productId={}, skuId={}, code={}, by={}", productId, skuId, target.skuCode(), actorId);
     }
 
@@ -415,6 +482,35 @@ public class ProductCommandService {
     /** 상품 행을 잠그고 상품코드를 돌려준다 — 없거나 삭제됐으면 404 */
     private String lockProduct(long productId) {
         return productMapper.lockForUpdate(productId).orElseThrow(() -> new BusinessException(ErrorCode.PRODUCT_NOT_FOUND));
+    }
+
+    // ===== 감사 로그 상세 도우미 (T08-01b) =====
+
+    /** 상품 식별 정보 — 상품코드·상품명 (삭제된 뒤에도 알아볼 수 있게) */
+    private static AuditChanges identifyProduct(String productCode, String productName) {
+        return AuditChanges.create().target("productCode", productCode).target("productName", productName);
+    }
+
+    /** 상품 식별 정보 — 이름은 지금 행에서 읽는다 (잠근 뒤라 바뀌지 않음) */
+    private AuditChanges identifyProduct(long productId, String productCode) {
+        return identifyProduct(productCode, productMapper.findById(productId).map(ProductRow::productName).orElse(null));
+    }
+
+    /** 옵션 식별 정보 — 옵션 코드·상품코드·옵션명(기본 옵션은 없음) */
+    private static AuditChanges identifySku(String skuCode, String productCode, String optionName) {
+        return AuditChanges.create().target("skuCode", skuCode).target("productCode", productCode).target("optionName", optionName);
+    }
+
+    /** 상품 등록 기록의 옵션 한 줄 — 코드·옵션명·매입가·판매가 (옵션명 없는 기본 옵션은 이름 칸 없음) */
+    private static Map<String, Object> skuSummary(SkuDraft d) {
+        Map<String, Object> sku = new LinkedHashMap<>();
+        sku.put("skuCode", d.code);
+        if (d.optionName != null) {
+            sku.put("optionName", d.optionName);
+        }
+        sku.put("purchasePrice", d.purchasePrice);
+        sku.put("salePrice", d.salePrice);
+        return sku;
     }
 
     /** 상품의 옵션 중 하나 — 없거나(삭제·다른 상품의 옵션 포함) 404 */

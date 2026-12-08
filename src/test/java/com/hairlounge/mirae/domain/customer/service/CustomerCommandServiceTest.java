@@ -1,5 +1,7 @@
 package com.hairlounge.mirae.domain.customer.service;
 
+import com.hairlounge.mirae.global.audit.AuditAction;
+import com.hairlounge.mirae.global.audit.AuditChanges;
 import com.hairlounge.mirae.global.audit.AuditLogger;
 import com.hairlounge.mirae.domain.customer.domain.CustomerStatus;
 import com.hairlounge.mirae.domain.customer.dto.CustomerCreateRequest;
@@ -11,6 +13,7 @@ import com.hairlounge.mirae.domain.customer.mapper.CustomerMapper;
 import com.hairlounge.mirae.domain.customer.mapper.CustomerRow;
 import com.hairlounge.mirae.domain.customer.mapper.CustomerValues;
 import com.hairlounge.mirae.domain.sales.service.SalesOrderQueryService;
+import com.hairlounge.mirae.global.audit.AuditTargetType;
 import com.hairlounge.mirae.global.error.BusinessException;
 import com.hairlounge.mirae.global.error.ErrorCode;
 import org.junit.jupiter.api.DisplayName;
@@ -23,6 +26,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -34,9 +38,11 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
  * {@link CustomerCommandService} 단위 테스트. (T04-01 등록, T04-02 수정·상태 변경·삭제 — Mapper 는 Mock, 고정 시계,
@@ -52,8 +58,10 @@ class CustomerCommandServiceTest {
     private final CustomerMapper mapper = mock(CustomerMapper.class);
     /** 판매 이력 확인 (T06-02) — Mock 기본값 false = 판매 이력 없음 */
     private final SalesOrderQueryService salesOrderQueryService = mock(SalesOrderQueryService.class);
+    /** 변경 감사 로그 (T08-01b) — 조회 서비스의 원문 조회 기록과는 다른 Mock */
+    private final AuditLogger auditLogger = mock(AuditLogger.class);
     private final CustomerCommandService service = new CustomerCommandService(mapper, new CustomerQueryService(mapper, mock(AuditLogger.class)),
-            salesOrderQueryService, Clock.fixed(NOW, ZoneOffset.UTC));
+            salesOrderQueryService, auditLogger, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     @DisplayName("등록: 코드 C-0001 채번, 공백 제거·빈 값 null, 전화·사업자번호는 숫자만 저장, 등록자 기록, 응답 휴대폰은 마스킹")
@@ -234,14 +242,21 @@ class CustomerCommandServiceTest {
     }
 
     @Test
-    @DisplayName("삭제: 논리 삭제(삭제 시각·삭제자) / 없거나 이미 삭제된 거래처 404")
+    @DisplayName("삭제: 논리 삭제(삭제 시각·삭제자) / 없거나 이미 삭제된 거래처 404 (먼저 조회 — 감사 로그 대상 정보, T08-01b), 확인 뒤 삭제됨(0행)도 404")
     void delete() {
+        given(mapper.findById(10L)).willReturn(Optional.of(row(10L, "C-0001", null)));
         given(mapper.softDelete(10L, NOW_ODT, ACTOR)).willReturn(1);
         service.delete(ACTOR, 10L);
         verify(mapper).softDelete(10L, NOW_ODT, ACTOR);
 
-        given(mapper.softDelete(99L, NOW_ODT, ACTOR)).willReturn(0);
         assertThatThrownBy(() -> service.delete(ACTOR, 99L))
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.CUSTOMER_NOT_FOUND);
+        verify(mapper, never()).softDelete(eq(99L), any(), anyLong());
+
+        given(mapper.findById(12L)).willReturn(Optional.of(row(12L, "C-0003", null)));
+        given(mapper.softDelete(12L, NOW_ODT, ACTOR)).willReturn(0);
+        assertThatThrownBy(() -> service.delete(ACTOR, 12L))
                 .extracting(e -> ((BusinessException) e).getErrorCode())
                 .isEqualTo(ErrorCode.CUSTOMER_NOT_FOUND);
     }
@@ -257,6 +272,91 @@ class CustomerCommandServiceTest {
                     assertThat(e.getMessage()).contains("비활성으로 바꿔 주세요");
                 });
         verify(mapper, never()).softDelete(anyLong(), any(), anyLong());
+    }
+
+    // ===== 감사 로그 (T08-01b) =====
+
+    @Test
+    @DisplayName("감사 로그 — 등록: CREATE · CUSTOMER, 대상 코드·상호, 사업자번호(하이픈)·지역 — 대표자명·휴대폰 원문 없음")
+    void auditCreate() {
+        given(mapper.nextCodeSeq()).willReturn(3L);
+        insertAssignsId(30L);
+        given(mapper.findById(30L)).willReturn(Optional.of(row(30L, "C-0003", "01012345678")));
+
+        service.create(ACTOR, new CustomerCreateRequest(" 헤어살롱 봄 ", "김민희", "010-1234-5678", null, "123-45-67890",
+                null, null, null, "수원", null));
+
+        Map<String, Object> map = recorded(AuditAction.CREATE, 30L);
+        assertThat(map).isEqualTo(Map.of("target", Map.of("customerCode", "C-0003", "salonName", "헤어살롱 봄"),
+                "businessNo", "123-45-67890", "region", "수원"));
+        assertThat(map.toString()).doesNotContain("김민희").doesNotContain("5678");
+    }
+
+    @Test
+    @DisplayName("감사 로그 — 수정: 바뀐 항목만, 대표자명·휴대폰은 마스킹(원문 없음), 사업자번호는 하이픈 / 바뀐 것이 없으면 기록 안 함")
+    void auditUpdate() {
+        given(mapper.findById(10L)).willReturn(Optional.of(row(10L, "C-0001", "01012345678")));
+        given(mapper.update(eq(10L), any(), eq(NOW_ODT), eq(ACTOR))).willReturn(1);
+
+        service.update(ACTOR, 10L, new CustomerUpdateRequest(" 새 이름 ", "", "010 9876 5432",
+                null, "123-45-67890", null, null, null, " 화성 ", "새 메모"));
+
+        Map<String, Object> map = recorded(AuditAction.UPDATE, 10L);
+        assertThat(map.get("target")).isEqualTo(Map.of("customerCode", "C-0001", "salonName", "헤어살롱 봄"));
+        Map<String, Object> ownerName = new java.util.HashMap<>();
+        ownerName.put("before", "김*희");
+        ownerName.put("after", null);
+        Map<String, Object> businessNo = new java.util.HashMap<>();
+        businessNo.put("before", null);
+        businessNo.put("after", "123-45-67890");
+        assertThat(map.get("changes")).isEqualTo(Map.of(
+                "salonName", Map.of("before", "헤어살롱 봄", "after", "새 이름"),
+                "ownerName", ownerName,
+                "ownerPhone", Map.of("before", "010-****-5678", "after", "010-****-5432"),
+                "businessNo", businessNo,
+                "region", Map.of("before", "수원", "after", "화성"),
+                "memo", Map.of("changed", true)));
+        assertThat(map.toString()).doesNotContain("김민희").doesNotContain("1234-5678").doesNotContain("9876").doesNotContain("새 메모");
+
+        clearInvocations(auditLogger);
+        service.update(ACTOR, 10L, new CustomerUpdateRequest("헤어살롱 봄", "김민희", "01012345678", null, null,
+                null, null, null, "수원", null));
+        verifyNoInteractions(auditLogger);
+    }
+
+    @Test
+    @DisplayName("감사 로그 — 상태 변경: 상태 전·후 (같은 상태면 기록 안 함) / 삭제: DELETE · 코드·상호 / 판매 이력 409·없음 404 는 기록 없음")
+    void auditStatusAndDelete() {
+        given(mapper.findById(10L)).willReturn(Optional.of(row(10L, "C-0001", null)));
+        given(mapper.updateStatus(eq(10L), any(), eq(NOW_ODT), eq(ACTOR))).willReturn(1);
+        given(mapper.softDelete(10L, NOW_ODT, ACTOR)).willReturn(1);
+
+        service.changeStatus(ACTOR, 10L, new CustomerStatusRequest(CustomerStatus.INACTIVE));
+        assertThat(recorded(AuditAction.UPDATE, 10L)).isEqualTo(Map.of(
+                "target", Map.of("customerCode", "C-0001", "salonName", "헤어살롱 봄"),
+                "changes", Map.of("status", Map.of("before", CustomerStatus.ACTIVE, "after", CustomerStatus.INACTIVE))));
+
+        clearInvocations(auditLogger);
+        service.changeStatus(ACTOR, 10L, new CustomerStatusRequest(CustomerStatus.ACTIVE));   // 이미 ACTIVE
+        verifyNoInteractions(auditLogger);
+
+        service.delete(ACTOR, 10L);
+        assertThat(recorded(AuditAction.DELETE, 10L))
+                .isEqualTo(Map.of("target", Map.of("customerCode", "C-0001", "salonName", "헤어살롱 봄")));
+
+        clearInvocations(auditLogger);
+        given(salesOrderQueryService.existsByCustomer(11L)).willReturn(true);
+        assertThatThrownBy(() -> service.delete(ACTOR, 11L)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.delete(ACTOR, 99L)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.changeStatus(ACTOR, 99L, new CustomerStatusRequest(CustomerStatus.INACTIVE)))
+                .isInstanceOf(BusinessException.class);
+        verifyNoInteractions(auditLogger);
+    }
+
+    private Map<String, Object> recorded(AuditAction action, long customerId) {
+        ArgumentCaptor<AuditChanges> detail = ArgumentCaptor.forClass(AuditChanges.class);
+        verify(auditLogger).record(eq(ACTOR), eq(action), eq(AuditTargetType.CUSTOMER), eq(customerId), detail.capture());
+        return detail.getValue().toMap();
     }
 
     // ===== 도우미 =====

@@ -25,6 +25,7 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -254,7 +255,55 @@ class ProductIntegrationTest {
                 .andExpect(jsonPath("$.unit").value("BOX"));
     }
 
+    @Test
+    @DisplayName("감사 로그(T08-01b, 실제 DB): 상품 등록 → 옵션 판매가 수정 → 상품명 수정 → 옵션 판매중지 → 옵션 삭제 → 상품 삭제 — 한 요청 한 줄, 옵션명 중복 409 는 기록 없음")
+    void auditTrail() throws Exception {
+        MvcResult created = createProduct(dye("감사대상")).andExpect(status().isCreated()).andReturn();
+        long id = idOf(created);
+        String body = created.getResponse().getContentAsString();
+        long sku6 = ((Number) JsonPath.read(body, "$.skus[0].skuId")).longValue();
+        long sku7 = ((Number) JsonPath.read(body, "$.skus[1].skuId")).longValue();
+        String code = categoryCode + "-0001";
+
+        mockMvc.perform(put("/api/v1/products/" + id + "/skus/" + sku7).with(csrf()).cookie(admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"optionName\":\"7N\",\"purchasePrice\":6000,\"salePrice\":9500,\"safetyStock\":0,\"sortOrder\":1}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(put("/api/v1/products/" + id + "/skus/" + sku7).with(csrf()).cookie(admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"optionName\":\"6n\",\"purchasePrice\":6000,\"salePrice\":9500,\"safetyStock\":0,\"sortOrder\":1}"))
+                .andExpect(status().isConflict());
+        mockMvc.perform(put("/api/v1/products/" + id).with(csrf()).cookie(admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"categoryId\":%d,\"productName\":\"감사대상 새이름\",\"unit\":\"EA\"}".formatted(categoryId)))
+                .andExpect(status().isOk());
+        mockMvc.perform(patch("/api/v1/products/" + id + "/skus/" + sku6).with(csrf()).cookie(admin)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"STOPPED\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(delete("/api/v1/products/" + id + "/skus/" + sku6).with(csrf()).cookie(admin)).andExpect(status().isNoContent());
+        mockMvc.perform(delete("/api/v1/products/" + id).with(csrf()).cookie(admin)).andExpect(status().isNoContent());
+
+        assertThat(audits("PRODUCT", id)).containsExactly("CREATE", "UPDATE", "DELETE");
+        assertThat(audits("PRODUCT_SKU", sku7)).containsExactly("UPDATE");             // 409 는 롤백 — 기록 없음
+        assertThat(audits("PRODUCT_SKU", sku6)).containsExactly("UPDATE", "DELETE");
+        assertThat(jdbc.queryForObject("SELECT jsonb_array_length(detail -> 'skus') FROM audit_log "
+                + "WHERE target_type = 'PRODUCT' AND target_id = ? AND action = 'CREATE'", Integer.class, id)).isEqualTo(2);
+        Map<String, Object> price = jdbc.queryForMap("SELECT detail #>> '{target,skuCode}' AS sku_code, "
+                + "detail #>> '{changes,salePrice,before}' AS before, detail #>> '{changes,salePrice,after}' AS after, "
+                + "(detail #> '{changes,purchasePrice}') IS NOT NULL AS purchase_changed "
+                + "FROM audit_log WHERE target_type = 'PRODUCT_SKU' AND target_id = ?", sku7);
+        assertThat(price).containsEntry("sku_code", code + "-02").containsEntry("before", "9000").containsEntry("after", "9500")
+                .containsEntry("purchase_changed", false);
+        assertThat(jdbc.queryForObject("SELECT detail #>> '{changes,productName,after}' FROM audit_log "
+                + "WHERE target_type = 'PRODUCT' AND target_id = ? AND action = 'UPDATE'", String.class, id)).isEqualTo("감사대상 새이름");
+    }
+
     // ===== 도우미 =====
+
+    /** 대상의 감사 로그 행위 (기록 순) */
+    private List<String> audits(String targetType, long targetId) {
+        return jdbc.queryForList("SELECT action FROM audit_log WHERE target_type = ? AND target_id = ? ORDER BY audit_id",
+                String.class, targetType, targetId);
+    }
 
     private static long idOf(MvcResult result) throws Exception {
         return ((Number) JsonPath.read(result.getResponse().getContentAsString(), "$.productId")).longValue();

@@ -1,6 +1,6 @@
 # 03. 공통 부품 — 새로 만들지 말고 이것을 쓴다
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T08-02b 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T08-01b 완료 시점)
 > **언제 읽나**: 구현 전 (매 기능 개발) — 같은 기능을 다시 만들지 않기 위해
 > **언제 고치나**: 새 공통 부품·패턴을 만들거나 사용법이 바뀔 때 — 코드와 같은 커밋에서. 목차: [README.md](README.md) · 갱신 규칙: [../harness/maintenance.md](../harness/maintenance.md)
 
@@ -44,7 +44,8 @@
 - 토큰에 담긴 값(역할·이름·비밀번호 변경 필요)이 바뀌면 → 세션 종료(다시 로그인)하거나 새 Access Token 발급 (본보기: `UserMeApiController.changePassword`)
 - 접속기록: `LoginHistoryRecorder` (별도 트랜잭션, 실패해도 업무 계속)
 
-## 4.1 감사 로그 (T08-01 — 규칙 `docs/menus/M09-system.md` 1.1)
+## 4.1 감사 로그 (T08-01·T08-01b — 규칙 `docs/menus/M09-system.md` 1.1)
+- **적용 범위**: 사용자·비밀번호·개인정보 원문 조회·판매(1부), 카테고리·상품·옵션·거래처 변경과 재고 입고·조정(2부). 새 변경 기능(마스터 데이터·금액·재고·권한)을 만들면 **같은 task 에서 기록을 붙인다** — 대상 식별은 `identify…(코드, 이름)` 도우미, 수정은 기존 행을 먼저 읽어 전·후 비교 (본보기: `ProductCommandService.updateSku`, `CustomerCommandService.update`, `InventoryCommandService` 입고·조정)
 - 중요 변경·개인정보 원문 조회는 `global/audit/AuditLogger` 로 남긴다. 상세는 **`AuditChanges` 로만** 만든다: `target`(코드·이름 — 지워져도 알아보게) · `change`(바뀐 항목만, 금액 `compareTo`) · `changeMasked`(개인정보, `Masking::phone` 등) · `changeHidden`(메모 등 자유 입력 — "바뀌었음" 만) · `value`(사유·품목 수 등). 이름에 password·hash·token·secret 이 들어가면 예외
 - **변경**: 서비스 트랜잭션 안에서 `auditLogger.record(actorId, 행위, 대상 종류, 대상 ID, 상세)` — 같은 트랜잭션(MANDATORY)이라 업무와 함께 커밋·롤백. Redis 세션 종료처럼 **되돌릴 수 없는 작업보다 먼저** 부른다 (본보기: `UserCommandService.recordUpdate`, `PasswordChangeService.changePassword`)
 - **수정**: 변경 전 값을 먼저 읽어 두고 바뀐 항목이 없으면(`hasChanges()` false) 기록하지 않는다. 한 요청은 한 줄 (본보기: `SalesOrderCommandService.update` — 상세 조회로 전·후 비교)

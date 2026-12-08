@@ -7,10 +7,16 @@ import com.hairlounge.mirae.domain.customer.dto.CustomerStatusRequest;
 import com.hairlounge.mirae.domain.customer.dto.CustomerUpdateRequest;
 import com.hairlounge.mirae.domain.customer.mapper.CustomerInsertParam;
 import com.hairlounge.mirae.domain.customer.mapper.CustomerMapper;
+import com.hairlounge.mirae.domain.customer.mapper.CustomerRow;
 import com.hairlounge.mirae.domain.customer.mapper.CustomerValues;
 import com.hairlounge.mirae.domain.sales.service.SalesOrderQueryService;
+import com.hairlounge.mirae.global.audit.AuditAction;
+import com.hairlounge.mirae.global.audit.AuditChanges;
+import com.hairlounge.mirae.global.audit.AuditLogger;
+import com.hairlounge.mirae.global.audit.AuditTargetType;
 import com.hairlounge.mirae.global.error.BusinessException;
 import com.hairlounge.mirae.global.error.ErrorCode;
+import com.hairlounge.mirae.global.util.Masking;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
@@ -41,7 +47,10 @@ import java.time.OffsetDateTime;
  *       판매 이력(임시 저장·취소 포함)이 있으면 삭제 불가 409 {@code CUSTOMER_HAS_ORDERS} — 비활성을 권한다 (T06-02)</li>
  * </ul>
  *
- * <p>감사 로그는 T08-01 에서 연결한다 — 지금은 애플리케이션 로그에 누가 무엇을 했는지 남긴다 (개인정보 없이).</p>
+ * <p><b>감사 로그</b> (T08-01b, 규칙: docs/menus/M09-system.md 1.1): 등록·수정·상태 변경·삭제를 업무와 같은 트랜잭션으로
+ * {@code CUSTOMER} 에 남긴다 — 대상은 코드·상호. 수정은 바뀐 항목만 전·후: <b>대표자명·휴대폰은 마스킹</b>(원문으로 비교),
+ * 매장 전화·사업자번호·주소는 사업장 정보라 그대로(하이픈 표시), 메모는 바뀌었음만 (2026-12-08 결정 3).
+ * 바뀐 것이 없으면 기록하지 않는다. 애플리케이션 로그(개인정보 없음)도 그대로 남긴다.</p>
  */
 @Service
 @Transactional
@@ -58,13 +67,15 @@ public class CustomerCommandService {
     private final CustomerMapper customerMapper;
     private final CustomerQueryService queryService;
     private final SalesOrderQueryService salesOrderQueryService;
+    private final AuditLogger auditLogger;
     private final Clock clock;
 
     public CustomerCommandService(CustomerMapper customerMapper, CustomerQueryService queryService,
-                                  SalesOrderQueryService salesOrderQueryService, Clock clock) {
+                                  SalesOrderQueryService salesOrderQueryService, AuditLogger auditLogger, Clock clock) {
         this.customerMapper = customerMapper;
         this.queryService = queryService;
         this.salesOrderQueryService = salesOrderQueryService;
+        this.auditLogger = auditLogger;
         this.clock = clock;
     }
 
@@ -86,6 +97,10 @@ public class CustomerCommandService {
         } catch (DuplicateKeyException e) {
             throw duplicate(e);
         }
+        auditLogger.record(actorId, AuditAction.CREATE, AuditTargetType.CUSTOMER, param.getCustomerId(),
+                identify(param.getCustomerCode(), v.salonName())
+                        .value("businessNo", Masking.formatBusinessNo(v.businessNo()))
+                        .value("region", v.region()));
         log.info("거래처 등록: customerId={}, code={}, by={}", param.getCustomerId(), param.getCustomerCode(), actorId);
         return queryService.detail(actorId, param.getCustomerId(), false);
     }
@@ -100,9 +115,7 @@ public class CustomerCommandService {
      */
     public CustomerResponse update(long actorId, long customerId, CustomerUpdateRequest request) {
         // 없는 거래처가 다른 거래처의 사업자번호로 409 를 받지 않도록 존재부터 확인한다
-        if (customerMapper.findById(customerId).isEmpty()) {
-            throw new BusinessException(ErrorCode.CUSTOMER_NOT_FOUND);
-        }
+        CustomerRow before = findCustomer(customerId);
         CustomerValues v = normalize(request);
         checkBusinessNoFree(v.businessNo(), customerId);
         int changed;
@@ -115,6 +128,21 @@ public class CustomerCommandService {
             // 확인과 수정 사이에 삭제된 경우
             throw new BusinessException(ErrorCode.CUSTOMER_NOT_FOUND);
         }
+        // 바뀐 항목만 전·후 — 개인정보는 원문으로 비교하고 마스킹한 값으로 남긴다. 아무것도 바뀌지 않았으면 기록하지 않는다
+        AuditChanges changes = identify(before.customerCode(), before.salonName())
+                .change("salonName", before.salonName(), v.salonName())
+                .changeMasked("ownerName", before.ownerName(), v.ownerName(), Masking::name)
+                .changeMasked("ownerPhone", before.ownerPhone(), v.ownerPhone(), Masking::phone)
+                .change("salonTel", Masking.formatPhone(before.salonTel()), Masking.formatPhone(v.salonTel()))
+                .change("businessNo", Masking.formatBusinessNo(before.businessNo()), Masking.formatBusinessNo(v.businessNo()))
+                .change("zipCode", before.zipCode(), v.zipCode())
+                .change("address", before.address(), v.address())
+                .change("addressDetail", before.addressDetail(), v.addressDetail())
+                .change("region", before.region(), v.region())
+                .changeHidden("memo", before.memo(), v.memo());
+        if (changes.hasChanges()) {
+            auditLogger.record(actorId, AuditAction.UPDATE, AuditTargetType.CUSTOMER, customerId, changes);
+        }
         log.info("거래처 수정: customerId={}, by={}", customerId, actorId);
         return queryService.detail(actorId, customerId, false);
     }
@@ -126,8 +154,13 @@ public class CustomerCommandService {
      * @throws BusinessException 404 {@code CUSTOMER_NOT_FOUND}
      */
     public CustomerResponse changeStatus(long actorId, long customerId, CustomerStatusRequest request) {
+        CustomerRow before = findCustomer(customerId);
         if (customerMapper.updateStatus(customerId, request.status(), now(), actorId) == 0) {
             throw new BusinessException(ErrorCode.CUSTOMER_NOT_FOUND);
+        }
+        if (before.status() != request.status()) {
+            auditLogger.record(actorId, AuditAction.UPDATE, AuditTargetType.CUSTOMER, customerId,
+                    identify(before.customerCode(), before.salonName()).change("status", before.status(), request.status()));
         }
         log.info("거래처 상태 변경: customerId={}, status={}, by={}", customerId, request.status(), actorId);
         return queryService.detail(actorId, customerId, false);
@@ -144,13 +177,26 @@ public class CustomerCommandService {
         if (salesOrderQueryService.existsByCustomer(customerId)) {
             throw new BusinessException(ErrorCode.CUSTOMER_HAS_ORDERS);
         }
+        CustomerRow target = findCustomer(customerId);
         if (customerMapper.softDelete(customerId, now(), actorId) == 0) {
             throw new BusinessException(ErrorCode.CUSTOMER_NOT_FOUND);
         }
+        auditLogger.record(actorId, AuditAction.DELETE, AuditTargetType.CUSTOMER, customerId,
+                identify(target.customerCode(), target.salonName()));
         log.info("거래처 삭제: customerId={}, by={}", customerId, actorId);
     }
 
     // ===== 도우미 =====
+
+    /** 없거나 삭제된 거래처는 404 */
+    private CustomerRow findCustomer(long customerId) {
+        return customerMapper.findById(customerId).orElseThrow(() -> new BusinessException(ErrorCode.CUSTOMER_NOT_FOUND));
+    }
+
+    /** 감사 로그 대상 식별 정보 — 거래처 코드·상호 (판매 기록과 같은 이름) */
+    private static AuditChanges identify(String customerCode, String salonName) {
+        return AuditChanges.create().target("customerCode", customerCode).target("salonName", salonName);
+    }
 
     /** 요청을 저장 형식으로 정리한다 — 공백 제거·빈 값 null·번호는 숫자만 */
     private static CustomerValues normalize(CustomerInput in) {

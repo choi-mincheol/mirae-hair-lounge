@@ -5,6 +5,10 @@ import com.hairlounge.mirae.domain.product.dto.ProductCategoryResponse;
 import com.hairlounge.mirae.domain.product.dto.ProductCategoryUpdateRequest;
 import com.hairlounge.mirae.domain.product.mapper.ProductCategoryInsertParam;
 import com.hairlounge.mirae.domain.product.mapper.ProductCategoryMapper;
+import com.hairlounge.mirae.global.audit.AuditAction;
+import com.hairlounge.mirae.global.audit.AuditChanges;
+import com.hairlounge.mirae.global.audit.AuditLogger;
+import com.hairlounge.mirae.global.audit.AuditTargetType;
 import com.hairlounge.mirae.global.error.BusinessException;
 import com.hairlounge.mirae.global.error.ErrorCode;
 import org.junit.jupiter.api.DisplayName;
@@ -18,6 +22,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -35,6 +40,7 @@ import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
  * {@link ProductCategoryCommandService} 단위 테스트. (T03-01 — Mapper 는 Mock, 고정 시계)
@@ -46,8 +52,9 @@ class ProductCategoryCommandServiceTest {
     private static final long ACTOR = 1L;
 
     private final ProductCategoryMapper mapper = mock(ProductCategoryMapper.class);
+    private final AuditLogger auditLogger = mock(AuditLogger.class);
     private final ProductCategoryCommandService service =
-            new ProductCategoryCommandService(mapper, Clock.fixed(NOW, ZoneOffset.UTC));
+            new ProductCategoryCommandService(mapper, auditLogger, Clock.fixed(NOW, ZoneOffset.UTC));
 
     // ===== 등록 =====
 
@@ -216,6 +223,72 @@ class ProductCategoryCommandServiceTest {
 
         assertThatThrownBy(() -> service.create(ACTOR, new ProductCategoryCreateRequest("ABC", "이름", 1)))
                 .extracting("errorCode").isEqualTo(ErrorCode.CATEGORY_NAME_DUPLICATED);
+    }
+
+    // ===== 감사 로그 (T08-01b) =====
+
+    @Test
+    @DisplayName("감사 로그 — 등록: CREATE · PRODUCT_CATEGORY, 대상 코드·이름, 정렬 순서")
+    void auditCreate() {
+        given(mapper.existsByCode("ABC")).willReturn(false);
+        given(mapper.existsByName("새분류", null)).willReturn(false);
+        willAnswer(inv -> {
+            inv.<ProductCategoryInsertParam>getArgument(0).setCategoryId(30L);
+            return 1;
+        }).given(mapper).insert(any());
+        given(mapper.findById(30L)).willReturn(Optional.of(response(30L, "ABC", "새분류")));
+
+        service.create(ACTOR, new ProductCategoryCreateRequest("ABC", " 새분류 ", 70));
+
+        assertThat(recorded(AuditAction.CREATE, 30L)).isEqualTo(Map.of(
+                "target", Map.of("categoryCode", "ABC", "categoryName", "새분류"), "sortOrder", 70));
+    }
+
+    @Test
+    @DisplayName("감사 로그 — 수정: 바뀐 항목(이름·사용 여부)만 전·후, 그대로인 정렬 순서는 없음")
+    void auditUpdateOnlyChanges() {
+        given(mapper.findById(3L)).willReturn(Optional.of(response(3L, "CLR", "염모제")));
+
+        service.update(ACTOR, 3L, new ProductCategoryUpdateRequest(" 염모제·탈색제 ", 10, false));
+
+        assertThat(recorded(AuditAction.UPDATE, 3L)).isEqualTo(Map.of(
+                "target", Map.of("categoryCode", "CLR", "categoryName", "염모제"),
+                "changes", Map.of("categoryName", Map.of("before", "염모제", "after", "염모제·탈색제"),
+                        "active", Map.of("before", true, "after", false))));
+    }
+
+    @Test
+    @DisplayName("감사 로그 — 수정했지만 바뀐 것이 없으면 기록하지 않는다")
+    void auditUpdateNoChanges() {
+        given(mapper.findById(3L)).willReturn(Optional.of(response(3L, "CLR", "염모제")));
+
+        service.update(ACTOR, 3L, new ProductCategoryUpdateRequest("염모제", 10, true));
+
+        verifyNoInteractions(auditLogger);
+    }
+
+    @Test
+    @DisplayName("감사 로그 — 삭제: DELETE · 코드·이름(행이 사라져도 알아보게) / 사용 중 409·없음 404 는 기록 없음")
+    void auditDelete() {
+        given(mapper.findById(5L)).willReturn(Optional.of(response(5L, "TRT", "트리트먼트")));
+        given(mapper.countAllProducts(5L)).willReturn(0L);
+        service.delete(ACTOR, 5L);
+        assertThat(recorded(AuditAction.DELETE, 5L)).isEqualTo(Map.of(
+                "target", Map.of("categoryCode", "TRT", "categoryName", "트리트먼트")));
+
+        org.mockito.Mockito.clearInvocations(auditLogger);
+        given(mapper.findById(1L)).willReturn(Optional.of(response(1L, "PRM", "파마약")));
+        given(mapper.countAllProducts(1L)).willReturn(1L);
+        assertThatThrownBy(() -> service.delete(ACTOR, 1L)).extracting("errorCode").isEqualTo(ErrorCode.CATEGORY_IN_USE);
+        given(mapper.findById(99L)).willReturn(Optional.empty());
+        assertThatThrownBy(() -> service.delete(ACTOR, 99L)).extracting("errorCode").isEqualTo(ErrorCode.CATEGORY_NOT_FOUND);
+        verifyNoInteractions(auditLogger);
+    }
+
+    private Map<String, Object> recorded(AuditAction action, long categoryId) {
+        ArgumentCaptor<AuditChanges> detail = ArgumentCaptor.forClass(AuditChanges.class);
+        verify(auditLogger).record(eq(ACTOR), eq(action), eq(AuditTargetType.PRODUCT_CATEGORY), eq(categoryId), detail.capture());
+        return detail.getValue().toMap();
     }
 
     private static ProductCategoryResponse response(long id, String code, String name) {

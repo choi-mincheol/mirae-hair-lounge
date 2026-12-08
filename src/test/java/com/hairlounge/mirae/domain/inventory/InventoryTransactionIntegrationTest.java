@@ -107,7 +107,7 @@ class InventoryTransactionIntegrationTest {
     }
 
     @Test
-    @DisplayName("입고 20 (일반 사용자) → 201·Location, 현재고 20·최근 입고일, 이력 1건(변동 후 20·MANUAL·처리자·매입처) → 현황에도 반영 / 판매중지 옵션도 입고 (시나리오 1)")
+    @DisplayName("입고 20 (일반 사용자) → 201·Location, 현재고 20·최근 입고일, 이력 1건(변동 후 20·MANUAL·처리자·매입처) → 현황에도 반영 / 판매중지 옵션도 입고 (시나리오 1) / 감사 로그 CREATE (T08-01b)")
     void inbound() throws Exception {
         List<Long> skus = createProduct(2);
         long skuId = skus.get(0);
@@ -130,6 +130,15 @@ class InventoryTransactionIntegrationTest {
                 .andExpect(jsonPath("$.quantity").value(20))
                 .andExpect(jsonPath("$.lastInboundAt").exists());
 
+        // 감사 로그 (T08-01b): 입고 = CREATE · INVENTORY(대상 ID = 옵션) 한 줄, 처리자·재고 전→후·이력 번호, 메모는 내용 없이 있음만
+        Map<String, Object> audit = jdbc.queryForMap("SELECT action, user_id, detail::text AS detail, "
+                + "detail #>> '{changes,quantity,before}' || '→' || (detail #>> '{changes,quantity,after}') AS quantity, "
+                + "(detail ->> 'txnId')::bigint AS txn_id FROM audit_log WHERE target_type = 'INVENTORY' AND target_id = ?", skuId);
+        assertThat(audit).containsEntry("action", "CREATE").containsEntry("user_id", userId).containsEntry("quantity", "0→20")
+                .containsEntry("txn_id", txnId);
+        assertThat((String) audit.get("detail")).contains("\"supplierName\": \"OO상사\"").contains("\"hasMemo\": true")
+                .doesNotContain("12월 입고");
+
         // 판매중지 옵션도 입고할 수 있다 (F-INV-02)
         long stopped = skus.get(1);
         mockMvc.perform(patch("/api/v1/products/" + productIdOf(stopped) + "/skus/" + stopped).with(csrf()).cookie(admin)
@@ -139,7 +148,7 @@ class InventoryTransactionIntegrationTest {
     }
 
     @Test
-    @DisplayName("조정: 일반 사용자 403(재고·이력 그대로) / 관리자 초과 감소 409(재고 그대로) / 관리자 감소·증가 반영(사유 저장, 최근 입고일 그대로) / 판매 유형·사유 없음 400 (시나리오 2·3·4)")
+    @DisplayName("조정: 일반 사용자 403(재고·이력 그대로) / 관리자 초과 감소 409(재고 그대로) / 관리자 감소·증가 반영(사유 저장, 최근 입고일 그대로) / 판매 유형·사유 없음 400 (시나리오 2·3·4) / 감사 로그 ADJUST, 거절은 기록 없음 (T08-01b)")
     void adjustments() throws Exception {
         long skuId = createProduct(1).get(0);
         record(user, inbound(skuId, 10)).andExpect(status().isCreated());
@@ -169,6 +178,12 @@ class InventoryTransactionIntegrationTest {
                 .containsExactly(null, "DAMAGED", "STOCKTAKE");
         assertThat(jdbc.queryForObject("SELECT last_inbound_at FROM inventory WHERE sku_id = ?", Object.class, skuId))
                 .as("조정은 최근 입고일을 바꾸지 않는다").isEqualTo(lastInbound);
+
+        // 감사 로그 (T08-01b): 입고 CREATE + 조정 ADJUST 두 줄 — 403·409·400 은 기록 없음(재고 부족 409 는 롤백), 사유·재고 전→후
+        assertThat(jdbc.queryForList("SELECT action || ':' || coalesce(detail ->> 'reasonCode', '-') || ':' "
+                + "|| (detail #>> '{changes,quantity,before}') || '→' || (detail #>> '{changes,quantity,after}') "
+                + "FROM audit_log WHERE target_type = 'INVENTORY' AND target_id = ? ORDER BY audit_id", String.class, skuId))
+                .containsExactly("CREATE:-:0→10", "ADJUST:DAMAGED:10→0", "ADJUST:STOCKTAKE:0→2");
     }
 
     @Test

@@ -128,13 +128,14 @@ class CustomerIntegrationTest {
                 .andExpect(jsonPath("$.ownerPhone").value("010-1234-5678"))
                 .andExpect(jsonPath("$.ownerPhoneMasked").value(false));
 
-        // 감사 로그 (T08-01): 원문 조회 한 번만 VIEW_PERSONAL_INFO (마스킹 조회는 기록 없음) — 번호 원문은 남기지 않는다.
-        // 조회는 읽기 전용 트랜잭션이라 별도 트랜잭션으로 커밋된 기록이다
+        // 감사 로그: 등록 CREATE(T08-01b) + 원문 조회 한 번만 VIEW_PERSONAL_INFO(T08-01, 마스킹 조회는 기록 없음) — 두 줄 모두
+        // 번호·대표자명 원문은 남기지 않는다. 원문 조회는 읽기 전용 트랜잭션이라 별도 트랜잭션으로 커밋된 기록이다
+        // (T08-01b 에서 기대값 변경: 1줄 → 등록 포함 2줄, 순서까지 확인)
         List<Map<String, Object>> audits = jdbc.queryForList("SELECT action, detail::text AS detail FROM audit_log "
-                + "WHERE target_type = 'CUSTOMER' AND target_id = ?", id);
-        assertThat(audits).hasSize(1);
-        assertThat(audits.getFirst().get("action")).isEqualTo("VIEW_PERSONAL_INFO");
-        assertThat((String) audits.getFirst().get("detail")).contains("ownerPhone").doesNotContain("5678").doesNotContain("김민희");
+                + "WHERE target_type = 'CUSTOMER' AND target_id = ? ORDER BY audit_id", id);
+        assertThat(audits).extracting(row -> row.get("action")).containsExactly("CREATE", "VIEW_PERSONAL_INFO");
+        assertThat((String) audits.get(1).get("detail")).contains("ownerPhone");
+        assertThat(audits).allSatisfy(row -> assertThat((String) row.get("detail")).doesNotContain("5678").doesNotContain("김민희"));
     }
 
     @Test
@@ -183,7 +184,7 @@ class CustomerIntegrationTest {
     // ===== 수정 · 상태 변경 · 삭제 (T04-02) =====
 
     @Test
-    @DisplayName("일반 사용자 수정 → 200, 전체 수정(보내지 않은 휴대폰은 지워짐)·번호 숫자만 / 다른 거래처의 사업자번호로 수정 → 409, 내 번호 그대로는 통과")
+    @DisplayName("일반 사용자 수정 → 200, 전체 수정(보내지 않은 휴대폰은 지워짐)·번호 숫자만 / 다른 거래처의 사업자번호로 수정 → 409, 내 번호 그대로는 통과 / 감사 로그 휴대폰 마스킹 (T08-01b)")
     void userUpdates() throws Exception {
         String mine = randomBusinessNo();
         String other = randomBusinessNo();
@@ -210,10 +211,19 @@ class CustomerIntegrationTest {
                 {"salonName":"봄","businessNo":"%s","region":"%s"}""".formatted(other, region))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("BUSINESS_NO_DUPLICATED"));
+
+        // 감사 로그 (T08-01b): 등록·수정 두 줄 (409 는 롤백 — 없음), 휴대폰은 마스킹된 값만 — 원문 번호는 어디에도 없음
+        assertThat(audits(id)).containsExactly("CREATE", "UPDATE");
+        String detail = jdbc.queryForObject("SELECT detail::text FROM audit_log WHERE target_type = 'CUSTOMER' AND target_id = ? "
+                + "AND action = 'UPDATE'", String.class, id);
+        assertThat(detail).contains("010-****-5678").contains("02-123-4567").doesNotContain("01012345678").doesNotContain("1234-5678")
+                .doesNotContain("김민희");
+        assertThat(jdbc.queryForObject("SELECT detail #>> '{changes,salonName,after}' FROM audit_log WHERE target_type = 'CUSTOMER' "
+                + "AND target_id = ? AND action = 'UPDATE'", String.class, id)).isEqualTo("봄 헤어");
     }
 
     @Test
-    @DisplayName("일반 사용자 비활성·삭제 → 403 (시나리오 5) / 관리자 비활성 → 상태 필터에 반영 → 삭제 204 → 상세·수정·재삭제 404, 사업자번호 재사용 가능")
+    @DisplayName("일반 사용자 비활성·삭제 → 403 (시나리오 5) / 관리자 비활성 → 상태 필터에 반영 → 삭제 204 → 상세·수정·재삭제 404, 사업자번호 재사용 가능 / 감사 로그 세 줄 (T08-01b)")
     void adminChangesStatusAndDeletes() throws Exception {
         String businessNo = randomBusinessNo();
         long id = id(create("""
@@ -245,9 +255,20 @@ class CustomerIntegrationTest {
         create("""
                 {"salonName":"재개업","businessNo":"%s","region":"%s"}""".formatted(businessNo, region))
                 .andExpect(status().isCreated());
+
+        // 감사 로그 (T08-01b): 등록·상태 변경·삭제 세 줄 — 일반 사용자 403·삭제 뒤 404 는 기록 없음
+        assertThat(audits(id)).containsExactly("CREATE", "UPDATE", "DELETE");
+        assertThat(jdbc.queryForObject("SELECT detail #>> '{changes,status,after}' FROM audit_log WHERE target_type = 'CUSTOMER' "
+                + "AND target_id = ? AND action = 'UPDATE'", String.class, id)).isEqualTo("INACTIVE");
     }
 
     // ===== 도우미 =====
+
+    /** 거래처의 감사 로그 행위 (기록 순) */
+    private List<String> audits(long customerId) {
+        return jdbc.queryForList("SELECT action FROM audit_log WHERE target_type = 'CUSTOMER' AND target_id = ? ORDER BY audit_id",
+                String.class, customerId);
+    }
 
     private ResultActions update(long id, String body) throws Exception {
         return mockMvc.perform(put("/api/v1/customers/" + id).with(csrf()).cookie(user)

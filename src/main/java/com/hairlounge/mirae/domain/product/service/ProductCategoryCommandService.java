@@ -5,6 +5,10 @@ import com.hairlounge.mirae.domain.product.dto.ProductCategoryResponse;
 import com.hairlounge.mirae.domain.product.dto.ProductCategoryUpdateRequest;
 import com.hairlounge.mirae.domain.product.mapper.ProductCategoryInsertParam;
 import com.hairlounge.mirae.domain.product.mapper.ProductCategoryMapper;
+import com.hairlounge.mirae.global.audit.AuditAction;
+import com.hairlounge.mirae.global.audit.AuditChanges;
+import com.hairlounge.mirae.global.audit.AuditLogger;
+import com.hairlounge.mirae.global.audit.AuditTargetType;
 import com.hairlounge.mirae.global.error.BusinessException;
 import com.hairlounge.mirae.global.error.ErrorCode;
 import org.slf4j.Logger;
@@ -30,7 +34,8 @@ import java.time.OffsetDateTime;
  *       (PostgreSQL 은 오류 후 같은 트랜잭션에서 다시 조회할 수 없어, 위반한 제약 이름으로 어느 쪽인지 구분한다)</li>
  * </ul>
  *
- * <p>감사 로그는 T08-01 에서 연결한다 — 지금은 애플리케이션 로그에 누가 무엇을 했는지 남긴다.</p>
+ * <p><b>감사 로그</b> (T08-01b): 등록·수정·삭제를 업무와 같은 트랜잭션으로 {@code PRODUCT_CATEGORY} 에 남긴다 — 수정은 바뀐 항목
+ * (이름·정렬 순서·사용 여부)만 전·후, 바뀐 것이 없으면 기록하지 않는다. 애플리케이션 로그도 그대로 남긴다.</p>
  */
 @Service
 @Transactional
@@ -42,10 +47,12 @@ public class ProductCategoryCommandService {
     static final String CODE_UNIQUE_CONSTRAINT = "uk_product_category_code";
 
     private final ProductCategoryMapper categoryMapper;
+    private final AuditLogger auditLogger;
     private final Clock clock;
 
-    public ProductCategoryCommandService(ProductCategoryMapper categoryMapper, Clock clock) {
+    public ProductCategoryCommandService(ProductCategoryMapper categoryMapper, AuditLogger auditLogger, Clock clock) {
         this.categoryMapper = categoryMapper;
+        this.auditLogger = auditLogger;
         this.clock = clock;
     }
 
@@ -73,6 +80,8 @@ public class ProductCategoryCommandService {
             throw new BusinessException(violates(e, CODE_UNIQUE_CONSTRAINT)
                     ? ErrorCode.CATEGORY_CODE_DUPLICATED : ErrorCode.CATEGORY_NAME_DUPLICATED);
         }
+        auditLogger.record(actorId, AuditAction.CREATE, AuditTargetType.PRODUCT_CATEGORY, param.getCategoryId(),
+                identify(request.categoryCode(), name).value("sortOrder", request.sortOrder()));
         log.info("카테고리 등록: categoryId={}, code={}, by={}", param.getCategoryId(), request.categoryCode(), actorId);
         return findCategory(param.getCategoryId());
     }
@@ -83,7 +92,7 @@ public class ProductCategoryCommandService {
      * @throws BusinessException 404 없음 / 409 이름 중복
      */
     public ProductCategoryResponse update(long actorId, long categoryId, ProductCategoryUpdateRequest request) {
-        findCategory(categoryId);
+        ProductCategoryResponse before = findCategory(categoryId);
         String name = request.categoryName().trim();
         if (categoryMapper.existsByName(name, categoryId)) {
             throw new BusinessException(ErrorCode.CATEGORY_NAME_DUPLICATED);
@@ -93,6 +102,14 @@ public class ProductCategoryCommandService {
         } catch (DuplicateKeyException e) {
             // 확인과 수정 사이에 다른 카테고리가 같은 이름으로 바뀐 경우 (동시 요청)
             throw new BusinessException(ErrorCode.CATEGORY_NAME_DUPLICATED);
+        }
+        // 바뀐 항목만 전·후 — 아무것도 바뀌지 않았으면 기록하지 않는다 (T08-01 규칙)
+        AuditChanges changes = identify(before.categoryCode(), before.categoryName())
+                .change("categoryName", before.categoryName(), name)
+                .change("sortOrder", before.sortOrder(), request.sortOrder())
+                .change("active", before.active(), request.active());
+        if (changes.hasChanges()) {
+            auditLogger.record(actorId, AuditAction.UPDATE, AuditTargetType.PRODUCT_CATEGORY, categoryId, changes);
         }
         log.info("카테고리 수정: categoryId={}, active={}, by={}", categoryId, request.active(), actorId);
         return findCategory(categoryId);
@@ -114,7 +131,15 @@ public class ProductCategoryCommandService {
             // 확인과 삭제 사이에 상품이 등록된 경우 — 외래키(fk_product_category)가 막는다
             throw new BusinessException(ErrorCode.CATEGORY_IN_USE);
         }
+        // 실제 삭제라 행이 사라진다 — 코드·이름을 상세에 남겨 나중에도 알아볼 수 있게
+        auditLogger.record(actorId, AuditAction.DELETE, AuditTargetType.PRODUCT_CATEGORY, categoryId,
+                identify(target.categoryCode(), target.categoryName()));
         log.info("카테고리 삭제: categoryId={}, code={}, by={}", categoryId, target.categoryCode(), actorId);
+    }
+
+    /** 감사 로그 대상 식별 정보 — 카테고리 코드·이름 */
+    private static AuditChanges identify(String categoryCode, String categoryName) {
+        return AuditChanges.create().target("categoryCode", categoryCode).target("categoryName", categoryName);
     }
 
     private ProductCategoryResponse findCategory(long categoryId) {

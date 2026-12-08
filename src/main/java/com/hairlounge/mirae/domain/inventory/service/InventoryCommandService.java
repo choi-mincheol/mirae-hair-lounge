@@ -4,11 +4,16 @@ import com.hairlounge.mirae.domain.inventory.domain.InventoryRefType;
 import com.hairlounge.mirae.domain.inventory.domain.InventoryTxnType;
 import com.hairlounge.mirae.domain.inventory.dto.InventoryTransactionRequest;
 import com.hairlounge.mirae.domain.inventory.dto.StockChangeLine;
+import com.hairlounge.mirae.domain.inventory.dto.InventoryResponse;
 import com.hairlounge.mirae.domain.inventory.dto.InventoryTransactionResponse;
 import com.hairlounge.mirae.domain.inventory.mapper.InventoryMapper;
 import com.hairlounge.mirae.domain.inventory.mapper.InventoryStock;
 import com.hairlounge.mirae.domain.inventory.mapper.InventoryTransactionInsertParam;
 import com.hairlounge.mirae.domain.inventory.mapper.InventoryTransactionMapper;
+import com.hairlounge.mirae.global.audit.AuditAction;
+import com.hairlounge.mirae.global.audit.AuditChanges;
+import com.hairlounge.mirae.global.audit.AuditLogger;
+import com.hairlounge.mirae.global.audit.AuditTargetType;
 import com.hairlounge.mirae.global.error.BusinessException;
 import com.hairlounge.mirae.global.error.ErrorCode;
 import com.hairlounge.mirae.global.error.FieldErrorDetail;
@@ -39,7 +44,11 @@ import java.util.stream.Collectors;
  * <p>모든 재고 변경은 같은 재고 행을 {@code FOR UPDATE} 로 잠그므로, 입고·조정·삭제 확인(·판매 확정 T06)이 동시에 와도 한 줄로 처리된다.
  * 호출하는 쪽의 트랜잭션에 참여한다 (기본 전파 REQUIRED).</p>
  *
- * <p>감사 로그는 T08-01 에서 연결한다 — 지금은 애플리케이션 로그에 누가 무엇을 했는지 남긴다.</p>
+ * <p><b>감사 로그</b> (T08-01b, 규칙: docs/menus/M09-system.md 1.1): {@link #record} 의 입고는 {@code CREATE}, 조정(증가·감소)은
+ * {@code ADJUST} 로 {@code INVENTORY}(대상 ID = 옵션 ID)에 업무와 같은 트랜잭션으로 남긴다 — 옵션 코드·상품명·옵션명, 재고 전→후,
+ * 유형·수량·사유·매입처·재고 이력 번호, 메모는 있음만(내용 없음). 수량 0 재고 행 생성({@link #openStock})과
+ * 판매 확정·취소의 재고 변동은 기록하지 않는다 (판매 {@code CONFIRM}·{@code CANCEL} 기록이 대신 — 2026-12-08 결정).
+ * 재고 이력(원장)과 애플리케이션 로그도 그대로 남긴다.</p>
  */
 @Service
 @Transactional
@@ -52,11 +61,14 @@ public class InventoryCommandService {
 
     private final InventoryMapper inventoryMapper;
     private final InventoryTransactionMapper transactionMapper;
+    private final AuditLogger auditLogger;
     private final Clock clock;
 
-    public InventoryCommandService(InventoryMapper inventoryMapper, InventoryTransactionMapper transactionMapper, Clock clock) {
+    public InventoryCommandService(InventoryMapper inventoryMapper, InventoryTransactionMapper transactionMapper,
+                                   AuditLogger auditLogger, Clock clock) {
         this.inventoryMapper = inventoryMapper;
         this.transactionMapper = transactionMapper;
+        this.auditLogger = auditLogger;
         this.clock = clock;
     }
 
@@ -139,10 +151,33 @@ public class InventoryCommandService {
                 InventoryRefType.MANUAL, null, request.reasonCode(), blankToNull(request.supplierName()),
                 blankToNull(request.memo()), now, actorId);
         transactionMapper.insert(txn);
+        recordAudit(actorId, request, current, after, txn.getTxnId());
 
         log.info("재고 {}: skuId={}, txnId={}, quantity={}, after={}, reason={}, by={}",
                 type, skuId, txn.getTxnId(), quantity, after, request.reasonCode(), actorId);
         return new InventoryTransactionResponse(txn.getTxnId(), skuId, type, quantity, after);
+    }
+
+    /** 입고 → {@code CREATE}, 조정 → {@code ADJUST} 한 줄 (재고 이력과 같은 트랜잭션) */
+    private void recordAudit(long actorId, InventoryTransactionRequest request, int before, int after, Long txnId) {
+        InventoryTxnType type = request.txnType();
+        // 옵션 식별 정보 — 이미 잠근 재고 행의 옵션이라 그대로 읽힌다
+        InventoryResponse sku = inventoryMapper.findBySkuId(request.skuId()).orElse(null);
+        AuditChanges detail = AuditChanges.create()
+                .target("skuCode", sku == null ? null : sku.skuCode())
+                .target("productName", sku == null ? null : sku.productName())
+                .target("optionName", sku == null ? null : sku.optionName())
+                .change("quantity", before, after)
+                .value("txnType", type)
+                .value("changeQuantity", request.quantity())
+                .value("reasonCode", request.reasonCode())
+                .value("supplierName", blankToNull(request.supplierName()))
+                .value("txnId", txnId);
+        if (blankToNull(request.memo()) != null) {
+            detail.value("hasMemo", true); // 자유 입력이라 내용은 남기지 않는다
+        }
+        auditLogger.record(actorId, type.isAdjustment() ? AuditAction.ADJUST : AuditAction.CREATE,
+                AuditTargetType.INVENTORY, request.skuId(), detail);
     }
 
     /**

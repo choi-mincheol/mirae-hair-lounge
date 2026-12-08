@@ -86,7 +86,7 @@ class ProductCategoryIntegrationTest {
     }
 
     @Test
-    @DisplayName("관리자: 등록(201) → 목록에 보임 → 사용 안 함으로 수정하면 active=true 목록에서 빠짐 → 상품 연결 시 삭제 409 → 상품 없으면 삭제 204 → 404")
+    @DisplayName("관리자: 등록(201) → 목록에 보임 → 사용 안 함으로 수정하면 active=true 목록에서 빠짐 → 상품 연결 시 삭제 409 → 상품 없으면 삭제 204 → 404 / 감사 로그 등록·수정·삭제 세 줄 (T08-01b)")
     void adminLifecycle() throws Exception {
         String code = randomCategoryCode();
         String name = "통합" + UUID.randomUUID().toString().substring(0, 8);
@@ -128,6 +128,17 @@ class ProductCategoryIntegrationTest {
         mockMvc.perform(get("/api/v1/product-categories/" + id).cookie(user))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("CATEGORY_NOT_FOUND"));
+
+
+        // 감사 로그 (T08-01b): 등록·수정·삭제 세 줄 — 사용 중 409 는 기록 없음, 수정은 바뀐 항목(이름·정렬·사용 여부) 전·후,
+        // 삭제 후에도 코드로 알아볼 수 있다
+        assertThat(jdbc.queryForList("SELECT action FROM audit_log WHERE target_type = 'PRODUCT_CATEGORY' AND target_id = ? "
+                + "ORDER BY audit_id", String.class, id)).containsExactly("CREATE", "UPDATE", "DELETE");
+        assertThat(jdbc.queryForObject("SELECT detail #>> '{changes,active,after}' || ',' || (detail #>> '{changes,sortOrder,after}') "
+                + "FROM audit_log WHERE target_type = 'PRODUCT_CATEGORY' AND target_id = ? AND action = 'UPDATE'", String.class, id))
+                .isEqualTo("false,56");
+        assertThat(jdbc.queryForObject("SELECT detail #>> '{target,categoryCode}' FROM audit_log "
+                + "WHERE target_type = 'PRODUCT_CATEGORY' AND target_id = ? AND action = 'DELETE'", String.class, id)).isEqualTo(code);
     }
 
     @Test

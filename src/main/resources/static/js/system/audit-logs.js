@@ -28,16 +28,37 @@
     const FIELD_LABEL = {
         loginId: '아이디', userName: '이름', role: '역할', status: '상태', orderNo: '판매번호', customerCode: '거래처 코드',
         salonName: '상호', orderDate: '판매일', totalAmount: '합계', items: '품목', memo: '메모', itemCount: '품목 수',
-        priceOverrides: '단가 직접 변경', cancelReason: '취소 사유', fields: '열람 항목', purpose: '목적'
+        priceOverrides: '단가 직접 변경', cancelReason: '취소 사유', fields: '열람 항목', purpose: '목적',
+        // T08-01b — 카테고리·상품·옵션
+        categoryCode: '카테고리 코드', categoryName: '카테고리', sortOrder: '정렬 순서', active: '사용 여부',
+        productCode: '상품코드', productName: '상품명', brand: '브랜드', spec: '규격', unit: '단위', skus: '옵션',
+        skuCount: '옵션 수', skuCode: '옵션 코드', optionName: '옵션명', purchasePrice: '매입가', salePrice: '판매가',
+        safetyStock: '안전재고',
+        // T08-01b — 거래처
+        ownerName: '대표자명', ownerPhone: '대표자 휴대폰', salonTel: '매장 전화', businessNo: '사업자번호',
+        zipCode: '우편번호', address: '주소', addressDetail: '상세 주소', region: '지역',
+        // T08-01b — 재고
+        quantity: '재고', txnType: '유형', changeQuantity: '수량', reasonCode: '사유', supplierName: '매입처',
+        txnId: '재고 이력 번호', hasMemo: '메모 있음'
     };
     /** 상세 값(코드) → 한글 */
     const VALUE_LABEL = {
         USER: '일반', ADMIN: '관리자', ACTIVE: '정상', LOCKED: '잠김', DISABLED: '비활성',
         DRAFT: '임시 저장', CONFIRMED: '확정', CANCELED: '취소',
-        ownerPhone: '대표자 휴대폰', ownerName: '대표자명'
+        ownerPhone: '대표자 휴대폰', ownerName: '대표자명',
+        // T08-01b
+        INACTIVE: '비활성', ON_SALE: '판매중', STOPPED: '판매중지',
+        EA: '개', BOTTLE: '병', BOX: '박스', SET: '세트',
+        INBOUND: '입고', ADJUST_IN: '조정 증가', ADJUST_OUT: '조정 감소',
+        DAMAGED: '파손', LOST: '분실', EXPIRED: '유통기한 폐기', STOCKTAKE: '실사 차이', SAMPLE: '샘플 증정', ETC: '기타'
     };
     /** 목록의 "대상" 칸에 먼저 보여 줄 식별 정보 (앞에서부터 있는 것) */
-    const TARGET_KEYS = ['orderNo', 'loginId', 'customerCode'];
+    const TARGET_KEYS = ['orderNo', 'loginId', 'customerCode', 'skuCode', 'productCode', 'categoryCode'];
+    /** 대상 칸에서 식별 코드 옆에 붙일 이름 (코드 → 이름 항목) — 옵션은 상품명·옵션명 */
+    const TARGET_NAME_KEYS = {
+        customerCode: ['salonName'], skuCode: ['productName', 'optionName'], productCode: ['productName'],
+        categoryCode: ['categoryName']
+    };
     const COLUMN_COUNT = 7;
     const DEFAULT_DAYS = 7;
 
@@ -92,13 +113,14 @@
         return tr;
     }
 
-    /** 대상 칸: "판매 SO-…" / "사용자 staff01" / "거래처 C-0001 헤어살롱" / 없으면 "#ID" */
+    /** 대상 칸: "판매 SO-…" / "사용자 staff01" / "거래처 C-0001 헤어살롱" / "옵션 PRM-0001-01 파마약 500ml" / 없으면 "#ID" */
     function targetText(log) {
         const type = TARGET_LABEL[log.targetType] || log.targetType;
         const target = (log.detail && log.detail.target) || {};
         const key = TARGET_KEYS.find((k) => target[k]);
         if (key) {
-            return `${type} ${target[key]}${key === 'customerCode' && target.salonName ? ' ' + target.salonName : ''}`;
+            const names = (TARGET_NAME_KEYS[key] || []).map((k) => target[k]).filter(Boolean);
+            return [type, target[key], ...names].join(' ');
         }
         return log.targetId != null ? `${type} #${log.targetId}` : type;
     }
@@ -116,7 +138,7 @@
             if (Array.isArray(change.before) || Array.isArray(change.after)) {
                 return `${label} 변경`;
             }
-            return `${label} ${shortValue(change.before)}→${shortValue(change.after)}`;
+            return `${label} ${shortValue(change.before, field)}→${shortValue(change.after, field)}`;
         });
         if (detail.fields) {
             parts.push('열람: ' + formatValue('fields', detail.fields));
@@ -127,8 +149,8 @@
         return parts.length ? parts.join(' · ') : '-';
     }
 
-    function shortValue(value) {
-        return value == null || value === '' ? '없음' : formatValue(null, value);
+    function shortValue(value, field) {
+        return value == null || value === '' ? '없음' : formatValue(field || null, value);
     }
 
     function renderPagination(page) {
@@ -196,6 +218,13 @@
         if (typeof value === 'number') {
             return formatNumber(value);
         }
+        if (typeof value === 'boolean') {
+            // 사용 여부는 "사용/사용 안 함", 그 밖(메모 있음 등)은 "예/아니요"
+            if (field === 'active') {
+                return value ? '사용' : '사용 안 함';
+            }
+            return value ? '예' : '아니요';
+        }
         if (typeof value === 'object') {
             return Object.entries(value).map(([k, v]) => `${FIELD_LABEL[k] || k}: ${formatValue(k, v)}`).join(', ');
         }
@@ -203,7 +232,8 @@
     }
 
     function overrideText(v) {
-        if ('skuCode' in v) {
+        // 판매의 단가 직접 변경 줄만 "기준가 → 단가" (상품 등록의 옵션 목록도 skuCode 가 있어 basePrice 로 구분)
+        if ('basePrice' in v) {
             return `${v.skuCode} 기준가 ${formatNumber(v.basePrice)} → ${formatNumber(v.unitPrice)}`;
         }
         return formatValue(null, v);

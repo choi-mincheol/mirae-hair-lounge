@@ -17,6 +17,10 @@ import com.hairlounge.mirae.domain.product.mapper.ProductRow;
 import com.hairlounge.mirae.domain.product.mapper.ProductSkuInsertParam;
 import com.hairlounge.mirae.domain.product.mapper.ProductSkuMapper;
 import com.hairlounge.mirae.domain.product.mapper.ProductSkuRow;
+import com.hairlounge.mirae.global.audit.AuditAction;
+import com.hairlounge.mirae.global.audit.AuditChanges;
+import com.hairlounge.mirae.global.audit.AuditLogger;
+import com.hairlounge.mirae.global.audit.AuditTargetType;
 import com.hairlounge.mirae.global.error.BusinessException;
 import com.hairlounge.mirae.global.error.ErrorCode;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -33,6 +37,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -46,6 +51,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -67,8 +73,9 @@ class ProductCommandServiceTest {
     private final ProductCategoryMapper categoryMapper = mock(ProductCategoryMapper.class);
     private final ProductQueryService queryService = mock(ProductQueryService.class);
     private final InventoryCommandService inventoryService = mock(InventoryCommandService.class);
+    private final AuditLogger auditLogger = mock(AuditLogger.class);
     private final ProductCommandService service = new ProductCommandService(productMapper, skuMapper, categoryMapper, queryService,
-            inventoryService, java.time.Clock.fixed(T.toInstant(), ZoneOffset.UTC));
+            inventoryService, auditLogger, java.time.Clock.fixed(T.toInstant(), ZoneOffset.UTC));
 
     @BeforeEach
     void defaults() {
@@ -537,6 +544,158 @@ class ProductCommandServiceTest {
 
         expect(() -> service.deleteSku(ACTOR, 15L, 1L), ErrorCode.PRODUCT_HAS_STOCK);
         verify(skuMapper, never()).softDelete(anyLong(), any(), anyLong());
+    }
+
+    // ===== 감사 로그 (T08-01b) =====
+
+    @Test
+    @DisplayName("감사 로그 — 상품 등록: CREATE · PRODUCT 한 줄, 대상 상품코드·상품명, 카테고리 코드, 옵션 목록(코드·옵션명·매입가·판매가)")
+    void auditCreate() {
+        given(categoryMapper.nextProductSeq(2L)).willReturn(1);
+
+        service.create(ACTOR, request(null, sku(null, "6N"), sku(null, "7N")));
+
+        Map<String, Object> map = recorded(AuditAction.CREATE, AuditTargetType.PRODUCT, 15L);
+        assertThat(map).containsEntry("target", Map.of("productCode", "CLR-0001", "productName", "OO 염모제"))
+                .containsEntry("categoryCode", "CLR");
+        assertThat(map.get("skus")).isEqualTo(List.of(
+                Map.of("skuCode", "CLR-0001-01", "optionName", "6N", "purchasePrice", new BigDecimal("6000"), "salePrice", new BigDecimal("9000")),
+                Map.of("skuCode", "CLR-0001-02", "optionName", "7N", "purchasePrice", new BigDecimal("6000"), "salePrice", new BigDecimal("9000"))));
+        verify(auditLogger, times(1)).record(anyLong(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("감사 로그 — 상품 수정: 바뀐 항목만(카테고리는 이름으로, 메모는 바뀜만) / 바뀐 것이 없으면 기록 안 함")
+    void auditUpdate() {
+        lockAs(15L, "CLR-0001");
+        given(productMapper.findById(15L)).willReturn(Optional.of(productRow(15L, 2L)));
+        given(categoryMapper.findById(4L)).willReturn(Optional.of(new ProductCategoryResponse(4L, "DRY", "드라이", 0, true, 0, T, T)));
+
+        service.update(ACTOR, 15L, new ProductUpdateRequest(4L, " 새 이름 ", " ", null, ProductUnit.BOX, "비밀 메모"));
+
+        Map<String, Object> map = recorded(AuditAction.UPDATE, AuditTargetType.PRODUCT, 15L);
+        assertThat(map.get("target")).isEqualTo(Map.of("productCode", "CLR-0001", "productName", "상품"));
+        assertThat(map.get("changes")).isEqualTo(Map.of(
+                "categoryName", Map.of("before", "염모제", "after", "드라이"),
+                "productName", Map.of("before", "상품", "after", "새 이름"),
+                "unit", Map.of("before", ProductUnit.EA, "after", ProductUnit.BOX),
+                "memo", Map.of("changed", true)));
+        assertThat(map.toString()).doesNotContain("비밀 메모");
+
+        clearInvocations(auditLogger);
+        service.update(ACTOR, 15L, updateIn(2L));   // 지금 값과 같음
+        verifyNoInteractions(auditLogger);
+    }
+
+    @Test
+    @DisplayName("감사 로그 — 상품 판매상태 일괄: 실제로 바뀐 옵션 수와 상태 전·후 / 이미 모두 그 상태면 기록 안 함")
+    void auditChangeStatus() {
+        lockAs(15L, "CLR-0001");
+        given(productMapper.findById(15L)).willReturn(Optional.of(productRow(15L, 2L)));
+        ProductSkuRow stopped = new ProductSkuRow(2L, 15L, "CODE-2", "7N", BigDecimal.ONE, BigDecimal.TEN, 0, SkuStatus.STOPPED, 1);
+        given(skuMapper.findByProductIds(List.of(15L))).willReturn(List.of(skuRow(1L, "6N", 0), stopped));
+
+        service.changeStatus(ACTOR, 15L, new SkuStatusRequest(SkuStatus.STOPPED));
+
+        assertThat(recorded(AuditAction.UPDATE, AuditTargetType.PRODUCT, 15L)).isEqualTo(Map.of(
+                "target", Map.of("productCode", "CLR-0001", "productName", "상품"),
+                "changes", Map.of("status", Map.of("before", SkuStatus.ON_SALE, "after", SkuStatus.STOPPED)),
+                "skuCount", 1));
+
+        clearInvocations(auditLogger);
+        given(skuMapper.findByProductIds(List.of(15L))).willReturn(List.of(stopped));
+        service.changeStatus(ACTOR, 15L, new SkuStatusRequest(SkuStatus.STOPPED));
+        verifyNoInteractions(auditLogger);
+    }
+
+    @Test
+    @DisplayName("감사 로그 — 상품 삭제: DELETE · 상품코드·상품명·옵션 수, 삭제 뒤에 / 재고가 있어 409 면 기록 없음")
+    void auditDelete() {
+        lockAs(15L, "CLR-0001");
+        given(productMapper.findById(15L)).willReturn(Optional.of(productRow(15L, 2L)));
+        given(skuMapper.findByProductIds(List.of(15L))).willReturn(List.of(skuRow(1L, "6N", 0), skuRow(2L, "7N", 1)));
+
+        service.delete(ACTOR, 15L);
+
+        assertThat(recorded(AuditAction.DELETE, AuditTargetType.PRODUCT, 15L)).isEqualTo(Map.of(
+                "target", Map.of("productCode", "CLR-0001", "productName", "상품"), "skuCount", 2));
+        InOrder order = inOrder(productMapper, auditLogger);
+        order.verify(productMapper).softDelete(15L, T, ACTOR);
+        order.verify(auditLogger).record(anyLong(), any(), any(), any(), any());
+
+        clearInvocations(auditLogger);
+        lockAs(16L, "CLR-0002");
+        given(skuMapper.findByProductIds(List.of(16L))).willReturn(List.of(skuRow(3L, null, 0)));
+        willThrow(new BusinessException(ErrorCode.PRODUCT_HAS_STOCK)).given(inventoryService).ensureNoStock(List.of(3L));
+        expect(() -> service.delete(ACTOR, 16L), ErrorCode.PRODUCT_HAS_STOCK);
+        verifyNoInteractions(auditLogger);
+    }
+
+    @Test
+    @DisplayName("감사 로그 — 옵션 추가: CREATE · PRODUCT_SKU, 옵션 코드·상품코드·옵션명, 매입가·판매가·안전재고")
+    void auditAddSku() {
+        lockAs(15L, "CLR-0001");
+        given(skuMapper.findByProductIds(List.of(15L))).willReturn(List.of(skuRow(1L, "6N", 0)));
+        given(productMapper.nextSkuSeq(15L)).willReturn(2);
+        willAnswer(inv -> {
+            inv.<ProductSkuInsertParam>getArgument(0).setSkuId(77L);
+            return 1;
+        }).given(skuMapper).insert(any());
+
+        service.addSku(ACTOR, 15L, new SkuCreateRequest(null, " 8N ", new BigDecimal("7000"), new BigDecimal("9500"), 2));
+
+        assertThat(recorded(AuditAction.CREATE, AuditTargetType.PRODUCT_SKU, 77L)).isEqualTo(Map.of(
+                "target", Map.of("skuCode", "CLR-0001-02", "productCode", "CLR-0001", "optionName", "8N"),
+                "purchasePrice", new BigDecimal("7000"), "salePrice", new BigDecimal("9500"), "safetyStock", 2));
+    }
+
+    @Test
+    @DisplayName("감사 로그 — 옵션 수정: 매입가·판매가 등 바뀐 항목만 전·후 / 금액은 compareTo(10 과 10.00 같음) — 바뀐 것이 없으면 기록 안 함")
+    void auditUpdateSku() {
+        lockAs(15L, "CLR-0001");
+        given(skuMapper.findByProductIds(List.of(15L))).willReturn(List.of(skuRow(1L, "6N", 0), skuRow(2L, "7N", 1)));
+
+        service.updateSku(ACTOR, 15L, 2L, new SkuUpdateRequest("7N", new BigDecimal("6500"), new BigDecimal("9900"), 0, 1));
+
+        assertThat(recorded(AuditAction.UPDATE, AuditTargetType.PRODUCT_SKU, 2L)).isEqualTo(Map.of(
+                "target", Map.of("skuCode", "CODE-2", "productCode", "CLR-0001", "optionName", "7N"),
+                "changes", Map.of("purchasePrice", Map.of("before", BigDecimal.ONE, "after", new BigDecimal("6500")),
+                        "salePrice", Map.of("before", BigDecimal.TEN, "after", new BigDecimal("9900")))));
+
+        clearInvocations(auditLogger);
+        service.updateSku(ACTOR, 15L, 2L, new SkuUpdateRequest("7N", new BigDecimal("1.00"), new BigDecimal("10.00"), 0, 1));
+        verifyNoInteractions(auditLogger);
+    }
+
+    @Test
+    @DisplayName("감사 로그 — 옵션 판매상태: 상태 전·후 (같은 상태면 기록 안 함) / 옵션 삭제: DELETE · 옵션 식별 정보 / 마지막 옵션 409 는 기록 없음")
+    void auditSkuStatusAndDelete() {
+        lockAs(15L, "CLR-0001");
+        lockAs(16L, "CLR-0002");
+        given(skuMapper.findByProductIds(List.of(15L))).willReturn(List.of(skuRow(1L, "6N", 0), skuRow(2L, "7N", 1)));
+        given(skuMapper.findByProductIds(List.of(16L))).willReturn(List.of(skuRow(3L, null, 0)));
+
+        service.changeSkuStatus(ACTOR, 15L, 1L, new SkuStatusRequest(SkuStatus.STOPPED));
+        assertThat(recorded(AuditAction.UPDATE, AuditTargetType.PRODUCT_SKU, 1L).get("changes"))
+                .isEqualTo(Map.of("status", Map.of("before", SkuStatus.ON_SALE, "after", SkuStatus.STOPPED)));
+
+        clearInvocations(auditLogger);
+        service.changeSkuStatus(ACTOR, 15L, 1L, new SkuStatusRequest(SkuStatus.ON_SALE)); // Mock 행은 여전히 판매중
+        verifyNoInteractions(auditLogger);
+
+        service.deleteSku(ACTOR, 15L, 2L);
+        assertThat(recorded(AuditAction.DELETE, AuditTargetType.PRODUCT_SKU, 2L))
+                .isEqualTo(Map.of("target", Map.of("skuCode", "CODE-2", "productCode", "CLR-0001", "optionName", "7N")));
+
+        clearInvocations(auditLogger);
+        expect(() -> service.deleteSku(ACTOR, 16L, 3L), ErrorCode.PRODUCT_SKU_REQUIRED);
+        verifyNoInteractions(auditLogger);
+    }
+
+    private Map<String, Object> recorded(AuditAction action, AuditTargetType type, long targetId) {
+        ArgumentCaptor<AuditChanges> detail = ArgumentCaptor.forClass(AuditChanges.class);
+        verify(auditLogger).record(eq(ACTOR), eq(action), eq(type), eq(targetId), detail.capture());
+        return detail.getValue().toMap();
     }
 
     // ===== 도우미 =====

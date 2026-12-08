@@ -6,7 +6,7 @@
 | 한글명 | 감사 로그 (로그 테이블) |
 | 스키마 | `mirae` |
 | 마이그레이션 | `V7__create_audit_log.sql` (T08-01, 2026-12-08) |
-| 관련 기능 | F-SYS-01 감사 로그 기록(T08-01 — `AuditLogger`, `AuditLogMapper.insert`), F-SYS-02 조회(T08-02 ✅ — `AuditLogMapper.search`·`count`, `AuditLogQueryService`, 화면 `/admin/audit-logs`) — ISMS L-2 |
+| 관련 기능 | F-SYS-01 감사 로그 기록(T08-01 1부·T08-01b 2부 — `AuditLogger`, `AuditLogMapper.insert`), F-SYS-02 조회(T08-02 ✅ — `AuditLogMapper.search`·`count`, `AuditLogQueryService`, 화면 `/admin/audit-logs`) — ISMS L-2 |
 | 보관 정책 | **3년 보관**. 경과분 정리는 `mirae_owner` 권한의 운영 작업으로만 (앱 계정은 삭제 불가), 정리 자체도 `PURGE_LOG` 로 기록 (F-SYS-04) |
 | 위변조 방지 | 앱 계정은 **SELECT·INSERT 만** — `UPDATE`·`DELETE` 회수 (ISMS L-3) |
 | 개인정보 | `detail` 의 개인정보(휴대폰·대표자명 등)는 **마스킹해서** 저장, 비밀번호·해시·토큰은 저장 금지 (`AuditChanges` 가 거부) |
@@ -95,7 +95,7 @@ REVOKE UPDATE, DELETE ON audit_log FROM mirae_app;   -- 마이그레이션에서
 |---|---|---|---|
 | 2026-12-08 | V7 | T08-01 | 최초 생성 |
 
-## 기록 규칙 (T08-01 1부 — 상세: `../menus/M09-system.md` 1.1)
+## 기록 규칙 (T08-01 1부·T08-01b 2부 — 상세: `../menus/M09-system.md` 1.1)
 | 상황 | action | target_type | 트랜잭션 |
 |---|---|---|---|
 | 사용자 등록 / 이름·상태 수정 | `CREATE` / `UPDATE` | `USER` | 업무와 같은 트랜잭션 |
@@ -103,6 +103,11 @@ REVOKE UPDATE, DELETE ON audit_log FROM mirae_app;   -- 마이그레이션에서
 | 관리자 비밀번호 초기화 / 본인 비밀번호 변경 | `RESET_PASSWORD` / `CHANGE_PASSWORD` | `USER` | 같은 트랜잭션 |
 | 거래처 연락처 원문 조회 / 거래명세서 대표자명 원문 | `VIEW_PERSONAL_INFO` | `CUSTOMER` | **별도 트랜잭션** (조회는 읽기 전용) — 기록 실패 시 원문을 주지 않는다 |
 | 판매 등록 / 수정 / 삭제(임시 저장) / 확정 / 취소 | `CREATE` / `UPDATE` / `DELETE` / `CONFIRM` / `CANCEL` | `SALES_ORDER` | 같은 트랜잭션 (단가 직접 변경은 detail 의 `priceOverrides`) |
+| 카테고리 등록 / 수정 / 삭제 (T08-01b) | `CREATE` / `UPDATE` / `DELETE` | `PRODUCT_CATEGORY` | 같은 트랜잭션 |
+| 상품 등록(옵션 목록 포함) / 수정·판매상태 일괄 / 삭제 (T08-01b) | `CREATE` / `UPDATE` / `DELETE` | `PRODUCT` | 같은 트랜잭션 |
+| 옵션 추가 / 수정·판매상태 / 삭제 (T08-01b) | `CREATE` / `UPDATE` / `DELETE` | `PRODUCT_SKU` | 같은 트랜잭션 |
+| 거래처 등록 / 수정·상태 변경 / 삭제 (T08-01b) | `CREATE` / `UPDATE` / `DELETE` | `CUSTOMER` | 같은 트랜잭션 (대표자명·휴대폰 마스킹) |
+| 재고 입고 / 조정(증가·감소) (T08-01b) | `CREATE` / `ADJUST` | `INVENTORY` (target_id = 옵션 ID) | 같은 트랜잭션 (재고 이력과 함께) |
 
 - 같은 트랜잭션: 기록이 실패하면 업무도 취소, 업무가 실패하면 기록도 없음 — 기록 없는 변경이 생기지 않는다
 - 비밀번호·해시·토큰은 detail 에 넣지 않는다 (`AuditChanges` 가 그런 이름의 항목을 거부)

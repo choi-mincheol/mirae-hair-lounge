@@ -1,6 +1,6 @@
 # 04. 테스트 작성 기준
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T08-02b 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T08-01b 완료 시점)
 > **언제 읽나**: 테스트를 쓰기 전 (매 기능 개발)
 > **언제 고치나**: 테스트 방식·본보기·주의점이 바뀔 때 — 코드와 같은 커밋에서. 목차: [README.md](README.md) · 갱신 규칙: [../harness/maintenance.md](../harness/maintenance.md)
 
@@ -21,6 +21,7 @@
 - **재고 이력이 생기는 통합 테스트의 정리**: 재고 이력은 앱 계정이 지울 수 없고 옵션을 FK 로 잡는다 — 전용 카테고리·고유 코드로 격리하고, 정리할 때 이력이 없는 옵션·상품·카테고리만 `NOT EXISTS` 조건으로 지운다 (본보기: `SalesOrderIntegrationTest#cleanUp`)
 - **응답을 상세 조회가 만드는 서비스**(등록·수정 → `queryService.detail`): 단위 테스트는 상세 조회를 Mock 으로 두고 계산 결과를 **Mapper 에 넘긴 값**(`ArgumentCaptor`)으로 확인한다 (본보기: `SalesOrderCommandServiceTest#savedItems`)
 - **감사 로그**(T08-01): 서비스 단위 테스트는 `AuditLogger` 를 Mock 으로 두고 `ArgumentCaptor<AuditChanges>` → `toMap()` 으로 행위·대상·상세(바뀐 항목만, 비밀번호·원문 없음)를 확인, 세션 종료보다 먼저인지 `InOrder`, 업무 실패 시 `verifyNoInteractions(auditLogger)` (본보기: `UserCommandServiceTest#auditRoleChangeBeforeSessions`, `SalesOrderCommandServiceTest#auditSkipsFailedChanges`). 원문 조회는 기록기가 예외를 던지면 원문 없이 예외인지 (`CustomerQueryServiceTest#unmaskFailsClosedWhenAuditFails`). 통합 테스트는 대상 ID 로 `audit_log` 를 조회 — 감사 로그는 앱 계정이 지울 수 없어 남는다 (본보기: `SalesOrderIntegrationTest#audits`). 기록기 자체(같은·별도 트랜잭션, MANDATORY)는 `AuditLoggerTest` — 커밋된 기록은 **소유자 계정**으로 지우고, 소유자 연결은 기본 스키마가 없어 `mirae.audit_log` 처럼 스키마를 붙인다 (P-009)
+- **감사 로그 통합 테스트**(T08-01b): 대상별 기록은 `SELECT action … WHERE target_type = ? AND target_id = ? ORDER BY audit_id` 를 `containsExactly` 로 — 행위 순서까지 확인하고, 거절된 요청(403·409·400)이 줄을 만들지 않았음도 같이 드러난다. 새 기록이 생기면 기존 "N줄" 단언이 깨질 수 있다 → 줄 수를 지우지 말고 행위 목록으로 더 엄격하게 바꾼다. JSON 확인은 `detail #>> '{changes,salePrice,after}'` (JDBC 에서 jsonb `?` 연산자는 자리표시자로 읽히므로 `#> … IS NOT NULL` 로) (본보기: `ProductIntegrationTest#auditTrail`)
 - **로그 테이블 조회 테스트**(접속기록·감사 로그 — 지울 수 없는 공유 테이블): 아주 먼 미래 날짜(2091·2092년)와 고유 아이디로 내 기록만 거르고, 집계·상위 N 결과는 내 아이디만 골라 확인한다. 실서버 테스트에서 실패 기록이 필요하면 실제 로그인 실패 대신 DB 에 넣는다 — 같은 IP 분당 로그인 제한(20회)에 다른 테스트와 함께 걸릴 수 있음 (본보기: `LoginHistoryMapperTest#repeatedFailures`, `CsrfRealServerIntegrationTest#loginHistoryPageFlow`)
 - PostgreSQL JDBC 는 `SMALLINT` 를 `Integer` 로 돌려준다 — `JdbcTemplate` 결과를 비교할 때 `short` 로 기대하지 않는다 (T06-01)
 - 메서드명은 영문, `@DisplayName` 은 한글로 의도·기대 결과
