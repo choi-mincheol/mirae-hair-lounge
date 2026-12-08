@@ -96,7 +96,7 @@ GET /api/v1/products?keyword=파마&categoryId=1&status=ON_SALE&page=0&size=20&s
 | GET | `/sales-orders/{orderId}` | 판매 상세(품목·처리자 이름 포함) — 404 `SALES_ORDER_NOT_FOUND` (T06-02) | 200 | 로그인 |
 | POST | `/sales-orders` | 판매 등록 (DRAFT) — T06-01: 금액·합계·공급가액·세액은 서버 계산(요청 금액 무시), 판매번호 `SO-판매일-0001`, 판매일 1년 전~30일 후, 같은 옵션·같은 단가 줄 합산(단가 다르면 400), 단가 비우면 판매가. 404 거래처·옵션 없음 / 409 `CUSTOMER_INACTIVE`·`PRODUCT_SKU_STOPPED` (줄 위치는 `errors[].field` = `items[n].skuId`) — 상세 `docs/menus/M05-sales.md` 4.1 | 201 | 로그인 |
 | PUT | `/sales-orders/{orderId}` | 판매 수정 (DRAFT만, 전체 교체, 판매번호 유지, 규칙은 등록과 같음) — 409 `INVALID_ORDER_STATUS` (T06-02) | 200 | 로그인 |
-| PATCH | `/sales-orders/{orderId}` | 상태 변경 `{"status":"CONFIRMED"}` / `{"status":"CANCELED","cancelReason":"..."}` | 200 | 로그인 |
+| PATCH | `/sales-orders/{orderId}` | 상태 변경 `{"status":"CONFIRMED"}`(DRAFT 만, 재고 차감) / `{"status":"CANCELED","cancelReason":"..."}`(CONFIRMED 만, 재고 복원) — T06-03: 409 `INVALID_ORDER_STATUS`·`CUSTOMER_INACTIVE`·`PRODUCT_SKU_STOPPED`·`INSUFFICIENT_STOCK`(부족 줄은 `errors[]` `items[n].quantity`), 403 USER 가 남의 판매 취소 — 상세 M05 4.3 | 200 | 로그인 (취소: USER 는 본인 등록 건) |
 | DELETE | `/sales-orders/{orderId}` | 판매 삭제 (DRAFT만, 품목 함께) — 409 `INVALID_ORDER_STATUS` (T06-02) | 204 | 로그인 |
 
 ### 재고 (M06)

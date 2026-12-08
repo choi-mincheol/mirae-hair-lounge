@@ -3,6 +3,8 @@ package com.hairlounge.mirae.domain.sales.service;
 import com.hairlounge.mirae.domain.customer.domain.CustomerStatus;
 import com.hairlounge.mirae.domain.customer.dto.CustomerSaleInfo;
 import com.hairlounge.mirae.domain.customer.service.CustomerQueryService;
+import com.hairlounge.mirae.domain.inventory.dto.StockChangeLine;
+import com.hairlounge.mirae.domain.inventory.service.InventoryCommandService;
 import com.hairlounge.mirae.domain.product.domain.SkuStatus;
 import com.hairlounge.mirae.domain.product.mapper.SkuSaleInfo;
 import com.hairlounge.mirae.domain.product.service.ProductQueryService;
@@ -11,11 +13,14 @@ import com.hairlounge.mirae.domain.sales.domain.SalesOrderStatus;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderCreateRequest;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderInput;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderItemRequest;
+import com.hairlounge.mirae.domain.sales.dto.SalesOrderItemResponse;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderResponse;
+import com.hairlounge.mirae.domain.sales.dto.SalesOrderStatusRequest;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderUpdateRequest;
 import com.hairlounge.mirae.domain.sales.mapper.DocSequenceMapper;
 import com.hairlounge.mirae.domain.sales.mapper.SalesOrderInsertParam;
 import com.hairlounge.mirae.domain.sales.mapper.SalesOrderItemValues;
+import com.hairlounge.mirae.domain.sales.mapper.SalesOrderLockRow;
 import com.hairlounge.mirae.domain.sales.mapper.SalesOrderMapper;
 import com.hairlounge.mirae.global.common.BusinessTime;
 import com.hairlounge.mirae.global.error.BusinessException;
@@ -40,7 +45,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 판매 등록(임시 저장, DRAFT)·수정·삭제. (T06-01 — F-SAL-01 등록, T06-02 — F-SAL-03 수정·삭제,
+ * 판매 등록(임시 저장, DRAFT)·수정·삭제·확정·취소. (T06-01 — F-SAL-01 등록, T06-02 — F-SAL-03 수정·삭제, T06-03 — F-SAL-04·05 확정·취소,
  * 설계: docs/menus/M05-sales.md 3·4장, 2026-12-08 사용자 승인 추천안)
  *
  * <p><b>등록·수정 공통 규칙</b> ({@link #prepare})</p>
@@ -64,6 +69,11 @@ import java.util.Set;
  * 같은 판매를 동시에 수정·확정해도 한쪽은 잠금을 기다렸다가 바뀐 상태를 보고 409 를 받는다.
  * 수정은 전체 교체(품목을 모두 지우고 다시 저장), 판매번호는 바꾸지 않는다(판매일이 바뀌어도 — 2026-12-08 사용자 결정).
  * 권한은 로그인 사용자 누구나 (설계서 — 본인 건 제한은 취소에만, 2026-12-08 사용자 결정).</p>
+ *
+ * <p><b>확정·취소</b> (T06-03, {@link #changeStatus}): 판매 행 잠금 → 상태 전이 확인(DRAFT→CONFIRMED, CONFIRMED→CANCELED 만, 아니면 409)
+ * → 확정은 거래처·옵션 재검사 후 재고 차감, 취소는 권한(일반 사용자는 본인 등록 건만, 403) 확인 후 재고 복원
+ * → 상태 저장. 재고는 {@code InventoryCommandService} 가 옵션 ID 순으로 잠그고 바꾼다. 잠금 순서는 항상 판매 행 → 재고 행.
+ * 재고가 부족하면 아무것도 바뀌지 않는다(같은 트랜잭션, 판단을 마친 뒤에 변경). 취소 기한은 없다 (2026-12-08 사용자 결정).</p>
  *
  * <p>거래처·옵션 정보는 각 도메인 서비스로 읽는다 (다른 도메인 Mapper 를 직접 쓰지 않는다).</p>
  */
@@ -95,16 +105,19 @@ public class SalesOrderCommandService {
     private final CustomerQueryService customerQueryService;
     private final ProductQueryService productQueryService;
     private final SalesOrderQueryService queryService;
+    private final InventoryCommandService inventoryCommandService;
     private final Clock clock;
 
     public SalesOrderCommandService(SalesOrderMapper orderMapper, DocSequenceMapper sequenceMapper,
                                     CustomerQueryService customerQueryService, ProductQueryService productQueryService,
-                                    SalesOrderQueryService queryService, Clock clock) {
+                                    SalesOrderQueryService queryService, InventoryCommandService inventoryCommandService,
+                                    Clock clock) {
         this.orderMapper = orderMapper;
         this.sequenceMapper = sequenceMapper;
         this.customerQueryService = customerQueryService;
         this.productQueryService = productQueryService;
         this.queryService = queryService;
+        this.inventoryCommandService = inventoryCommandService;
         this.clock = clock;
     }
 
@@ -169,11 +182,121 @@ public class SalesOrderCommandService {
 
     /** 판매 행을 잠그고 DRAFT 인지 확인한다 — 없으면 404, DRAFT 가 아니면 409 (문구는 작업별) */
     private void requireDraft(long orderId, String notDraftMessage) {
-        SalesOrderStatus status = orderMapper.lockStatus(orderId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.SALES_ORDER_NOT_FOUND));
-        if (status != SalesOrderStatus.DRAFT) {
+        if (lock(orderId).status() != SalesOrderStatus.DRAFT) {
             throw new BusinessException(ErrorCode.INVALID_ORDER_STATUS, notDraftMessage);
         }
+    }
+
+    /** 판매 행을 잠근다 — 없으면 404 */
+    private SalesOrderLockRow lock(long orderId) {
+        return orderMapper.lockById(orderId).orElseThrow(() -> new BusinessException(ErrorCode.SALES_ORDER_NOT_FOUND));
+    }
+
+    // ===== 확정 · 취소 (T06-03) =====
+
+    /**
+     * 판매 상태를 바꾼다 — 확정(재고 차감) 또는 취소(재고 복원).
+     *
+     * @param actorId 처리자 ID (확정자·취소자)
+     * @param admin   처리자가 관리자인가 (관리자는 남이 등록한 판매도 취소할 수 있다)
+     * @return 바뀐 판매 상세
+     * @throws BusinessException 400 {@code INVALID_INPUT} 상태·사유 조합 / 404 {@code SALES_ORDER_NOT_FOUND} /
+     *                           403 {@code ACCESS_DENIED} 일반 사용자가 남의 판매 취소 /
+     *                           409 {@code INVALID_ORDER_STATUS} 허용되지 않는 전이, {@code CUSTOMER_INACTIVE},
+     *                           {@code PRODUCT_SKU_STOPPED}(판매중지·삭제 옵션 — 줄 위치), {@code INSUFFICIENT_STOCK}(부족 줄 모두)
+     */
+    public SalesOrderResponse changeStatus(long actorId, boolean admin, long orderId, SalesOrderStatusRequest request) {
+        String reason = checkStatusRequest(request);
+        SalesOrderLockRow order = lock(orderId);
+        if (request.status() == SalesOrderStatus.CONFIRMED) {
+            confirm(actorId, order);
+        } else {
+            cancel(actorId, admin, order, reason);
+        }
+        return queryService.detail(orderId);
+    }
+
+    /** 상태·사유 조합 검사 (400) — 정리된 취소 사유를 돌려준다 (확정이면 null) */
+    private static String checkStatusRequest(SalesOrderStatusRequest request) {
+        String reason = blankToNull(request.cancelReason());
+        String error = switch (request.status()) {
+            case DRAFT -> "임시 저장으로는 바꿀 수 없습니다. 확정(CONFIRMED) 또는 취소(CANCELED)를 선택해 주세요.";
+            case CONFIRMED -> reason != null ? "확정에는 취소 사유를 넣지 않습니다." : null;
+            case CANCELED -> reason == null ? "취소 사유를 입력해 주세요." : null;
+        };
+        if (error != null) {
+            String field = request.status() == SalesOrderStatus.DRAFT ? "status" : "cancelReason";
+            throw new BusinessException(ErrorCode.INVALID_INPUT, null, List.of(new FieldErrorDetail(field, error)));
+        }
+        return reason;
+    }
+
+    /**
+     * 확정: DRAFT 만 → 거래처 비활성 409 → 옵션 판매중지·삭제 409(줄 위치) → 재고 차감(부족 409) → 확정 저장.
+     * 판매일 범위는 다시 보지 않는다 — 예전에 저장해 둔 건도 확정할 수 있게 (2026-12-08 사용자 결정).
+     */
+    private void confirm(long actorId, SalesOrderLockRow order) {
+        if (order.status() != SalesOrderStatus.DRAFT) {
+            throw new BusinessException(ErrorCode.INVALID_ORDER_STATUS, order.status() == SalesOrderStatus.CONFIRMED
+                    ? "이미 확정된 판매입니다." : "취소된 판매는 확정할 수 없습니다.");
+        }
+        CustomerSaleInfo customer = customerQueryService.findForSale(order.customerId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.CUSTOMER_NOT_FOUND));
+        if (customer.status() != CustomerStatus.ACTIVE) {
+            throw new BusinessException(ErrorCode.CUSTOMER_INACTIVE,
+                    "비활성 거래처의 판매는 확정할 수 없습니다. 거래처를 거래중으로 바꾼 뒤 확정해 주세요.");
+        }
+        List<SalesOrderItemResponse> items = orderMapper.findItems(order.orderId());
+        checkSkusStillOnSale(items);
+
+        inventoryCommandService.saleOut(order.orderId(), order.orderNo(), stockLines(items), actorId);
+        orderMapper.confirm(order.orderId(), OffsetDateTime.now(clock), actorId);
+        log.info("판매 확정: orderId={}, orderNo={}, items={}, by={}", order.orderId(), order.orderNo(), items.size(), actorId);
+    }
+
+    /**
+     * 취소: 권한(일반 사용자는 본인 등록 건만 — 상태보다 먼저 확인해 남의 판매 상태를 드러내지 않음) → CONFIRMED 만 → 재고 복원 → 취소 저장.
+     */
+    private void cancel(long actorId, boolean admin, SalesOrderLockRow order, String reason) {
+        if (!admin && !Long.valueOf(actorId).equals(order.createdBy())) {
+            throw new BusinessException(ErrorCode.ACCESS_DENIED, "본인이 등록한 판매만 취소할 수 있습니다. 관리자에게 요청해 주세요.");
+        }
+        if (order.status() != SalesOrderStatus.CONFIRMED) {
+            throw new BusinessException(ErrorCode.INVALID_ORDER_STATUS, order.status() == SalesOrderStatus.CANCELED
+                    ? "이미 취소된 판매입니다." : "임시 저장 판매는 취소하지 않고 삭제합니다.");
+        }
+        List<SalesOrderItemResponse> items = orderMapper.findItems(order.orderId());
+        inventoryCommandService.saleCancelIn(order.orderId(), order.orderNo(), stockLines(items), actorId);
+        orderMapper.cancel(order.orderId(), reason, OffsetDateTime.now(clock), actorId);
+        // TODO(T08-01): audit_log 테이블에 기록 (지금은 애플리케이션 로그)
+        log.info("판매 취소: orderId={}, orderNo={}, items={}, reason={}, by={}",
+                order.orderId(), order.orderNo(), items.size(), reason, actorId);
+    }
+
+    /** 확정 전 옵션 재검사 — 삭제(상품 삭제 포함)·판매중지 줄을 모두 모아 409 {@code PRODUCT_SKU_STOPPED} */
+    private void checkSkusStillOnSale(List<SalesOrderItemResponse> items) {
+        Map<Long, SkuSaleInfo> skus = productQueryService.findSaleInfo(items.stream().map(SalesOrderItemResponse::skuId).toList());
+        List<FieldErrorDetail> errors = new ArrayList<>();
+        for (SalesOrderItemResponse item : items) {
+            SkuSaleInfo sku = skus.get(item.skuId());
+            if (sku == null) {
+                errors.add(new FieldErrorDetail(skuField(item.lineNo() - 1), "삭제된 옵션입니다. (" + item.skuCode() + ")"));
+            } else if (sku.status() != SkuStatus.ON_SALE) {
+                errors.add(new FieldErrorDetail(skuField(item.lineNo() - 1), "판매중지된 옵션입니다. (" + item.skuCode() + ")"));
+            }
+        }
+        if (!errors.isEmpty()) {
+            throw new BusinessException(ErrorCode.PRODUCT_SKU_STOPPED,
+                    "판매할 수 없는 옵션이 있어 확정할 수 없습니다. 판매를 수정해 품목을 바꿔 주세요.", errors);
+        }
+    }
+
+    /** 판매 품목 → 재고 변경 줄 (부족하면 items[줄].quantity 로, 이름은 스냅샷 상품명·옵션명) */
+    private static List<StockChangeLine> stockLines(List<SalesOrderItemResponse> items) {
+        return items.stream()
+                .map(item -> new StockChangeLine(item.skuId(), item.quantity(), "items[" + (item.lineNo() - 1) + "].quantity",
+                        item.optionName() == null ? item.productName() : item.productName() + " " + item.optionName()))
+                .toList();
     }
 
     // ===== 등록·수정 공통 =====

@@ -5,6 +5,7 @@ import com.hairlounge.mirae.domain.inventory.domain.InventoryRefType;
 import com.hairlounge.mirae.domain.inventory.domain.InventoryTxnType;
 import com.hairlounge.mirae.domain.inventory.dto.InventoryTransactionRequest;
 import com.hairlounge.mirae.domain.inventory.dto.InventoryTransactionResponse;
+import com.hairlounge.mirae.domain.inventory.dto.StockChangeLine;
 import com.hairlounge.mirae.domain.inventory.mapper.InventoryMapper;
 import com.hairlounge.mirae.domain.inventory.mapper.InventoryStock;
 import com.hairlounge.mirae.domain.inventory.mapper.InventoryTransactionInsertParam;
@@ -27,6 +28,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -41,7 +43,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
  * {@link InventoryCommandService} 단위 테스트 — 옵션 재고 행 생성, 삭제 전 재고 확인(F-PRD-06) (T05-01),
- * 입고·조정 등록(F-INV-02·03 — 조합 규칙·권한·잠금 순서·재고 부족) (T05-02). Mapper 는 Mock, 고정 시계.
+ * 입고·조정 등록(F-INV-02·03 — 조합 규칙·권한·잠금 순서·재고 부족) (T05-02), 판매 확정 차감·취소 복원(F-SAL-04·05) (T06-03).
+ * Mapper 는 Mock, 고정 시계.
  */
 class InventoryCommandServiceTest {
 
@@ -210,6 +213,87 @@ class InventoryCommandServiceTest {
     private void stock(long skuId, int quantity) {
         given(mapper.lockQuantity(skuId)).willReturn(Optional.of(quantity));
         given(mapper.isActiveSku(skuId)).willReturn(true);
+    }
+
+    // ===== 판매 확정 · 취소 (T06-03) =====
+
+    @Test
+    @DisplayName("판매 출고: 재고 행을 옵션 ID 오름차순으로 한 번에 잠근 뒤 → 줄마다(옵션 ID 순) 차감 + 이력 SALE_OUT(출처 판매·판매 ID·메모 판매번호)")
+    void saleOutDecreasesStock() {
+        given(mapper.lockBySkuIds(List.of(15L, 22L))).willReturn(List.of(new InventoryStock(15L, "A-01", 35), new InventoryStock(22L, "B-01", 4)));
+
+        service.saleOut(101L, "SO-20261208-0001", List.of(line(22L, 3), line(15L, 10)), ACTOR);
+
+        InOrder order = inOrder(mapper, txnMapper);
+        order.verify(mapper).lockBySkuIds(List.of(15L, 22L));
+        order.verify(mapper).updateQuantity(15L, 25, false, T, ACTOR);
+        order.verify(txnMapper).insert(any());
+        order.verify(mapper).updateQuantity(22L, 1, false, T, ACTOR);
+        order.verify(txnMapper).insert(any());
+        assertThat(capturedTxns())
+                .extracting(InventoryTransactionInsertParam::getSkuId, InventoryTransactionInsertParam::getTxnType,
+                        InventoryTransactionInsertParam::getQuantity, InventoryTransactionInsertParam::getQuantityAfter,
+                        InventoryTransactionInsertParam::getRefType, InventoryTransactionInsertParam::getRefId,
+                        InventoryTransactionInsertParam::getMemo, InventoryTransactionInsertParam::getReasonCode,
+                        InventoryTransactionInsertParam::getCreatedBy)
+                .containsExactly(
+                        tuple(15L, InventoryTxnType.SALE_OUT, 10, 25, InventoryRefType.SALES_ORDER, 101L, "SO-20261208-0001", null, ACTOR),
+                        tuple(22L, InventoryTxnType.SALE_OUT, 3, 1, InventoryRefType.SALES_ORDER, 101L, "SO-20261208-0001", null, ACTOR));
+    }
+
+    @Test
+    @DisplayName("판매 출고 재고 부족: 부족한 줄을 모두 모아 409 INSUFFICIENT_STOCK(호출한 쪽의 필드·이름·요청·현재) — 재고·이력은 하나도 바꾸지 않음, 재고 행이 없으면 0개로 본다")
+    void saleOutShortageChangesNothing() {
+        given(mapper.lockBySkuIds(List.of(15L, 22L, 30L))).willReturn(List.of(
+                new InventoryStock(15L, "A-01", 35), new InventoryStock(22L, "B-01", 2)));
+
+        assertThatThrownBy(() -> service.saleOut(101L, "SO-1", List.of(line(15L, 10), line(22L, 3), line(30L, 1)), ACTOR))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INSUFFICIENT_STOCK);
+                    assertThat(e.getMessage()).isEqualTo("재고가 부족한 품목이 있어 확정할 수 없습니다. 수량을 줄이거나 입고한 뒤 다시 확정해 주세요.");
+                    assertThat(e.getErrors()).extracting(FieldErrorDetail::field, FieldErrorDetail::reason).containsExactly(
+                            tuple("f22", "재고 부족 — 상품22: 요청 3개, 현재 2개"),
+                            tuple("f30", "재고 부족 — 상품30: 요청 1개, 현재 0개"));
+                });
+        verify(mapper, never()).updateQuantity(anyLong(), anyInt(), anyBoolean(), any(), anyLong());
+        verifyNoInteractions(txnMapper);
+    }
+
+    @Test
+    @DisplayName("판매 출고: 현재고와 같은 수량은 허용(0개가 됨)")
+    void saleOutToZero() {
+        given(mapper.lockBySkuIds(List.of(15L))).willReturn(List.of(new InventoryStock(15L, "A-01", 5)));
+
+        service.saleOut(101L, "SO-1", List.of(line(15L, 5)), ACTOR);
+
+        verify(mapper).updateQuantity(15L, 0, false, T, ACTOR);
+    }
+
+    @Test
+    @DisplayName("판매 취소 입고: 같은 순서로 잠그고 복원 + 이력 SALE_CANCEL_IN (재고가 0 이어도)")
+    void saleCancelInRestoresStock() {
+        given(mapper.lockBySkuIds(List.of(15L, 22L))).willReturn(List.of(new InventoryStock(15L, "A-01", 25), new InventoryStock(22L, "B-01", 0)));
+
+        service.saleCancelIn(101L, "SO-1", List.of(line(22L, 3), line(15L, 10)), ACTOR);
+
+        verify(mapper).updateQuantity(15L, 35, false, T, ACTOR);
+        verify(mapper).updateQuantity(22L, 3, false, T, ACTOR);
+        assertThat(capturedTxns())
+                .extracting(InventoryTransactionInsertParam::getSkuId, InventoryTransactionInsertParam::getTxnType,
+                        InventoryTransactionInsertParam::getQuantity, InventoryTransactionInsertParam::getQuantityAfter,
+                        InventoryTransactionInsertParam::getRefId)
+                .containsExactly(tuple(15L, InventoryTxnType.SALE_CANCEL_IN, 10, 35, 101L),
+                        tuple(22L, InventoryTxnType.SALE_CANCEL_IN, 3, 3, 101L));
+    }
+
+    private static StockChangeLine line(long skuId, int quantity) {
+        return new StockChangeLine(skuId, quantity, "f" + skuId, "상품" + skuId);
+    }
+
+    private List<InventoryTransactionInsertParam> capturedTxns() {
+        ArgumentCaptor<InventoryTransactionInsertParam> captor = ArgumentCaptor.forClass(InventoryTransactionInsertParam.class);
+        verify(txnMapper, org.mockito.Mockito.atLeastOnce()).insert(captor.capture());
+        return captor.getAllValues();
     }
 
     private static InventoryTransactionRequest adjust(InventoryTxnType type, int quantity, InventoryReasonCode reason) {

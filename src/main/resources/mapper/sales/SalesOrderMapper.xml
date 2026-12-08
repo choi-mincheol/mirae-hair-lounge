@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <!--
-    판매(sales_order)·판매 품목(sales_order_item) SQL — T06-01 등록, T06-02 조회·수정·삭제
+    판매(sales_order)·판매 품목(sales_order_item) SQL — T06-01 등록, T06-02 조회·수정·삭제, T06-03 확정·취소
     (명세: docs/tables/sales_order.md, sales_order_item.md, 설계: docs/menus/M05-sales.md)
     - 바인딩은 #{} 만 사용한다. 정렬 컬럼은 SalesOrderSortColumn enum 을 <choose> 로 바꾼다 (${} 금지 — SQL Injection 방지).
     - 금액은 서비스가 계산한 값을 저장한다 (DB CHECK 가 공급가액+세액=합계, 금액=수량×단가 를 한 번 더 확인).
@@ -122,13 +122,13 @@
     </select>
 
     <!--
-        판매 행 잠금 + 상태 — 수정·삭제(T06-02)·확정·취소(T06-03) 전에 부른다.
+        판매 행 잠금 + 상태·거래처·등록자 — 수정·삭제(T06-02)·확정·취소(T06-03) 전에 부른다.
         판매 행만 잠근다. 행 잠금을 기다린 뒤에는 커밋된 최신 상태를 읽는다 (READ COMMITTED).
         1차 캐시를 쓰지 않는다 (S-043).
     -->
-    <select id="lockStatus" resultType="com.hairlounge.mirae.domain.sales.domain.SalesOrderStatus"
+    <select id="lockById" resultType="com.hairlounge.mirae.domain.sales.mapper.SalesOrderLockRow"
             flushCache="true" useCache="false">
-        SELECT status
+        SELECT order_id, order_no, status, customer_id, created_by
           FROM sales_order
          WHERE order_id = #{orderId}
            FOR UPDATE
@@ -156,4 +156,29 @@
     <delete id="deleteDraft">
         DELETE FROM sales_order WHERE order_id = #{orderId} AND status = 'DRAFT'
     </delete>
+
+    <!-- 확정 (T06-03) — ck_sales_order_confirm: 확정 건은 confirmed_at 필수 -->
+    <update id="confirm">
+        UPDATE sales_order
+           SET status = 'CONFIRMED',
+               confirmed_at = #{now},
+               confirmed_by = #{actorId},
+               updated_at = #{now},
+               updated_by = #{actorId}
+         WHERE order_id = #{orderId}
+           AND status = 'DRAFT'
+    </update>
+
+    <!-- 취소 (T06-03) — ck_sales_order_cancel: 취소 건은 canceled_at·cancel_reason 필수 -->
+    <update id="cancel">
+        UPDATE sales_order
+           SET status = 'CANCELED',
+               canceled_at = #{now},
+               canceled_by = #{actorId},
+               cancel_reason = #{reason},
+               updated_at = #{now},
+               updated_by = #{actorId}
+         WHERE order_id = #{orderId}
+           AND status = 'CONFIRMED'
+    </update>
 </mapper>

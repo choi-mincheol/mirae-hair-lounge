@@ -3,6 +3,7 @@ package com.hairlounge.mirae.domain.inventory.service;
 import com.hairlounge.mirae.domain.inventory.domain.InventoryRefType;
 import com.hairlounge.mirae.domain.inventory.domain.InventoryTxnType;
 import com.hairlounge.mirae.domain.inventory.dto.InventoryTransactionRequest;
+import com.hairlounge.mirae.domain.inventory.dto.StockChangeLine;
 import com.hairlounge.mirae.domain.inventory.dto.InventoryTransactionResponse;
 import com.hairlounge.mirae.domain.inventory.mapper.InventoryMapper;
 import com.hairlounge.mirae.domain.inventory.mapper.InventoryStock;
@@ -19,7 +20,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
@@ -29,6 +32,8 @@ import java.util.stream.Collectors;
  *   <li>{@link #openStock} (T05-01): 옵션을 만들 때 재고 행(0개)을 같은 트랜잭션에서 만든다 — "옵션마다 재고 행 1개"</li>
  *   <li>{@link #ensureNoStock} (T05-01): 상품·옵션 삭제 전에 재고 행을 잠그고 재고가 0 인지 확인한다 (F-PRD-06)</li>
  *   <li>{@link #record} (T05-02): 입고·조정 등록 — 재고 행 잠금 → 옵션 삭제 여부 → 새 수량 검증 → 현재고 변경 + 이력 1건 (F-INV-02·03)</li>
+ *   <li>{@link #saleOut} (T06-03): 판매 확정 — 여러 옵션 재고 행을 ID 순으로 잠그고, 부족한 줄을 모두 모아 409, 아니면 차감 + 이력 {@code SALE_OUT}</li>
+ *   <li>{@link #saleCancelIn} (T06-03): 판매 취소 — 같은 순서로 잠그고 복원 + 이력 {@code SALE_CANCEL_IN}</li>
  * </ul>
  *
  * <p>모든 재고 변경은 같은 재고 행을 {@code FOR UPDATE} 로 잠그므로, 입고·조정·삭제 확인(·판매 확정 T06)이 동시에 와도 한 줄로 처리된다.
@@ -138,6 +143,65 @@ public class InventoryCommandService {
         log.info("재고 {}: skuId={}, txnId={}, quantity={}, after={}, reason={}, by={}",
                 type, skuId, txn.getTxnId(), quantity, after, request.reasonCode(), actorId);
         return new InventoryTransactionResponse(txn.getTxnId(), skuId, type, quantity, after);
+    }
+
+    /**
+     * 판매 확정의 재고 차감 (T06-03 — F-SAL-04). 호출하는 판매 확정 트랜잭션에 참여한다.
+     *
+     * <ol>
+     *   <li>재고 행을 옵션 ID 오름차순으로 한 번에 잠근다 ({@code lockBySkuIds}) — 같은 옵션을 함께 파는 확정끼리 교착하지 않는다</li>
+     *   <li>부족한 줄(현재고 &lt; 수량)을 <b>모두</b> 모아 409 {@code INSUFFICIENT_STOCK} — 아직 아무것도 바꾸지 않았으므로 재고·이력 그대로</li>
+     *   <li>줄마다 현재고 차감 + 이력 {@code SALE_OUT} (출처 SALES_ORDER, 메모 = 판매번호)</li>
+     * </ol>
+     *
+     * <p>삭제된 옵션은 따로 보지 않는다 — 옵션은 재고가 0 일 때만 삭제되므로(F-PRD-06) 삭제된 옵션은 언제나 부족으로 걸린다.</p>
+     *
+     * @param orderId 판매 ID (이력의 ref_id)
+     * @param orderNo 판매번호 (이력 메모)
+     * @param lines   줄일 옵션·수량 — 같은 옵션은 한 줄 (판매 품목 유일 제약)
+     * @throws BusinessException 409 {@code INSUFFICIENT_STOCK} — {@code errors[]} 에 줄마다 "재고 부족 — 이름: 요청 n개, 현재 m개"
+     */
+    public void saleOut(long orderId, String orderNo, List<StockChangeLine> lines, long actorId) {
+        Map<Long, Integer> stock = lockStock(lines);
+        List<FieldErrorDetail> shortages = lines.stream()
+                .filter(line -> stock.getOrDefault(line.skuId(), 0) < line.quantity())
+                .map(line -> new FieldErrorDetail(line.errorField(), "재고 부족 — " + line.label() + ": 요청 "
+                        + line.quantity() + "개, 현재 " + stock.getOrDefault(line.skuId(), 0) + "개"))
+                .toList();
+        if (!shortages.isEmpty()) {
+            throw new BusinessException(ErrorCode.INSUFFICIENT_STOCK,
+                    "재고가 부족한 품목이 있어 확정할 수 없습니다. 수량을 줄이거나 입고한 뒤 다시 확정해 주세요.", shortages);
+        }
+        apply(orderId, orderNo, lines, InventoryTxnType.SALE_OUT, stock, actorId);
+    }
+
+    /**
+     * 판매 취소의 재고 복원 (T06-03 — F-SAL-05). 확정 때와 같은 순서로 잠그고 수량을 되돌린다 + 이력 {@code SALE_CANCEL_IN}.
+     * 그사이 옵션이 삭제됐어도(재고 0 일 때만 가능) 재고 행은 남아 있어 복원된다 — 실물이 돌아오는 것이므로 그대로 둔다.
+     */
+    public void saleCancelIn(long orderId, String orderNo, List<StockChangeLine> lines, long actorId) {
+        apply(orderId, orderNo, lines, InventoryTxnType.SALE_CANCEL_IN, lockStock(lines), actorId);
+    }
+
+    /** 재고 행들을 옵션 ID 오름차순으로 잠그고 옵션별 현재고를 돌려준다 (재고 행이 없는 옵션은 빠진다 — 0 으로 본다) */
+    private Map<Long, Integer> lockStock(List<StockChangeLine> lines) {
+        List<Long> skuIds = lines.stream().map(StockChangeLine::skuId).distinct().sorted().toList();
+        return inventoryMapper.lockBySkuIds(skuIds).stream()
+                .collect(Collectors.toMap(InventoryStock::skuId, InventoryStock::quantity));
+    }
+
+    /** 잠근 재고에 판매 변동을 반영한다 — 옵션 ID 순으로 현재고 변경 + 이력 */
+    private void apply(long orderId, String orderNo, List<StockChangeLine> lines, InventoryTxnType type,
+                       Map<Long, Integer> stock, long actorId) {
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        for (StockChangeLine line : lines.stream().sorted(Comparator.comparingLong(StockChangeLine::skuId)).toList()) {
+            int current = stock.getOrDefault(line.skuId(), 0);
+            int after = type.increases() ? current + line.quantity() : current - line.quantity();
+            inventoryMapper.updateQuantity(line.skuId(), after, false, now, actorId);
+            transactionMapper.insert(new InventoryTransactionInsertParam(line.skuId(), type, line.quantity(), after,
+                    InventoryRefType.SALES_ORDER, orderId, null, null, orderNo, now, actorId));
+        }
+        log.info("재고 {}: orderId={}, orderNo={}, lines={}, by={}", type, orderId, orderNo, lines.size(), actorId);
     }
 
     /** 유형별 조합 규칙 — 어긋나면 항목별 사유를 모아 400 */

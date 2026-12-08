@@ -33,7 +33,7 @@ import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * 판매 SQL 테스트 — T06-01 판매·품목 등록, 판매 등록용 옵션 정보 조회({@code ProductSkuMapper#findSaleInfoByIds}),
- * T06-02 목록 검색·정렬·합계, 상세·품목, 거래처별 존재, 잠금, 머리 수정, 품목 교체, 임시 저장 삭제.
+ * T06-02 목록 검색·정렬·합계, 상세·품목, 거래처별 존재, 잠금, 머리 수정, 품목 교체, 임시 저장 삭제, T06-03 확정·취소 저장.
  *
  * <p>공유 DB 라 거래처·상품 코드와 판매번호는 무작위 (S-033). 각 테스트는 끝나면 롤백된다.</p>
  */
@@ -275,14 +275,18 @@ class SalesOrderMapperTest {
     // ===== 수정 · 삭제 (T06-02) =====
 
     @Test
-    @DisplayName("잠금: 상태를 읽는다 — 같은 트랜잭션에서 상태가 바뀐 뒤 다시 불러도 새 값(1차 캐시 안 씀), 없으면 빈 Optional")
-    void lockStatus() {
-        long orderId = insertOrder(newCustomer(), "2026-12-01", SalesOrderStatus.DRAFT, 11000, null);
+    @DisplayName("잠금: 판매번호·상태·거래처·등록자를 읽는다 — 같은 트랜잭션에서 상태가 바뀐 뒤 다시 불러도 새 값(1차 캐시 안 씀), 없으면 빈 Optional")
+    void lockById() {
+        long customer = newCustomer();
+        long orderId = insertOrder(customer, "2026-12-01", SalesOrderStatus.DRAFT, 11000, 5L);
+        String orderNo = jdbc.queryForObject("SELECT order_no FROM sales_order WHERE order_id = ?", String.class, orderId);
 
-        assertThat(orderMapper.lockStatus(orderId)).contains(SalesOrderStatus.DRAFT);
+        assertThat(orderMapper.lockById(orderId)).contains(new SalesOrderLockRow(orderId, orderNo, SalesOrderStatus.DRAFT, customer, 5L));
         jdbc.update("UPDATE sales_order SET status = 'CONFIRMED', confirmed_at = now() WHERE order_id = ?", orderId);
-        assertThat(orderMapper.lockStatus(orderId)).contains(SalesOrderStatus.CONFIRMED);
-        assertThat(orderMapper.lockStatus(Long.MAX_VALUE)).isEmpty();
+        assertThat(orderMapper.lockById(orderId)).get().extracting(SalesOrderLockRow::status).isEqualTo(SalesOrderStatus.CONFIRMED);
+        assertThat(orderMapper.lockById(Long.MAX_VALUE)).isEmpty();
+        long noCreator = insertOrder(customer, "2026-12-01", SalesOrderStatus.DRAFT, 11000, null);
+        assertThat(orderMapper.lockById(noCreator)).get().extracting(SalesOrderLockRow::createdBy).isNull();
     }
 
     @Test
@@ -344,6 +348,49 @@ class SalesOrderMapperTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM sales_order_item WHERE order_id = ?", Long.class, draft)).isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM sales_order WHERE order_id IN (?, ?, ?)", Long.class, draft, confirmed, canceled))
                 .isEqualTo(2);
+    }
+
+    // ===== 확정 · 취소 (T06-03) =====
+
+    @Test
+    @DisplayName("확정: 임시 저장만 CONFIRMED + 확정 일시·확정자·수정자 — 확정·취소 건은 0행")
+    void confirm() {
+        long customer = newCustomer();
+        long draft = insertOrder(customer, "2026-12-01", SalesOrderStatus.DRAFT, 11000, 5L);
+        long confirmed = insertOrder(customer, "2026-12-01", SalesOrderStatus.CONFIRMED, 11000, 5L);
+        long canceled = insertOrder(customer, "2026-12-01", SalesOrderStatus.CANCELED, 11000, 5L);
+
+        assertThat(orderMapper.confirm(draft, NOW, 9L)).isEqualTo(1);
+        assertThat(orderMapper.confirm(confirmed, NOW, 9L)).isZero();
+        assertThat(orderMapper.confirm(canceled, NOW, 9L)).isZero();
+
+        Map<String, Object> row = jdbc.queryForMap("SELECT * FROM sales_order WHERE order_id = ?", draft);
+        assertThat(row.get("status")).isEqualTo("CONFIRMED");
+        assertThat(row.get("confirmed_by")).isEqualTo(9L);
+        assertThat(row.get("updated_by")).isEqualTo(9L);
+        assertThat(orderMapper.findDetail(draft).orElseThrow().confirmedAt().toInstant()).isEqualTo(NOW.toInstant());
+        assertThat(row.get("canceled_at")).isNull();
+    }
+
+    @Test
+    @DisplayName("취소: 확정 건만 CANCELED + 취소 일시·취소자·사유 (확정 정보는 그대로) — 임시 저장·취소 건은 0행")
+    void cancel() {
+        long customer = newCustomer();
+        long confirmed = insertOrder(customer, "2026-12-01", SalesOrderStatus.CONFIRMED, 11000, 5L);
+        long draft = insertOrder(customer, "2026-12-01", SalesOrderStatus.DRAFT, 11000, 5L);
+        long canceled = insertOrder(customer, "2026-12-01", SalesOrderStatus.CANCELED, 11000, 5L);
+
+        assertThat(orderMapper.cancel(confirmed, "거래처 주문 취소", NOW, 9L)).isEqualTo(1);
+        assertThat(orderMapper.cancel(draft, "사유", NOW, 9L)).isZero();
+        assertThat(orderMapper.cancel(canceled, "사유", NOW, 9L)).isZero();
+
+        Map<String, Object> row = jdbc.queryForMap("SELECT * FROM sales_order WHERE order_id = ?", confirmed);
+        assertThat(row.get("status")).isEqualTo("CANCELED");
+        assertThat(row.get("canceled_by")).isEqualTo(9L);
+        assertThat(row.get("cancel_reason")).isEqualTo("거래처 주문 취소");
+        assertThat(row.get("confirmed_at")).isNotNull();
+        assertThat(row.get("updated_by")).isEqualTo(9L);
+        assertThat(jdbc.queryForObject("SELECT cancel_reason FROM sales_order WHERE order_id = ?", String.class, canceled)).isEqualTo("테스트 취소");
     }
 
     // ===== 도우미 =====

@@ -1,7 +1,6 @@
 package com.hairlounge.mirae.domain.sales.mapper;
 
 import com.hairlounge.mirae.domain.sales.domain.SalesOrderSortColumn;
-import com.hairlounge.mirae.domain.sales.domain.SalesOrderStatus;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderItemResponse;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderSummaryResponse;
 import com.hairlounge.mirae.global.common.Sort;
@@ -15,7 +14,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 판매·판매 품목 SQL. (T06-01 등록, T06-02 조회·수정·삭제 — 명세: docs/tables/sales_order.md·sales_order_item.md,
+ * 판매·판매 품목 SQL. (T06-01 등록, T06-02 조회·수정·삭제, T06-03 확정·취소 — 명세: docs/tables/sales_order.md·sales_order_item.md,
  * XML: mapper/sales/SalesOrderMapper.xml)
  */
 @Mapper
@@ -59,15 +58,16 @@ public interface SalesOrderMapper {
     /** 이 거래처의 판매가 한 건이라도 있는가 (상태 무관 — 거래처 삭제 전 확인) */
     boolean existsByCustomer(long customerId);
 
-    // ===== 수정 · 삭제 (T06-02) =====
+    // ===== 수정 · 삭제 (T06-02) · 확정 · 취소 (T06-03) =====
 
     /**
-     * 판매 행을 잠그고(FOR UPDATE) 상태를 읽는다 — 상태 확인과 변경 사이에 다른 요청(동시 수정·확정)이 끼지 못하게 한다.
+     * 판매 행을 잠그고(FOR UPDATE) 상태·거래처·등록자를 읽는다 — 상태 확인과 변경 사이에 다른 요청(동시 수정·확정·취소)이 끼지 못하게 한다.
+     * 수정·삭제·확정·취소는 모두 이것으로 판매 행을 <b>먼저</b> 잠근다 (확정·취소는 그다음 재고 행 — 잠금 순서 고정으로 교착 방지).
      * 같은 트랜잭션에서 다시 부를 수 있어 XML 에서 1차 캐시를 끈다 (S-043).
      *
      * @return 없으면 빈 Optional
      */
-    Optional<SalesOrderStatus> lockStatus(long orderId);
+    Optional<SalesOrderLockRow> lockById(long orderId);
 
     /** 판매 머리 정보 수정 (판매번호·상태는 그대로) — 잠근 뒤 DRAFT 인 것을 확인하고 부른다 */
     int updateHeader(@Param("orderId") long orderId, @Param("customerId") long customerId,
@@ -84,4 +84,19 @@ public interface SalesOrderMapper {
      * @return 지운 행 수 — DRAFT 가 아니면 0 (조건에 상태 포함, 이중 방어)
      */
     int deleteDraft(long orderId);
+
+    /**
+     * 임시 저장 → 확정 (확정 일시·확정자). 잠근 뒤 DRAFT 인 것을 확인하고 부른다.
+     *
+     * @return 바뀐 행 수 — DRAFT 가 아니면 0 (조건에 상태 포함, 이중 방어)
+     */
+    int confirm(@Param("orderId") long orderId, @Param("now") OffsetDateTime now, @Param("actorId") long actorId);
+
+    /**
+     * 확정 → 취소 (취소 일시·취소자·사유). 잠근 뒤 CONFIRMED 인 것을 확인하고 부른다.
+     *
+     * @return 바뀐 행 수 — CONFIRMED 가 아니면 0
+     */
+    int cancel(@Param("orderId") long orderId, @Param("reason") String reason, @Param("now") OffsetDateTime now,
+               @Param("actorId") long actorId);
 }

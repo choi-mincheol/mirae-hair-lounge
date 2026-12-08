@@ -4,9 +4,11 @@ import com.hairlounge.mirae.domain.sales.domain.SalesOrderStatus;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderCreateRequest;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderPageResponse;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderResponse;
+import com.hairlounge.mirae.domain.sales.dto.SalesOrderStatusRequest;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderUpdateRequest;
 import com.hairlounge.mirae.domain.sales.service.SalesOrderCommandService;
 import com.hairlounge.mirae.domain.sales.service.SalesOrderQueryService;
+import com.hairlounge.mirae.domain.user.domain.UserRole;
 import com.hairlounge.mirae.global.common.PageRequest;
 import com.hairlounge.mirae.global.security.LoginUser;
 import jakarta.validation.Valid;
@@ -18,6 +20,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -30,11 +33,12 @@ import java.net.URI;
 import java.time.LocalDate;
 
 /**
- * 판매 API — 등록(임시 저장) (T06-01 — F-SAL-01), 목록·상세·수정·삭제 (T06-02 — F-SAL-02·03). 확정·취소는 T06-03.
+ * 판매 API — 등록(임시 저장) (T06-01 — F-SAL-01), 목록·상세·수정·삭제 (T06-02 — F-SAL-02·03), 확정·취소 (T06-03 — F-SAL-04·05).
  * 명세: docs/menus/M05-sales.md 4장
  *
  * <p><b>권한</b>: 모두 로그인 사용자 누구나 (보안 필터의 "로그인 필요" 기본 규칙 — SecurityConfig 변경 없음).
- * 임시 저장 건 수정·삭제도 누구나 (2026-12-08 사용자 결정 — 본인 건 제한은 취소에만).
+ * 임시 저장 건 수정·삭제도 누구나 (2026-12-08 사용자 결정). 취소는 일반 사용자면 본인 등록 건만 — 서비스가 403 으로 막는다
+ * (본문 값에 따른 권한이라 URL 규칙으로 나눌 수 없음, SecurityConfig 변경 없음).
  * 본문 값에 따라 권한이 갈리지 않으므로 {@code @Valid} 로 입력 형식을 먼저 검증한다.</p>
  */
 @RestController
@@ -99,6 +103,20 @@ public class SalesOrderApiController {
     public SalesOrderResponse update(@AuthenticationPrincipal LoginUser actor, @PathVariable long orderId,
                                      @Valid @RequestBody SalesOrderUpdateRequest request) {
         return commandService.update(actor.userId(), orderId, request);
+    }
+
+    /**
+     * 판매 확정·취소 → 200 + 바뀐 상세.
+     * <ul>
+     *   <li>{@code {"status":"CONFIRMED"}}: 임시 저장만, 재고 차감 + 재고 이력 SALE_OUT</li>
+     *   <li>{@code {"status":"CANCELED","cancelReason":"…"}}: 확정만, 재고 복원 + SALE_CANCEL_IN. 일반 사용자는 본인 등록 건만(403)</li>
+     * </ul>
+     * 400 조합 오류 / 404 없음 / 409 {@code INVALID_ORDER_STATUS}·{@code CUSTOMER_INACTIVE}·{@code PRODUCT_SKU_STOPPED}·{@code INSUFFICIENT_STOCK}
+     */
+    @PatchMapping("/{orderId}")
+    public SalesOrderResponse changeStatus(@AuthenticationPrincipal LoginUser actor, @PathVariable long orderId,
+                                           @Valid @RequestBody SalesOrderStatusRequest request) {
+        return commandService.changeStatus(actor.userId(), actor.role() == UserRole.ADMIN, orderId, request);
     }
 
     /** 임시 저장 판매 삭제 → 204 / 404 없음 / 409 {@code INVALID_ORDER_STATUS} 확정·취소 건 */

@@ -7,6 +7,7 @@ import com.hairlounge.mirae.domain.sales.dto.SalesOrderCreateRequest;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderItemResponse;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderPageResponse;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderResponse;
+import com.hairlounge.mirae.domain.sales.dto.SalesOrderStatusRequest;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderSummaryResponse;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderUpdateRequest;
 import com.hairlounge.mirae.domain.sales.service.SalesOrderCommandService;
@@ -50,6 +51,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -58,7 +60,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * {@link SalesOrderApiController} 테스트 — 판매 등록 201 + Location, 입력 검증, 권한·CSRF, 업무 오류 형식 (T06-01),
- * 목록(합계 포함)·상세·수정·삭제 (T06-02).
+ * 목록(합계 포함)·상세·수정·삭제 (T06-02), 확정·취소 PATCH (T06-03).
  * ({@code @WebMvcTest} + 실제 SecurityConfig — 서비스는 Mock)
  */
 @WebMvcTest(SalesOrderApiController.class)
@@ -322,6 +324,79 @@ class SalesOrderApiControllerTest {
                 .andExpect(status().isForbidden());
         mockMvc.perform(delete(URL + "/101").with(authentication(as(UserRole.ADMIN)))).andExpect(status().isForbidden());
         verifyNoInteractions(commandService, queryService);
+    }
+
+    // ===== 확정 · 취소 (T06-03) =====
+
+    @Test
+    @DisplayName("확정·취소 PATCH → 200 + 상세, 처리자·관리자 여부(일반 false·관리자 true)와 요청을 서비스에 넘긴다")
+    void changeStatus() throws Exception {
+        given(commandService.changeStatus(anyLong(), org.mockito.ArgumentMatchers.anyBoolean(), eq(101L), any())).willReturn(created());
+
+        mockMvc.perform(patch(URL + "/101").with(csrf()).with(authentication(as(UserRole.USER)))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"CONFIRMED\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.orderId").value(101));
+        verify(commandService).changeStatus(1L, false, 101L, new SalesOrderStatusRequest(SalesOrderStatus.CONFIRMED, null));
+
+        mockMvc.perform(patch(URL + "/101").with(csrf()).with(authentication(as(UserRole.ADMIN)))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"CANCELED\",\"cancelReason\":\"거래처 주문 취소\"}"))
+                .andExpect(status().isOk());
+        verify(commandService).changeStatus(1L, true, 101L, new SalesOrderStatusRequest(SalesOrderStatus.CANCELED, "거래처 주문 취소"));
+    }
+
+    @Test
+    @DisplayName("PATCH 입력 400: 상태 누락·없는 상태값·사유 201자 — 서비스 호출 안 함")
+    void changeStatusValidation() throws Exception {
+        String[][] cases = {
+                {"{}", "status"},
+                {"{\"status\":\"CANCELED\",\"cancelReason\":\"" + "가".repeat(201) + "\"}", "cancelReason"},
+        };
+        for (String[] c : cases) {
+            mockMvc.perform(patch(URL + "/101").with(csrf()).with(authentication(as(UserRole.USER)))
+                            .contentType(MediaType.APPLICATION_JSON).content(c[0]))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].field").value(c[1]));
+        }
+        mockMvc.perform(patch(URL + "/101").with(csrf()).with(authentication(as(UserRole.USER)))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"DONE\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+        verifyNoInteractions(commandService);
+    }
+
+    @Test
+    @DisplayName("PATCH 업무 오류: 재고 부족 409(errors 에 줄 위치·요청·현재), 남의 판매 취소 403, 재취소 409")
+    void changeStatusErrors() throws Exception {
+        given(commandService.changeStatus(anyLong(), org.mockito.ArgumentMatchers.anyBoolean(), anyLong(), any()))
+                .willThrow(new BusinessException(ErrorCode.INSUFFICIENT_STOCK, "재고가 부족한 품목이 있어 확정할 수 없습니다. 수량을 줄이거나 입고한 뒤 다시 확정해 주세요.",
+                        List.of(new FieldErrorDetail("items[0].quantity", "재고 부족 — OO 염모제 6N: 요청 10개, 현재 5개"))))
+                .willThrow(new BusinessException(ErrorCode.ACCESS_DENIED, "본인이 등록한 판매만 취소할 수 있습니다. 관리자에게 요청해 주세요."))
+                .willThrow(new BusinessException(ErrorCode.INVALID_ORDER_STATUS, "이미 취소된 판매입니다."));
+        String body = "{\"status\":\"CONFIRMED\"}";
+
+        mockMvc.perform(patch(URL + "/101").with(csrf()).with(authentication(as(UserRole.USER))).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INSUFFICIENT_STOCK"))
+                .andExpect(jsonPath("$.errors[0].field").value("items[0].quantity"))
+                .andExpect(jsonPath("$.errors[0].reason").value("재고 부족 — OO 염모제 6N: 요청 10개, 현재 5개"));
+        mockMvc.perform(patch(URL + "/101").with(csrf()).with(authentication(as(UserRole.USER))).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        mockMvc.perform(patch(URL + "/101").with(csrf()).with(authentication(as(UserRole.USER))).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("이미 취소된 판매입니다."));
+    }
+
+    @Test
+    @DisplayName("PATCH 비로그인 401 / CSRF 없음 403")
+    void changeStatusAnonymousAndCsrf() throws Exception {
+        mockMvc.perform(patch(URL + "/101").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"CONFIRMED\"}"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(patch(URL + "/101").with(authentication(as(UserRole.ADMIN))).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"CONFIRMED\"}"))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(commandService);
     }
 
     private static SalesOrderResponse created() {

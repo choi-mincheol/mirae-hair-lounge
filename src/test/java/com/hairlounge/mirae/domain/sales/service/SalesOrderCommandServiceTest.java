@@ -3,6 +3,8 @@ package com.hairlounge.mirae.domain.sales.service;
 import com.hairlounge.mirae.domain.customer.domain.CustomerStatus;
 import com.hairlounge.mirae.domain.customer.dto.CustomerSaleInfo;
 import com.hairlounge.mirae.domain.customer.service.CustomerQueryService;
+import com.hairlounge.mirae.domain.inventory.dto.StockChangeLine;
+import com.hairlounge.mirae.domain.inventory.service.InventoryCommandService;
 import com.hairlounge.mirae.domain.product.domain.ProductUnit;
 import com.hairlounge.mirae.domain.product.domain.SkuStatus;
 import com.hairlounge.mirae.domain.product.mapper.SkuSaleInfo;
@@ -11,11 +13,14 @@ import com.hairlounge.mirae.domain.sales.domain.DocSequenceType;
 import com.hairlounge.mirae.domain.sales.domain.SalesOrderStatus;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderCreateRequest;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderItemRequest;
+import com.hairlounge.mirae.domain.sales.dto.SalesOrderItemResponse;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderResponse;
+import com.hairlounge.mirae.domain.sales.dto.SalesOrderStatusRequest;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderUpdateRequest;
 import com.hairlounge.mirae.domain.sales.mapper.DocSequenceMapper;
 import com.hairlounge.mirae.domain.sales.mapper.SalesOrderInsertParam;
 import com.hairlounge.mirae.domain.sales.mapper.SalesOrderItemValues;
+import com.hairlounge.mirae.domain.sales.mapper.SalesOrderLockRow;
 import com.hairlounge.mirae.domain.sales.mapper.SalesOrderMapper;
 import com.hairlounge.mirae.global.error.BusinessException;
 import com.hairlounge.mirae.global.error.ErrorCode;
@@ -54,6 +59,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willAnswer;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -61,7 +67,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
- * 판매 등록·수정·삭제 서비스 단위 테스트 (T06-01 — F-SAL-01, T06-02 — F-SAL-03, 시나리오: docs/menus/M05-sales.md 5장 1·2·3·7).
+ * 판매 등록·수정·삭제·확정·취소 서비스 단위 테스트 (T06-01 — F-SAL-01, T06-02 — F-SAL-03, T06-03 — F-SAL-04·05,
+ * 시나리오: docs/menus/M05-sales.md 5장 1·2·3·5·7·9 — 재고 계산 자체는 InventoryCommandServiceTest·통합 테스트).
  *
  * <p>응답은 상세 조회({@code SalesOrderQueryService.detail})가 만들므로, 계산 결과는 <b>저장하는 값</b>(등록 파라미터·품목 목록)으로 확인한다.</p>
  *
@@ -80,8 +87,12 @@ class SalesOrderCommandServiceTest {
     private final CustomerQueryService customerQueryService = mock(CustomerQueryService.class);
     private final ProductQueryService productQueryService = mock(ProductQueryService.class);
     private final SalesOrderQueryService queryService = mock(SalesOrderQueryService.class);
+    private final InventoryCommandService inventoryCommandService = mock(InventoryCommandService.class);
     private final SalesOrderCommandService service = new SalesOrderCommandService(
-            orderMapper, sequenceMapper, customerQueryService, productQueryService, queryService, CLOCK);
+            orderMapper, sequenceMapper, customerQueryService, productQueryService, queryService, inventoryCommandService, CLOCK);
+
+    @SuppressWarnings("unchecked")
+    private final ArgumentCaptor<List<StockChangeLine>> stockLines = ArgumentCaptor.forClass(List.class);
 
     /** 상세 조회가 돌려줄 응답 (내용은 SalesOrderQueryServiceTest·통합 테스트에서 확인) */
     private final SalesOrderResponse detail = mock(SalesOrderResponse.class);
@@ -110,10 +121,10 @@ class SalesOrderCommandServiceTest {
             return 1;
         }).given(orderMapper).insert(any());
         given(queryService.detail(anyLong())).willReturn(detail);
-        given(orderMapper.lockStatus(DRAFT_ID)).willReturn(Optional.of(SalesOrderStatus.DRAFT));
-        given(orderMapper.lockStatus(CONFIRMED_ID)).willReturn(Optional.of(SalesOrderStatus.CONFIRMED));
-        given(orderMapper.lockStatus(CANCELED_ID)).willReturn(Optional.of(SalesOrderStatus.CANCELED));
-        given(orderMapper.lockStatus(MISSING_ID)).willReturn(Optional.empty());
+        given(orderMapper.lockById(DRAFT_ID)).willReturn(Optional.of(locked(DRAFT_ID, SalesOrderStatus.DRAFT, ACTOR)));
+        given(orderMapper.lockById(CONFIRMED_ID)).willReturn(Optional.of(locked(CONFIRMED_ID, SalesOrderStatus.CONFIRMED, ACTOR)));
+        given(orderMapper.lockById(CANCELED_ID)).willReturn(Optional.of(locked(CANCELED_ID, SalesOrderStatus.CANCELED, ACTOR)));
+        given(orderMapper.lockById(MISSING_ID)).willReturn(Optional.empty());
     }
 
     private static final long DRAFT_ID = 201L;
@@ -296,7 +307,7 @@ class SalesOrderCommandServiceTest {
 
         // 89,000 × 2 + 8,500 = 186,500 → 공급가액 169,545, 세액 16,955
         InOrder order = inOrder(orderMapper);
-        order.verify(orderMapper).lockStatus(DRAFT_ID);
+        order.verify(orderMapper).lockById(DRAFT_ID);
         order.verify(orderMapper).updateHeader(eq(DRAFT_ID), eq(CUSTOMER), eq(TODAY.minusDays(3)),
                 eq(new BigDecimal("186500")), eq(new BigDecimal("169545")), eq(new BigDecimal("16955")),
                 eq("수정 메모"), eq(OffsetDateTime.now(CLOCK)), eq(ACTOR));
@@ -364,7 +375,7 @@ class SalesOrderCommandServiceTest {
         service.delete(ACTOR, DRAFT_ID);
 
         InOrder order = inOrder(orderMapper);
-        order.verify(orderMapper).lockStatus(DRAFT_ID);
+        order.verify(orderMapper).lockById(DRAFT_ID);
         order.verify(orderMapper).deleteDraft(DRAFT_ID);
         assertThat(output).contains("판매 삭제(임시 저장): orderId=201, by=7");
     }
@@ -389,6 +400,158 @@ class SalesOrderCommandServiceTest {
         verify(orderMapper, never()).deleteDraft(anyLong());
     }
 
+    // ===== 확정 · 취소 (T06-03) =====
+
+    @Test
+    @DisplayName("확정: 판매 행 잠금 → 거래처·옵션 재검사 → 재고 차감(품목 줄 위치·스냅샷 이름) → 확정 저장, 응답은 상세")
+    void confirmDecreasesStock() {
+        given(orderMapper.findItems(DRAFT_ID)).willReturn(List.of(item(1, 15L, "6N", 10), item(2, 22L, null, 3)));
+
+        SalesOrderResponse res = service.changeStatus(ACTOR, false, DRAFT_ID, new SalesOrderStatusRequest(SalesOrderStatus.CONFIRMED, null));
+
+        InOrder order = inOrder(orderMapper, customerQueryService, productQueryService, inventoryCommandService);
+        order.verify(orderMapper).lockById(DRAFT_ID);
+        order.verify(customerQueryService).findForSale(CUSTOMER);
+        order.verify(productQueryService).findSaleInfo(List.of(15L, 22L));
+        order.verify(inventoryCommandService).saleOut(eq(DRAFT_ID), eq("SO-" + DRAFT_ID), stockLines.capture(), eq(ACTOR));
+        order.verify(orderMapper).confirm(DRAFT_ID, OffsetDateTime.now(CLOCK), ACTOR);
+        assertThat(stockLines.getValue())
+                .extracting(StockChangeLine::skuId, StockChangeLine::quantity, StockChangeLine::errorField, StockChangeLine::label)
+                .containsExactly(tuple(15L, 10, "items[0].quantity", "스냅 상품 6N"), tuple(22L, 3, "items[1].quantity", "스냅 상품"));
+        assertThat(res).isSameAs(detail);
+        verify(queryService).detail(DRAFT_ID);
+    }
+
+    @ParameterizedTest(name = "{0} → {1}")
+    @CsvSource({"202, 이미 확정된 판매입니다.", "203, 취소된 판매는 확정할 수 없습니다."})
+    @DisplayName("확정은 임시 저장만 — 확정·취소 건은 409 INVALID_ORDER_STATUS, 재고를 건드리지 않음")
+    void confirmOnlyDraft(long orderId, String message) {
+        assertThatThrownBy(() -> service.changeStatus(ACTOR, true, orderId, new SalesOrderStatusRequest(SalesOrderStatus.CONFIRMED, null)))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_ORDER_STATUS);
+                    assertThat(e.getMessage()).isEqualTo(message);
+                });
+        verifyNoInteractions(inventoryCommandService);
+        verify(orderMapper, never()).confirm(anyLong(), any(), anyLong());
+    }
+
+    @Test
+    @DisplayName("확정 시 거래처가 비활성이면 409 CUSTOMER_INACTIVE (재고 그대로)")
+    void confirmRejectsInactiveCustomer() {
+        given(customerQueryService.findForSale(CUSTOMER))
+                .willReturn(Optional.of(new CustomerSaleInfo(CUSTOMER, "C-0003", "헤어살롱 봄", CustomerStatus.INACTIVE)));
+
+        assertThatThrownBy(() -> service.changeStatus(ACTOR, false, DRAFT_ID, new SalesOrderStatusRequest(SalesOrderStatus.CONFIRMED, null)))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.CUSTOMER_INACTIVE));
+        verifyNoInteractions(inventoryCommandService);
+    }
+
+    @Test
+    @DisplayName("확정 시 그사이 판매중지·삭제된 옵션 → 409 PRODUCT_SKU_STOPPED, 줄마다 사유와 옵션 코드 (재고 그대로)")
+    void confirmRejectsStoppedOrDeletedSkus() {
+        given(orderMapper.findItems(DRAFT_ID)).willReturn(List.of(item(1, 15L, "6N", 1), item(2, 30L, null, 1), item(3, 77L, null, 1)));
+
+        assertThatThrownBy(() -> service.changeStatus(ACTOR, false, DRAFT_ID, new SalesOrderStatusRequest(SalesOrderStatus.CONFIRMED, null)))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.PRODUCT_SKU_STOPPED);
+                    assertThat(e.getErrors()).extracting(FieldErrorDetail::field, FieldErrorDetail::reason).containsExactly(
+                            tuple("items[1].skuId", "판매중지된 옵션입니다. (SKU-30)"),
+                            tuple("items[2].skuId", "삭제된 옵션입니다. (SKU-77)"));
+                });
+        verifyNoInteractions(inventoryCommandService);
+    }
+
+    @Test
+    @DisplayName("확정 시 재고 부족(재고 서비스의 409)이면 확정 저장을 하지 않는다")
+    void confirmStopsOnShortage() {
+        given(orderMapper.findItems(DRAFT_ID)).willReturn(List.of(item(1, 15L, "6N", 10)));
+        willThrow(new BusinessException(ErrorCode.INSUFFICIENT_STOCK)).given(inventoryCommandService)
+                .saleOut(anyLong(), any(), anyList(), anyLong());
+
+        assertThatThrownBy(() -> service.changeStatus(ACTOR, false, DRAFT_ID, new SalesOrderStatusRequest(SalesOrderStatus.CONFIRMED, null)))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INSUFFICIENT_STOCK));
+        verify(orderMapper, never()).confirm(anyLong(), any(), anyLong());
+    }
+
+    @Test
+    @DisplayName("취소: 등록자 본인(일반 사용자) → 재고 복원 → 취소 저장(사유 앞뒤 공백 제거)")
+    void cancelRestoresStock(CapturedOutput output) {
+        given(orderMapper.findItems(CONFIRMED_ID)).willReturn(List.of(item(1, 15L, "6N", 10)));
+
+        SalesOrderResponse res = service.changeStatus(ACTOR, false, CONFIRMED_ID,
+                new SalesOrderStatusRequest(SalesOrderStatus.CANCELED, "  거래처 주문 취소 "));
+
+        InOrder order = inOrder(orderMapper, inventoryCommandService);
+        order.verify(orderMapper).lockById(CONFIRMED_ID);
+        order.verify(inventoryCommandService).saleCancelIn(eq(CONFIRMED_ID), eq("SO-" + CONFIRMED_ID), stockLines.capture(), eq(ACTOR));
+        order.verify(orderMapper).cancel(CONFIRMED_ID, "거래처 주문 취소", OffsetDateTime.now(CLOCK), ACTOR);
+        assertThat(stockLines.getValue()).extracting(StockChangeLine::skuId, StockChangeLine::quantity).containsExactly(tuple(15L, 10));
+        assertThat(res).isSameAs(detail);
+        assertThat(output).contains("판매 취소: orderId=202, orderNo=SO-202, items=1, reason=거래처 주문 취소, by=7");
+        verifyNoInteractions(customerQueryService);
+    }
+
+    @Test
+    @DisplayName("취소 권한: 일반 사용자가 남의 판매 → 403 ACCESS_DENIED(상태보다 먼저), 관리자는 남의 판매도 취소")
+    void cancelPermission() {
+        given(orderMapper.lockById(204L)).willReturn(Optional.of(locked(204L, SalesOrderStatus.CONFIRMED, 99L)));
+        given(orderMapper.lockById(205L)).willReturn(Optional.of(locked(205L, SalesOrderStatus.DRAFT, 99L)));
+        given(orderMapper.findItems(204L)).willReturn(List.of(item(1, 15L, "6N", 1)));
+        SalesOrderStatusRequest cancel = new SalesOrderStatusRequest(SalesOrderStatus.CANCELED, "사유");
+
+        assertThatThrownBy(() -> service.changeStatus(ACTOR, false, 204L, cancel))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.ACCESS_DENIED);
+                    assertThat(e.getMessage()).isEqualTo("본인이 등록한 판매만 취소할 수 있습니다. 관리자에게 요청해 주세요.");
+                });
+        assertThatThrownBy(() -> service.changeStatus(ACTOR, false, 205L, cancel))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.ACCESS_DENIED));
+        verifyNoInteractions(inventoryCommandService);
+
+        service.changeStatus(ACTOR, true, 204L, cancel);
+        verify(orderMapper).cancel(204L, "사유", OffsetDateTime.now(CLOCK), ACTOR);
+    }
+
+    @ParameterizedTest(name = "{0} → {1}")
+    @CsvSource({"201, 임시 저장 판매는 취소하지 않고 삭제합니다.", "203, 이미 취소된 판매입니다."})
+    @DisplayName("취소는 확정 건만 — 임시 저장·취소 건(재취소, 시나리오 9)은 409, 재고 그대로")
+    void cancelOnlyConfirmed(long orderId, String message) {
+        assertThatThrownBy(() -> service.changeStatus(ACTOR, false, orderId, new SalesOrderStatusRequest(SalesOrderStatus.CANCELED, "사유")))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_ORDER_STATUS);
+                    assertThat(e.getMessage()).isEqualTo(message);
+                });
+        verifyNoInteractions(inventoryCommandService);
+        verify(orderMapper, never()).cancel(anyLong(), any(), any(), anyLong());
+    }
+
+    @Test
+    @DisplayName("상태·사유 조합 400 (잠그기 전): DRAFT 로 변경, 취소 사유 없음·공백, 확정에 사유")
+    void statusRequestCombination() {
+        Object[][] cases = {
+                {new SalesOrderStatusRequest(SalesOrderStatus.DRAFT, null), "status"},
+                {new SalesOrderStatusRequest(SalesOrderStatus.CANCELED, null), "cancelReason"},
+                {new SalesOrderStatusRequest(SalesOrderStatus.CANCELED, "   "), "cancelReason"},
+                {new SalesOrderStatusRequest(SalesOrderStatus.CONFIRMED, "사유"), "cancelReason"},
+        };
+        for (Object[] c : cases) {
+            assertThatThrownBy(() -> service.changeStatus(ACTOR, true, CONFIRMED_ID, (SalesOrderStatusRequest) c[0]))
+                    .isInstanceOfSatisfying(BusinessException.class, e -> {
+                        assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT);
+                        assertThat(e.getErrors()).extracting(FieldErrorDetail::field).containsExactly((String) c[1]);
+                    });
+        }
+        verify(orderMapper, never()).lockById(anyLong());
+    }
+
+    @Test
+    @DisplayName("없는 판매 확정·취소 → 404 SALES_ORDER_NOT_FOUND")
+    void changeStatusMissingOrder() {
+        assertThatThrownBy(() -> service.changeStatus(ACTOR, true, MISSING_ID, new SalesOrderStatusRequest(SalesOrderStatus.CONFIRMED, null)))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.SALES_ORDER_NOT_FOUND));
+        verifyNoInteractions(inventoryCommandService);
+    }
+
     // ===== 부가세 =====
 
     @ParameterizedTest(name = "합계 {0} → 공급가액 {1}")
@@ -399,6 +562,18 @@ class SalesOrderCommandServiceTest {
     }
 
     // ===== 도우미 =====
+
+    /** 잠근 판매 행 (판매번호 = "SO-" + ID, 거래처 3) */
+    private static SalesOrderLockRow locked(long orderId, SalesOrderStatus status, Long createdBy) {
+        return new SalesOrderLockRow(orderId, "SO-" + orderId, status, CUSTOMER, createdBy);
+    }
+
+    /** 저장된 품목 한 줄 — 옵션 코드 "SKU-{id}", 상품명 "스냅 상품" */
+    private static SalesOrderItemResponse item(int lineNo, long skuId, String optionName, int quantity) {
+        return new SalesOrderItemResponse(lineNo, skuId, "SKU-" + skuId, "스냅 상품", optionName, null, "EA", quantity,
+                new BigDecimal("1000"), new BigDecimal("1000"), new BigDecimal(1000L * quantity));
+    }
+
 
     /** 등록에 넘긴 판매 머리 값 */
     private SalesOrderInsertParam savedOrder() {

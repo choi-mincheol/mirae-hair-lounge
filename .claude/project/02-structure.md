@@ -1,6 +1,6 @@
 # 02. 현재 코드 구조
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T06-02 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T06-03 완료 시점)
 > **언제 읽나**: 작업 시작 시 — 어디에 무엇이 있는지, 새 파일을 어디에 둘지
 > **언제 고치나**: 새 패키지·주요 파일이 생기거나 옮겨질 때 — 코드와 같은 커밋에서. 목차: [README.md](README.md) · 갱신 규칙: [../harness/maintenance.md](../harness/maintenance.md)
 
@@ -47,13 +47,14 @@ com.hairlounge.mirae
    │   mapper/ InventoryMapper(조회·잠금·수량 변경) · InventoryTransactionMapper(이력 등록·조회) · InventoryTransactionInsertParam · InventoryTransactionSearchCondition · InventorySearchCondition · InventoryStock(잠근 행 수량)
    │   domain/ InventoryTxnType(증감 방향·직접 등록·조정) · InventoryRefType · InventoryReasonCode · InventorySortColumn     dto/ InventoryResponse(옵션 단위, Mapper 가 바로 매핑, 매입가 없음) · InventoryTransactionRequest · InventoryTransactionResponse · InventoryHistoryResponse(이력 한 줄, signedQuantity) · InventoryValuationResponse(재고 금액)
    ├─ sales/     판매 메뉴 (M05) — 판매(sales_order) + 품목 스냅샷(sales_order_item), 판매번호 일자별 채번(doc_sequence)
-   │   api/ SalesOrderApiController(/api/v1/sales-orders — 등록 T06-01, 목록·상세·수정·삭제 T06-02, 모두 로그인 사용자)
-   │   service/ SalesOrderCommandService(등록·수정 공통 prepare: 판매일 범위·거래처/옵션 상태·같은 옵션 줄 합산·금액 서버 계산 / 판매번호 / 수정·삭제는 행 잠금 후 DRAFT 확인)
+   │   api/ SalesOrderApiController(/api/v1/sales-orders — 등록 T06-01, 목록·상세·수정·삭제 T06-02, 확정·취소 PATCH T06-03, 모두 로그인 사용자)
+   │   service/ SalesOrderCommandService(등록·수정 공통 prepare: 판매일 범위·거래처/옵션 상태·같은 옵션 줄 합산·금액 서버 계산 / 판매번호 / 수정·삭제는 행 잠금 후 DRAFT 확인
+   │            / changeStatus 확정·취소: 판매 행 잠금 → 전이·재검사·취소 권한 → InventoryCommandService.saleOut·saleCancelIn)
    │            SalesOrderQueryService(목록 + 확정·임시 저장 합계, 상세, existsByCustomer — 거래처 삭제 전 확인용)
-   │   mapper/ SalesOrderMapper(등록·검색·합계·상세·품목·잠금 lockStatus·머리 수정·품목 교체·임시 저장 삭제) · DocSequenceMapper(일자별 번호 upsert)
-   │           SalesOrderInsertParam · SalesOrderItemValues(정리된 품목 한 줄) · SalesOrderSearchCondition · SalesOrderTotals · SalesOrderDetailRow
+   │   mapper/ SalesOrderMapper(등록·검색·합계·상세·품목·잠금 lockById·머리 수정·품목 교체·임시 저장 삭제·확정·취소) · DocSequenceMapper(일자별 번호 upsert)
+   │           SalesOrderInsertParam · SalesOrderItemValues(정리된 품목 한 줄) · SalesOrderSearchCondition · SalesOrderTotals · SalesOrderDetailRow · SalesOrderLockRow
    │   domain/ SalesOrderStatus · DocSequenceType · SalesOrderSortColumn
-   │   dto/ SalesOrderInput(등록·수정 공통) · SalesOrderCreateRequest · SalesOrderUpdateRequest · SalesOrderItemRequest · SalesOrderResponse(상세)
+   │   dto/ SalesOrderInput(등록·수정 공통) · SalesOrderCreateRequest · SalesOrderUpdateRequest · SalesOrderStatusRequest · SalesOrderItemRequest · SalesOrderResponse(상세)
    │        SalesOrderItemResponse · SalesOrderSummaryResponse(목록 한 줄) · SalesOrderPageResponse(페이지 + 합계)
    │   (다른 도메인 정보는 그 서비스로: CustomerQueryService.findForSale → CustomerSaleInfo, ProductQueryService.findSaleInfo → SkuSaleInfo.
    │    반대로 거래처 삭제는 SalesOrderQueryService.existsByCustomer 로 판매 이력 확인)

@@ -34,6 +34,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 
@@ -41,6 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -49,11 +53,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * 판매 통합 테스트 — T06-01 등록 (시나리오: docs/menus/M05-sales.md 5장 1·2·3), T06-02 상세·목록·수정·삭제·확정 건 잠금(시나리오 7)·
- * 동시 확정 중 삭제 대기·판매 이력 있는 거래처 삭제 409.
+ * 동시 확정 중 삭제 대기·판매 이력 있는 거래처 삭제 409, T06-03 확정·취소 재고 연동(시나리오 4·5·6·8·9)·취소 권한·확정 시 재검사.
  *
  * <p>실제 앱 + embedded PostgreSQL + 로컬 Redis(15번 DB). 테스트마다 전용 거래처·카테고리·상품을 DB 에 직접 만들고,
  * 끝나면 그 거래처의 판매(품목은 함께 삭제)·옵션·상품·카테고리·거래처와 Redis 키를 지운다.
- * 판매일은 오늘(한국 날짜)이라 doc_sequence 의 오늘 번호는 남는다 (다른 테스트와 함께 써도 번호가 겹치지 않는 것이 확인 대상).</p>
+ * 판매일은 오늘(한국 날짜)이라 doc_sequence 의 오늘 번호는 남는다 (다른 테스트와 함께 써도 번호가 겹치지 않는 것이 확인 대상).
+ * 확정·취소로 재고 이력이 생긴 옵션은 지울 수 없다(재고 이력은 앱 계정이 지울 수 없음 V5 + FK) — 그 옵션·상품·카테고리는
+ * 전용 코드로 격리된 채 남기고, 이력이 없는 것만 지운다 (재고 이력 통합 테스트와 같은 방식).</p>
  */
 @SpringBootTest(properties = {"spring.data.redis.database=15", "mirae.auth.rate-limit-delay=0s"})
 @AutoConfigureMockMvc
@@ -108,9 +114,15 @@ class SalesOrderIntegrationTest {
     @AfterEach
     void cleanUp() {
         jdbc.update("DELETE FROM sales_order WHERE customer_id = ?", customerId);
-        jdbc.update("DELETE FROM product_sku WHERE product_id = ?", productId);
-        jdbc.update("DELETE FROM product WHERE product_id = ?", productId);
-        jdbc.update("DELETE FROM product_category WHERE category_id = ?", categoryId);
+        // 재고 이력이 없는 옵션만 재고 행·옵션을 지운다 (이력 있는 옵션은 남김 — 클래스 주석)
+        String noHistory = " AND NOT EXISTS (SELECT 1 FROM inventory_transaction t WHERE t.sku_id = %s)";
+        jdbc.update("DELETE FROM inventory WHERE sku_id IN (SELECT sku_id FROM product_sku WHERE product_id = ?)"
+                + noHistory.formatted("inventory.sku_id"), productId);
+        jdbc.update("DELETE FROM product_sku WHERE product_id = ?" + noHistory.formatted("product_sku.sku_id"), productId);
+        jdbc.update("DELETE FROM product WHERE product_id = ? AND NOT EXISTS (SELECT 1 FROM product_sku s WHERE s.product_id = ?)",
+                productId, productId);
+        jdbc.update("DELETE FROM product_category WHERE category_id = ? AND NOT EXISTS (SELECT 1 FROM product p WHERE p.category_id = ?)",
+                categoryId, categoryId);
         jdbc.update("DELETE FROM customer WHERE customer_id = ?", customerId);
         redis.delete(redisKeys);
     }
@@ -349,23 +361,186 @@ class SalesOrderIntegrationTest {
         mockMvc.perform(delete(URL + "/1").with(csrf())).andExpect(status().isUnauthorized());
     }
 
+    // ===== 확정 · 취소 (T06-03) =====
+
+    @Test
+    @DisplayName("확정 → 재고 35→25 + 이력 SALE_OUT(판매 ID·판매번호) → 목록 확정 합계 → 취소 → 재고 25→35 + SALE_CANCEL_IN → 재취소·재확정 409 (시나리오 4·8·9)")
+    void confirmAndCancelMoveStock() throws Exception {
+        setStock(dyeSku, 35);
+        long orderId = createDraft(dyeSku, 10);
+        String orderNo = jdbc.queryForObject("SELECT order_no FROM sales_order WHERE order_id = ?", String.class, orderId);
+
+        changeStatus(orderId, "{\"status\":\"CONFIRMED\"}", user)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CONFIRMED"))
+                .andExpect(jsonPath("$.confirmedByName").value("판매테스트"))
+                .andExpect(jsonPath("$.confirmedAt").isNotEmpty());
+        assertThat(stock(dyeSku)).isEqualTo(25);
+        assertThat(saleTxns(orderId)).containsExactly("SALE_OUT 10 25 " + orderNo);
+        mockMvc.perform(get(URL).cookie(user).param("customerId", String.valueOf(customerId)))
+                .andExpect(jsonPath("$.confirmedTotal").value(90000))
+                .andExpect(jsonPath("$.draftTotal").value(0));
+
+        changeStatus(orderId, "{\"status\":\"CANCELED\",\"cancelReason\":\" 거래처 주문 취소 \"}", user)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELED"))
+                .andExpect(jsonPath("$.cancelReason").value("거래처 주문 취소"))
+                .andExpect(jsonPath("$.canceledByName").value("판매테스트"));
+        assertThat(stock(dyeSku)).isEqualTo(35);
+        assertThat(saleTxns(orderId)).containsExactly("SALE_OUT 10 25 " + orderNo, "SALE_CANCEL_IN 10 35 " + orderNo);
+
+        changeStatus(orderId, "{\"status\":\"CANCELED\",\"cancelReason\":\"또 취소\"}", user)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("이미 취소된 판매입니다."));
+        changeStatus(orderId, "{\"status\":\"CONFIRMED\"}", user)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_ORDER_STATUS"));
+        assertThat(stock(dyeSku)).isEqualTo(35);
+        assertThat(saleTxns(orderId)).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("재고 부족 확정 → 409 INSUFFICIENT_STOCK(부족한 줄 위치·요청·현재) — 다른 품목 재고도, 이력도, 판매 상태도 그대로 (시나리오 5)")
+    void shortageChangesNothing() throws Exception {
+        setStock(dyeSku, 35);
+        setStock(scissorsSku, 1);
+        long orderId = createDraft("{\"customerId\":%d,\"orderDate\":\"%s\",\"items\":[{\"skuId\":%d,\"quantity\":10},{\"skuId\":%d,\"quantity\":3}]}"
+                .formatted(customerId, BusinessTime.today(clock), dyeSku, scissorsSku));
+
+        changeStatus(orderId, "{\"status\":\"CONFIRMED\"}", user)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INSUFFICIENT_STOCK"))
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("items[1].quantity"))
+                .andExpect(jsonPath("$.errors[0].reason").value("재고 부족 — OO 염모제 7N: 요청 3개, 현재 1개"));
+
+        assertThat(stock(dyeSku)).isEqualTo(35);
+        assertThat(stock(scissorsSku)).isEqualTo(1);
+        assertThat(saleTxns(orderId)).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT status FROM sales_order WHERE order_id = ?", String.class, orderId)).isEqualTo("DRAFT");
+    }
+
+    @Test
+    @DisplayName("동시성: 재고 5 에서 3개짜리 판매 두 건을 동시에 확정 → 한 건만 200, 다른 건 409 재고 부족, 재고 2·출고 이력 1건 (시나리오 6)")
+    void concurrentConfirmsNeverOversell() throws Exception {
+        setStock(dyeSku, 5);
+        long first = createDraft(dyeSku, 3);
+        long second = createDraft(dyeSku, 3);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            List<Future<Integer>> results = new ArrayList<>();
+            for (long orderId : List.of(first, second)) {
+                results.add(pool.submit(() -> {
+                    start.await();
+                    return changeStatus(orderId, "{\"status\":\"CONFIRMED\"}", user).andReturn().getResponse().getStatus();
+                }));
+            }
+            start.countDown();
+            List<Integer> statuses = new ArrayList<>();
+            for (Future<Integer> f : results) {
+                statuses.add(f.get(30, TimeUnit.SECONDS));
+            }
+            assertThat(statuses).containsExactlyInAnyOrder(200, 409);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(stock(dyeSku)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM inventory_transaction WHERE ref_type = 'SALES_ORDER' AND ref_id IN (?, ?)",
+                Integer.class, first, second)).isEqualTo(1);
+        assertThat(jdbc.queryForList("SELECT status FROM sales_order WHERE order_id IN (?, ?) ORDER BY status", String.class, first, second))
+                .containsExactly("CONFIRMED", "DRAFT");
+    }
+
+    @Test
+    @DisplayName("취소 권한: 일반 사용자가 남이 등록한 판매 취소 → 403(재고 그대로) / 관리자는 취소 가능")
+    void cancelPermission() throws Exception {
+        setStock(dyeSku, 10);
+        long orderId = createDraft(dyeSku, 4);
+        changeStatus(orderId, "{\"status\":\"CONFIRMED\"}", user).andExpect(status().isOk());
+        Cookie[] otherUser = cookies(login(createUser(UserRole.USER)));
+        Cookie[] admin = cookies(login(createUser(UserRole.ADMIN)));
+        String cancel = "{\"status\":\"CANCELED\",\"cancelReason\":\"반품\"}";
+
+        changeStatus(orderId, cancel, otherUser)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        assertThat(stock(dyeSku)).isEqualTo(6);
+
+        changeStatus(orderId, cancel, admin).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELED"));
+        assertThat(stock(dyeSku)).isEqualTo(10);
+    }
+
+    @Test
+    @DisplayName("확정 시 재검사: 그사이 판매중지된 옵션 409 PRODUCT_SKU_STOPPED, 비활성 거래처 409 — 재고 그대로, 판매는 임시 저장으로 남음")
+    void confirmRechecksSkuAndCustomer() throws Exception {
+        setStock(dyeSku, 10);
+        long orderId = createDraft(dyeSku, 1);
+
+        jdbc.update("UPDATE product_sku SET status = 'STOPPED' WHERE sku_id = ?", dyeSku);
+        changeStatus(orderId, "{\"status\":\"CONFIRMED\"}", user)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PRODUCT_SKU_STOPPED"))
+                .andExpect(jsonPath("$.errors[0].field").value("items[0].skuId"));
+        jdbc.update("UPDATE product_sku SET status = 'ON_SALE' WHERE sku_id = ?", dyeSku);
+
+        jdbc.update("UPDATE customer SET status = 'INACTIVE' WHERE customer_id = ?", customerId);
+        changeStatus(orderId, "{\"status\":\"CONFIRMED\"}", user)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CUSTOMER_INACTIVE"));
+
+        assertThat(stock(dyeSku)).isEqualTo(10);
+        assertThat(jdbc.queryForObject("SELECT status FROM sales_order WHERE order_id = ?", String.class, orderId)).isEqualTo("DRAFT");
+    }
+
     // ===== 도우미 =====
 
     /** 오늘 날짜로 염모제 1개(9,000원) 임시 저장 → 판매 ID */
     private long createDraft() throws Exception {
-        MvcResult r = create("{\"customerId\":%d,\"orderDate\":\"%s\",\"items\":[{\"skuId\":%d,\"quantity\":1}]}"
-                .formatted(customerId, BusinessTime.today(clock), dyeSku)).andExpect(status().isCreated()).andReturn();
+        return createDraft(dyeSku, 1);
+    }
+
+    private ResultActions changeStatus(long orderId, String body, Cookie[] who) throws Exception {
+        return mockMvc.perform(patch(URL + "/" + orderId).with(csrf()).cookie(who).contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    /** 오늘 날짜로 옵션 하나·수량으로 임시 저장 → 판매 ID */
+    private long createDraft(long skuId, int quantity) throws Exception {
+        return createDraft("{\"customerId\":%d,\"orderDate\":\"%s\",\"items\":[{\"skuId\":%d,\"quantity\":%d}]}"
+                .formatted(customerId, BusinessTime.today(clock), skuId, quantity));
+    }
+
+    private long createDraft(String body) throws Exception {
+        MvcResult r = create(body).andExpect(status().isCreated()).andReturn();
         return ((Number) JsonPath.read(r.getResponse().getContentAsString(), "$.orderId")).longValue();
     }
+
+    private void setStock(long skuId, int quantity) {
+        jdbc.update("UPDATE inventory SET quantity = ? WHERE sku_id = ?", quantity, skuId);
+    }
+
+    private int stock(long skuId) {
+        return jdbc.queryForObject("SELECT quantity FROM inventory WHERE sku_id = ?", Integer.class, skuId);
+    }
+
+    /** 이 판매로 생긴 재고 이력 — "유형 수량 변동후 메모" (등록 순) */
+    private List<String> saleTxns(long orderId) {
+        return jdbc.queryForList("SELECT txn_type || ' ' || quantity || ' ' || quantity_after || ' ' || memo FROM inventory_transaction "
+                + "WHERE ref_type = 'SALES_ORDER' AND ref_id = ? ORDER BY txn_id", String.class, orderId);
+    }
+
 
 
     private ResultActions create(String body) throws Exception {
         return mockMvc.perform(post(URL).with(csrf()).cookie(user).contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
+    /** 옵션 + 재고 행(0개) — 앱에서 옵션을 만들 때처럼 (InventoryCommandService.openStock) */
     private long newSku(String skuCode, String optionName, int salePrice) {
-        return jdbc.queryForObject("INSERT INTO product_sku (product_id, sku_code, option_name, sale_price) VALUES (?, ?, ?, ?) RETURNING sku_id",
+        long skuId = jdbc.queryForObject("INSERT INTO product_sku (product_id, sku_code, option_name, sale_price) VALUES (?, ?, ?, ?) RETURNING sku_id",
                 Long.class, productId, skuCode, optionName, salePrice);
+        jdbc.update("INSERT INTO inventory (sku_id, quantity) VALUES (?, 0)", skuId);
+        return skuId;
     }
 
     /** 영문 대문자 5자 무작위 카테고리 코드 (공유 DB 에서 다른 테스트와 겹치지 않게) */

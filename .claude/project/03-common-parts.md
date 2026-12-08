@@ -1,6 +1,6 @@
 # 03. 공통 부품 — 새로 만들지 말고 이것을 쓴다
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T06-02 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T06-03 완료 시점)
 > **언제 읽나**: 구현 전 (매 기능 개발) — 같은 기능을 다시 만들지 않기 위해
 > **언제 고치나**: 새 공통 부품·패턴을 만들거나 사용법이 바뀔 때 — 코드와 같은 커밋에서. 목차: [README.md](README.md) · 갱신 규칙: [../harness/maintenance.md](../harness/maintenance.md)
 
@@ -50,7 +50,7 @@
 - `<if test>` 안에서 record 값은 **메서드 호출 형태** `cond.role() != null` → S-012
 - 생성 키가 필요한 INSERT 는 setter 있는 Param 클래스 (`UserInsertParam`, `useGeneratedKeys`)
 - 동시성이 걸린 불변 조건(예: "관리자 최소 1명")은 `SELECT … ORDER BY pk FOR UPDATE` 로 잠근 뒤 판단 (본보기: `UserMapper#lockActiveAdmins`)
-- **상태가 있는 문서의 수정·삭제**(판매 DRAFT 만): 행을 `SELECT status … FOR UPDATE`(`flushCache="true" useCache="false"`)로 잠그고 상태 확인 → 아니면 409, 없으면 404를 입력 검사보다 먼저. 변경 SQL 에도 `AND status = 'DRAFT'` 를 두어 이중 방어 (본보기: `SalesOrderMapper#lockStatus`, `SalesOrderCommandService.requireDraft`). 자식 목록 수정은 전체 교체(모두 삭제 → 다시 등록)
+- **상태가 있는 문서의 수정·삭제**(판매 DRAFT 만): 행을 `SELECT status … FOR UPDATE`(`flushCache="true" useCache="false"`)로 잠그고 상태 확인 → 아니면 409, 없으면 404를 입력 검사보다 먼저. 변경 SQL 에도 `AND status = 'DRAFT'` 를 두어 이중 방어 (본보기: `SalesOrderMapper#lockById`, `SalesOrderCommandService.requireDraft`). 자식 목록 수정은 전체 교체(모두 삭제 → 다시 등록)
 - **부모-자식 변경의 동시성**(옵션 최소 1개·이름 중복 금지 등): 자식을 바꾸기 전에 부모 행을 `SELECT … FOR UPDATE` 로 잠그고 자식 목록을 읽어 판단 (본보기: `ProductMapper#lockForUpdate`, `ProductCommandService.deleteSku`)
 - **코드 자동 채번**: 부모 행의 번호 칼럼을 `UPDATE … SET n = n + 1 … RETURNING n` 한 문장으로 올린다 (동시 요청에도 안 겹침). `<select flushCache="true" useCache="false">` 필수 → S-043. 이미 쓰인 코드면 다음 번호로 건너뛴다 (본보기: `ProductCategoryMapper#nextProductSeq`, `ProductCommandService.nextProductCode`)
 - **부모 행이 없는 코드 채번**(거래처 `C-0001`): DB 시퀀스 `SELECT nextval('…')` — 같은 이유로 `flushCache="true" useCache="false"` 필수(S-043). 롤백된 번호는 비고 재사용하지 않는다 (본보기: `CustomerMapper#nextCodeSeq`, `CustomerCommandService.nextCode`)
@@ -63,6 +63,8 @@
 - **다른 도메인의 부속 행**(옵션 → 재고 행): 그 도메인의 서비스 메서드를 호출해 같은 트랜잭션에서 만든다 — 다른 도메인 Mapper 를 직접 쓰지 않는다 (본보기: `ProductCommandService.create` → `InventoryCommandService.openStock`)
 - **재고 수량은 `inventory` 한 곳**, 증감은 반드시 이력(`inventory_transaction`) 1건과 같은 트랜잭션 — 이력은 앱이 고치거나 지울 수 없다(정정은 반대 방향 조정). 증감 방향은 `InventoryTxnType.increases()`
   - **재고 증감 순서** (본보기: `InventoryCommandService.record`): 재고 행 잠금(`InventoryMapper#lockQuantity`, 재고 행만 `FOR UPDATE`) → **다음 문장으로** 옵션·상품 삭제 여부(`InventoryMapper#isActiveSku`) → 새 수량 계산(음수면 409 `INSUFFICIENT_STOCK`) → 수량 변경 + 이력 등록. 삭제 여부를 잠금 문장의 조인으로 보면 잠금을 기다리는 사이 커밋된 삭제를 못 볼 수 있다(READ COMMITTED 는 문장마다 새로 읽음). 판매 확정·취소(T06)도 이 순서를 따른다
+  - **여러 옵션을 한 번에 증감**(판매 확정·취소, 본보기: `InventoryCommandService.saleOut`·`saleCancelIn`): 재고 행을 옵션 ID 오름차순으로 한 번에 잠금(`lockBySkuIds`) → 부족한 줄을 **모두** 모아 409 (아직 아무것도 안 바꿈) → 옵션 ID 순으로 수량 변경 + 이력. 오류 위치는 호출한 쪽이 `StockChangeLine` 의 `errorField`·`label` 로 넘긴다(재고 도메인은 판매 줄 번호를 모름). 삭제된 옵션은 재고 0 이라 부족으로 걸린다
+  - **문서 상태 전이 + 재고**(판매 확정·취소, 본보기: `SalesOrderCommandService.changeStatus`): 잠금 순서는 언제나 **문서 행 → 재고 행** (수정·삭제도 문서 행을 먼저 잠가 교착 없음). 요청 조합 오류(400)는 잠그기 전, 권한(본문·소유자에 따른 403)은 상태보다 먼저
 - 마스터 데이터는 물리 삭제 대신 상태값/`is_deleted`
 
 ## 6. 화면 (Thymeleaf + JS)
