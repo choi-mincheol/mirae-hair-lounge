@@ -6,14 +6,15 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 /**
  * 공급자(우리 회사 — 미래미용마트) 정보 ({@code mirae.company.*}). 거래명세서의 "공급자" 칸에 인쇄한다. (T06-05, F-SAL-06)
  *
- * <p>비밀 값은 아니지만 회사 고유 정보라 저장소에 넣지 않고, 저장소 밖 {@code ~/.mirae/mirae.env} 에 적는다
- * (2026-12-08 사용자 결정 — DB 테이블·관리 화면 없이 설정값으로).</p>
+ * <p>값은 {@code application.yml} 의 {@code mirae.company.*} 에 <b>평문</b>으로 둔다 — 영수증·명세서에 늘 인쇄되는 공개 사업자 정보이고,
+ * 어느 PC 에서 저장소를 받아도 그대로 동작하게 (2026-12-08 사용자 결정, T06-05 보완. 처음엔 mirae.env 였음).
+ * 저장소가 공개라 비밀 값은 넣지 않는다. 지금 값은 임의 값(홍길동 등) — 사용자가 실제 값으로 바꾼다.</p>
  * <ul>
- *   <li>{@code MIRAE_COMPANY_NAME} — 상호</li>
- *   <li>{@code MIRAE_COMPANY_BUSINESS_NO} — 사업자등록번호 (하이픈 있어도 없어도 됨 → 10자리면 123-45-67890 형식으로)</li>
- *   <li>{@code MIRAE_COMPANY_OWNER_NAME} — 대표자</li>
- *   <li>{@code MIRAE_COMPANY_ADDRESS} — 사업장 주소</li>
- *   <li>{@code MIRAE_COMPANY_TEL} — 전화 (숫자만 적으면 하이픈을 넣어 보여 준다)</li>
+ *   <li>{@code name} — 상호</li>
+ *   <li>{@code business-no} — 사업자등록번호 (하이픈 있어도 없어도 됨 → 10자리면 123-45-67890 형식으로)</li>
+ *   <li>{@code owner-name} — 대표자</li>
+ *   <li>{@code address} — 사업장 주소</li>
+ *   <li>{@code tel} — 전화 (숫자만 적으면 하이픈을 넣어 보여 준다)</li>
  * </ul>
  * 비어 있는 항목은 null 로 바꿔 두고, 명세서에는 "(설정 필요)" 로 인쇄한다 — 값이 없어도 앱은 정상 기동한다.
  *

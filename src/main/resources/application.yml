@@ -107,13 +107,16 @@ mirae:
     password: ${MIRAE_INIT_ADMIN_PASSWORD:}
     name: ${MIRAE_INIT_ADMIN_NAME:관리자}
   # 공급자(우리 회사) 정보 — 거래명세서 "공급자" 칸 (T06-05, docs/menus/M05-sales.md F-SAL-06)
-  # 비밀 값은 아니지만 회사 고유 정보라 저장소에 넣지 않고 ~/.mirae/mirae.env 에 적는다. 비어 있으면 명세서에 "(설정 필요)" 로 인쇄된다
+  # 영수증·명세서에 늘 인쇄되는 공개 사업자 정보라 평문으로 여기에 둔다 — 어느 PC 에서 받아도 그대로 동작 (2026-12-08 사용자 결정)
+  # ⚠️ 저장소가 GitHub 공개라 이 값은 누구나 볼 수 있다. 비밀번호·시크릿은 절대 여기에 넣지 않는다 (~/.mirae/mirae.env)
+  # ⚠️ 아래는 임의 값(홍길동 등) — 실제 값으로 바꾼 뒤 다시 빌드·실행. 비워 두면 명세서에 "(설정 필요)" 로 인쇄된다
+  # 사업자번호·전화는 하이픈 없이 숫자만 적어도 인쇄할 때 형식을 맞춘다
   company:
-    name: ${MIRAE_COMPANY_NAME:}
-    business-no: ${MIRAE_COMPANY_BUSINESS_NO:}
-    owner-name: ${MIRAE_COMPANY_OWNER_NAME:}
-    address: ${MIRAE_COMPANY_ADDRESS:}
-    tel: ${MIRAE_COMPANY_TEL:}
+    name: 미래미용마트
+    business-no: 123-45-67890
+    owner-name: 홍길동
+    address: 서울특별시 중구 예시로 1
+    tel: 02-1234-5678
 
 # ===== MyBatis (T00-04) =====
 mybatis:

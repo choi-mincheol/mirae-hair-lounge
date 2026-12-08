@@ -53,7 +53,7 @@ com.hairlounge.mirae
    │   service/ SalesOrderCommandService(등록·수정 공통 prepare: 판매일 범위·거래처/옵션 상태·같은 옵션 줄 합산·금액 서버 계산 / 판매번호 / 수정·삭제는 행 잠금 후 DRAFT 확인
    │            / changeStatus 확정·취소: 판매 행 잠금 → 전이·재검사·취소 권한 → InventoryCommandService.saleOut·saleCancelIn)
    │            SalesOrderQueryService(목록 + 확정·임시 저장 합계, 상세, existsByCustomer — 거래처 삭제 전 확인용)
-   │            CompanyProperties(mirae.company.* — 거래명세서 공급자, 값은 mirae.env, 빈 값 null)
+   │            CompanyProperties(mirae.company.* — 거래명세서 공급자, 값은 application.yml 평문(공개 사업자 정보), 빈 값 null)
    │   mapper/ SalesOrderMapper(등록·검색·합계·상세·품목·잠금 lockById·머리 수정·품목 교체·임시 저장 삭제·확정·취소) · DocSequenceMapper(일자별 번호 upsert)
    │           SalesOrderInsertParam · SalesOrderItemValues(정리된 품목 한 줄) · SalesOrderSearchCondition · SalesOrderTotals · SalesOrderDetailRow · SalesOrderLockRow
    │   domain/ SalesOrderStatus · DocSequenceType · SalesOrderSortColumn

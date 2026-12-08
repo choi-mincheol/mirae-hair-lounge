@@ -245,7 +245,7 @@ class SalesOrderPageControllerTest {
     }
 
     @Test
-    @DisplayName("명세서: 회사 정보 미설정 → 공급자 칸 '(설정 필요)' + 화면 안내(mirae.env, 인쇄 안 됨), 거래처가 없으면 판매의 상호만")
+    @DisplayName("명세서: 회사 정보 미설정 → 공급자 칸 '(설정 필요)' + 화면 안내(application.yml, 인쇄 안 됨), 거래처가 없으면 판매의 상호만")
     void statementWithoutCompanyAndCustomer() throws Exception {
         given(salesOrderQueryService.detail(7L)).willReturn(order(SalesOrderStatus.CONFIRMED));
         given(customerQueryService.findForStatement(anyLong(), anyLong(), anyString())).willReturn(Optional.empty());
@@ -254,7 +254,7 @@ class SalesOrderPageControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(allOf(
                         containsString("<td>(설정 필요)</td>"),
-                        matchesPattern("(?s).*class=\"alert alert-warning statement-notice no-print\".*MIRAE_COMPANY_NAME.*"),
+                        matchesPattern("(?s).*class=\"alert alert-warning statement-notice no-print\".*application.yml 의 mirae.company.*"),
                         containsString("<td>헤어살롱 봄(판매)</td>"))));
     }
 

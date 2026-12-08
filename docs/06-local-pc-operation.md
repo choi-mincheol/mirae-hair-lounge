@@ -96,17 +96,12 @@ MIRAE_JWT_SECRET=여기에_openssl_rand_-base64_48_결과
 MIRAE_INIT_ADMIN_LOGIN_ID=admin
 MIRAE_INIT_ADMIN_PASSWORD=여기에_임시_비밀번호
 MIRAE_INIT_ADMIN_NAME=최대표
-# 공급자(우리 회사) 정보 — 거래명세서 "공급자" 칸 (T06-05). 비어 있으면 "(설정 필요)" 로 인쇄. 바꾼 뒤 프로그램을 다시 시작
-MIRAE_COMPANY_NAME=미래미용마트
-MIRAE_COMPANY_BUSINESS_NO=여기에_사업자등록번호
-MIRAE_COMPANY_OWNER_NAME=최대표
-MIRAE_COMPANY_ADDRESS=여기에_사업장_주소
-MIRAE_COMPANY_TEL=여기에_전화번호
 EOF
 chmod 600 ~/.mirae/mirae.env
 # JWT 시크릿 생성: openssl rand -base64 48
 ```
-- **회사 정보(`MIRAE_COMPANY_*`, T06-05)**: 비밀 값은 아니지만 회사 고유 정보라 저장소 대신 이 파일에 둔다. 사업자번호·전화는 하이픈 없이 적어도 인쇄 때 형식을 맞춘다. 운영 실행 스크립트(T08-03)가 이 파일을 환경변수로 읽을 때 **공백이 있는 값(주소)** 이 깨지지 않는지 그때 확인한다
+- **이 파일에는 비밀 값만** 둔다. 거래명세서의 회사 정보(상호·사업자번호·대표자·주소·전화)는 공개 사업자 정보라 `application.yml` 의 `mirae.company.*` 에 평문으로 둔다 (T06-05 보완, 2026-12-08 사용자 결정 — 어느 PC 에서든 그대로 동작). 지금 값은 임의 값(홍길동 등)이므로 실제 값으로 바꾼 뒤 다시 빌드한다
+- 이 파일은 **암호화되어 있지 않다** — 저장소 밖에 두고 본인만 읽게(권한 600) 해서 지킨다. 잃어버리면 복구할 수 없으니 비밀번호 관리자 등에 따로 보관한다
 - **개발(local)**: 앱이 이 파일을 직접 읽는다(`spring.config.import`, T00-05). IntelliJ 실행 구성·터미널에 환경변수를 넣을 필요가 없다.
   - 현재 개발 PC 에는 `MIRAE_REDIS_PASSWORD`, `MIRAE_JWT_SECRET`(T01-02, 384bit) 가 들어 있다. (임시 개발 로그인 `MIRAE_DEV_LOGIN_PASSWORD` 는 T01-04 에서 제거 — 로그인은 DB 계정으로만) DB 는 embedded 개발 DB 라 비밀번호 불필요
   - `MIRAE_JWT_SECRET` 이 없거나 Base64 256bit 미만이면 **앱이 기동되지 않는다** (원인·생성 방법이 오류 메시지에 나옴). 시크릿이 노출되면 새로 만들어 교체한다 → 기존 로그인 토큰은 모두 무효가 된다

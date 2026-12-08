@@ -4,7 +4,7 @@
   - 인쇄 문서라 서버(Thymeleaf)가 내용까지 그린다. 사이드바·상단 바 없음 — A4 한 장 기준 (@media print, app.css 20절)
   - 확정된 판매만: 임시 저장·취소 건은 notice 안내만 보여 준다
   - 부수: 첫 장(공급받는자 보관용)은 언제나, 둘째 장(공급자 보관용)은 체크박스로 켤 때만 — statement.js 가 hidden 을 바꾼다
-  - 공급자 = 설정값 mirae.company.* (빈 칸은 "(설정 필요)"), 공급받는자 = 거래처 (대표자명 원문 — 서버가 조회 기록)
+  - 공급자 = application.yml 의 mirae.company.* (평문 — 공개 사업자 정보, 빈 칸은 "(설정 필요)"), 공급받는자 = 거래처 (대표자명 원문 — 서버가 조회 기록)
   - 금액은 저장된 값 그대로 (공급가액 + 세액 = 합계, 원 단위). 출력은 th:text 만 사용
 */-->
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
@@ -26,7 +26,7 @@
 <th:block th:if="${notice == null}">
     <p class="alert alert-warning statement-notice no-print" th:unless="${supplierConfigured}">
         공급자(우리 회사) 정보가 아직 설정되지 않아 "(설정 필요)" 로 인쇄됩니다.
-        ~/.mirae/mirae.env 에 MIRAE_COMPANY_NAME · MIRAE_COMPANY_BUSINESS_NO 등을 적고 프로그램을 다시 시작해 주세요.
+        application.yml 의 mirae.company (상호·사업자번호 등)를 채운 뒤 프로그램을 다시 시작해 주세요.
     </p>
 
     <section class="statement-sheet" th:each="copy, st : ${copies}"

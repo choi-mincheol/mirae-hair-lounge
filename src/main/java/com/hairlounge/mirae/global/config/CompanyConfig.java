@@ -6,7 +6,7 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * 회사(공급자) 정보 설정 활성화 — {@code mirae.company.*} (T06-05, 거래명세서 공급자 칸).
- * 값은 저장소 밖 {@code ~/.mirae/mirae.env} 에 적는다 ({@link CompanyProperties} 참고).
+ * 값은 {@code application.yml} 에 평문으로 둔다 — 공개 사업자 정보 ({@link CompanyProperties} 참고).
  */
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(CompanyProperties.class)

@@ -16,7 +16,7 @@
 | 항목 | 두 PC 사이 | 설명 |
 |---|---|---|
 | 코드·문서·규칙(`CLAUDE.md`, `.claude/`)·작업 기록(`docs/tasks/`)·로드맵 | **Git 으로 공유** | 커밋·푸시한 것만 넘어간다. 커밋하지 않은 변경은 넘어가지 않는다 |
-| 비밀 값 `~/.mirae/mirae.env` | PC 마다 직접 작성 | 저장소·메신저·대화에 넣지 않는다. 두 PC 가 같은 값일 필요 없음 (개발 DB 가 PC 마다 따로라서) |
+| 비밀 값 `~/.mirae/mirae.env` | **PC 마다 반드시 직접 작성** (윈도우 포함 — 없으면 앱 기동·빌드 실패) | 저장소·메신저·대화에 넣지 않는다. 두 PC 가 같은 값일 필요 없음 (개발 DB 가 PC 마다 따로라서). 들어가는 키: `MIRAE_REDIS_PASSWORD`, `MIRAE_JWT_SECRET` (+ 처음 한 번 초기 관리자 3개). 회사 정보는 `application.yml` 에 있어 넣지 않는다 |
 | 개발 DB 데이터 `~/.mirae/dev-pgdata` | PC 마다 따로 | 처음 실행하면 빈 DB 에 마이그레이션이 적용되고 초기 관리자가 새로 만들어진다. 화면 확인용 데이터는 그 PC 에서 다시 입력 |
 | Redis | PC 마다 설치 | 맥: Homebrew / 윈도우: 2.3 |
 | IntelliJ 설정(`.idea/`) | PC 마다 따로 | 저장소에서 제외됨 |
@@ -91,12 +91,6 @@ MIRAE_JWT_SECRET=여기에_openssl_rand_-base64_48_결과
 MIRAE_INIT_ADMIN_LOGIN_ID=admin
 MIRAE_INIT_ADMIN_PASSWORD=여기에_임시_비밀번호
 MIRAE_INIT_ADMIN_NAME=최대표
-# 공급자(우리 회사) 정보 — 거래명세서 "공급자" 칸 (T06-05). 비어 있으면 "(설정 필요)" 로 인쇄. 바꾼 뒤 프로그램을 다시 시작
-MIRAE_COMPANY_NAME=미래미용마트
-MIRAE_COMPANY_BUSINESS_NO=여기에_사업자등록번호
-MIRAE_COMPANY_OWNER_NAME=최대표
-MIRAE_COMPANY_ADDRESS=여기에_사업장_주소
-MIRAE_COMPANY_TEL=여기에_전화번호
 EOF
 openssl rand -base64 48      # JWT 시크릿 생성 (Git Bash 에 포함) → 위 파일에 붙여 넣는다
 ```

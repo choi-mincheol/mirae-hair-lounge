@@ -53,15 +53,20 @@ class CompanyPropertiesTest {
     }
 
     @Test
-    @DisplayName("application.yml: 값은 저장소에 없고 mirae.env 의 MIRAE_COMPANY_* 참조뿐 (기본값 빈 값 — 없어도 기동)")
-    void applicationYmlReferencesEnvFile() throws IOException {
+    @DisplayName("application.yml: 회사 정보 5개가 평문 값으로 있다 — 환경변수·외부 파일 참조 없이 어느 PC 에서든 동작 (T06-05 보완)")
+    void applicationYmlHasPlainValues() throws IOException {
         List<PropertySource<?>> sources = new YamlPropertySourceLoader().load("application.yml", new ClassPathResource("application.yml"));
         PropertySource<?> yml = sources.getFirst();
 
-        assertThat(String.valueOf(yml.getProperty("mirae.company.name"))).isEqualTo("${MIRAE_COMPANY_NAME:}");
-        assertThat(String.valueOf(yml.getProperty("mirae.company.business-no"))).isEqualTo("${MIRAE_COMPANY_BUSINESS_NO:}");
-        assertThat(String.valueOf(yml.getProperty("mirae.company.owner-name"))).isEqualTo("${MIRAE_COMPANY_OWNER_NAME:}");
-        assertThat(String.valueOf(yml.getProperty("mirae.company.address"))).isEqualTo("${MIRAE_COMPANY_ADDRESS:}");
-        assertThat(String.valueOf(yml.getProperty("mirae.company.tel"))).isEqualTo("${MIRAE_COMPANY_TEL:}");
+        for (String key : List.of("name", "business-no", "owner-name", "address", "tel")) {
+            String value = String.valueOf(yml.getProperty("mirae.company." + key));
+            assertThat(value).as("mirae.company.%s", key).isNotBlank().isNotEqualTo("null").doesNotContain("${");
+        }
+        // 값이 정리 규칙을 통과하면 명세서에 "(설정 필요)" 가 나오지 않는다
+        CompanyProperties bound = new CompanyProperties(String.valueOf(yml.getProperty("mirae.company.name")),
+                String.valueOf(yml.getProperty("mirae.company.business-no")), String.valueOf(yml.getProperty("mirae.company.owner-name")),
+                String.valueOf(yml.getProperty("mirae.company.address")), String.valueOf(yml.getProperty("mirae.company.tel")));
+        assertThat(bound.isConfigured()).isTrue();
+        assertThat(bound.businessNo()).matches("\\d{3}-\\d{2}-\\d{5}");
     }
 }

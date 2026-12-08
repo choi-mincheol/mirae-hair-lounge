@@ -22,7 +22,7 @@
 | 목적 | 상품·거래처·판매·재고를 한 곳에서 관리하는 **가볍고 운영하기 쉬운** ERP |
 | 범위 원칙 | 결제(PG) 등 무거운 기능은 제외, 작은 단위부터 시작하여 확장 |
 | 운영 환경 | 개인 PC 설치 운영 (개발 시에는 localhost 일반 스프링 프로젝트로 실행) |
-| 개발 PC | **맥북 + 집 윈도우 PC 2대**에서 같은 저장소로 번갈아 작업 (2026-12-08 사용자 지시) — 준비·인수인계 절차 `docs/10-dev-environment.md`. 명령은 OS 별로 11장 "프로젝트 설정" 을 따른다 (윈도우의 Claude Code 는 Git Bash 로 실행) |
+| 개발 PC | **맥북 + 집 윈도우 PC 2대**에서 같은 저장소로 번갈아 작업 (2026-12-08 사용자 지시) — 준비·인수인계 절차 `docs/10-dev-environment.md`. 명령은 OS 별로 11장 "프로젝트 설정" 을 따른다 (윈도우의 Claude Code 는 Git Bash 로 실행). **비밀 값 파일 `~/.mirae/mirae.env` 는 Git 으로 넘어가지 않아 PC 마다(윈도우 포함) 직접 만들어야 한다** — AI 는 그 PC 에서 처음 작업할 때 키 이름(`MIRAE_REDIS_PASSWORD`·`MIRAE_JWT_SECRET`)만 먼저 확인하고(값 출력 금지), 없으면 빌드 전에 `docs/10-dev-environment.md` 2.4 대로 사용자에게 만들게 안내한다 (2026-12-08 사용자 지시). 회사 정보 등 공개 설정은 `application.yml` 이라 따로 만들 필요 없음 |
 | 저장소 | https://github.com/choi-mincheol/mirae-hair-lounge |
 
 AI의 역할: 15년차 기획/개발자 관점으로 **효율적인 개발·운영, 편리한 사용성**을 고민하며 기획과 개발을 진행한다.
