@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<!--/*
+  접속기록 화면 (관리자 전용) — T08-02b (설계: docs/menus/M09-system.md 1.3, F-SYS-03 · ISMS L-5 월 1회 점검)
+  - 서버는 골격만 그린다. 조회는 static/js/system/login-histories.js 가 GET /api/v1/login-histories(목록)·/repeated-failures(반복 실패)로
+  - 접속기록은 고치거나 지울 수 없다 — 수정·삭제 버튼이 없다 (앱 DB 계정에도 권한 없음, ISMS L-3)
+  - 기간 기본값은 최근 30일 (JS 가 채움), 최대 3개월 (서버가 400)
+  - 위쪽: 반복 실패 계정(실패가 잠금 기준 이상) · 토큰 재사용 경고 / 아래쪽: 검색·목록
+  - 없는 아이디로 시도한 기록의 아이디는 서버가 가려서 보낸다 (비밀번호를 잘못 넣었을 수 있음)
+  - 이벤트 선택지는 LoginEventType 과 같아야 한다 (SystemPageControllerTest 가 확인)
+*/-->
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('접속 기록')}"></head>
+<body class="app">
+<header th:replace="~{fragments/layout :: topbar}"></header>
+<div class="app-body">
+    <nav th:replace="~{fragments/layout :: sidebar('admin-login-histories')}"></nav>
+
+    <main class="app-main">
+        <div class="page-header">
+            <h1 class="page-title">접속 기록</h1>
+            <p class="page-desc">로그인·로그아웃·실패·잠금 기록입니다. 한 달에 한 번 이상 실패가 몰린 계정과 토큰 재사용이 없는지 점검해 주세요. 기록은 고치거나 지울 수 없습니다.</p>
+        </div>
+
+        <!--/* 토큰 재사용(로그인 정보 탈취 의심) — 조회 기간 안에 1건이라도 있으면 JS 가 표시 */-->
+        <div id="token-reuse-warning" class="alert alert-danger" role="alert" hidden>
+            <span id="token-reuse-text"></span>
+            <button type="button" class="btn btn-secondary btn-sm" id="token-reuse-filter">해당 기록 보기</button>
+        </div>
+
+        <section class="card login-repeated" aria-labelledby="repeated-title">
+            <h2 id="repeated-title" class="card-title">반복 실패 계정 <span class="card-title-sub" id="repeated-period"></span></h2>
+            <p class="form-hint">조회 기간 안에 로그인 실패가 계정 잠금 기준 이상인 아이디입니다 (실패 많은 순, 최대 20개). 등록된 계정은 아이디를 누르면 그 기록만 봅니다.</p>
+            <table class="table" aria-describedby="repeated-title">
+                <thead>
+                <tr>
+                    <th scope="col">아이디</th>
+                    <th scope="col" class="col-num">실패</th>
+                    <th scope="col" class="col-num">IP 수</th>
+                    <th scope="col">처음 실패</th>
+                    <th scope="col">마지막 실패</th>
+                    <th scope="col">잠금</th>
+                </tr>
+                </thead>
+                <tbody id="repeated-rows">
+                <tr><td colspan="6" class="table-empty">불러오는 중…</td></tr>
+                </tbody>
+            </table>
+        </section>
+
+        <form id="login-search" class="toolbar card" novalidate>
+            <div class="form-field">
+                <label for="search-from">시작일</label>
+                <input id="search-from" class="input" type="date">
+            </div>
+            <div class="form-field">
+                <label for="search-to">종료일</label>
+                <input id="search-to" class="input" type="date">
+            </div>
+            <div class="form-field">
+                <label for="search-login-id">아이디</label>
+                <input id="search-login-id" class="input" type="search" maxlength="50" autocomplete="off"
+                       autocapitalize="off" spellcheck="false" placeholder="정확히 일치">
+            </div>
+            <div class="form-field">
+                <label for="search-event">이벤트</label>
+                <select id="search-event" class="input">
+                    <option value="" selected>전체</option>
+                    <option value="LOGIN_SUCCESS">로그인 성공</option>
+                    <option value="LOGIN_FAIL">로그인 실패</option>
+                    <option value="ACCOUNT_LOCKED">계정 잠금</option>
+                    <option value="LOGOUT">로그아웃</option>
+                    <option value="TOKEN_REUSE">토큰 재사용</option>
+                </select>
+            </div>
+            <div class="form-field">
+                <label for="search-ip">IP</label>
+                <input id="search-ip" class="input" type="search" maxlength="45" autocomplete="off" spellcheck="false"
+                       placeholder="정확히 일치">
+            </div>
+            <div class="toolbar-actions">
+                <button type="submit" class="btn btn-primary">조회</button>
+                <button type="button" class="btn btn-ghost" id="search-reset">초기화</button>
+            </div>
+        </form>
+        <p class="form-hint audit-hint">기간은 최대 3개월까지 조회할 수 있습니다. 없는 아이디로 시도한 기록은 아이디를 가려서 보여 줍니다.</p>
+
+        <section class="card table-card">
+            <table class="table login-table" aria-describedby="login-page-info">
+                <thead>
+                <tr>
+                    <th scope="col">일시</th>
+                    <th scope="col">아이디</th>
+                    <th scope="col">이벤트</th>
+                    <th scope="col">실패 사유</th>
+                    <th scope="col">IP</th>
+                    <th scope="col">브라우저</th>
+                </tr>
+                </thead>
+                <tbody id="login-rows">
+                <tr><td colspan="6" class="table-empty">불러오는 중…</td></tr>
+                </tbody>
+            </table>
+            <div class="pagination">
+                <button type="button" class="btn btn-secondary btn-sm" id="page-prev">이전</button>
+                <span id="login-page-info" class="pagination-info"></span>
+                <button type="button" class="btn btn-secondary btn-sm" id="page-next">다음</button>
+            </div>
+        </section>
+    </main>
+</div>
+
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:src="@{/js/system/login-histories.js}" src="/js/system/login-histories.js" defer></script>
+</body>
+</html>

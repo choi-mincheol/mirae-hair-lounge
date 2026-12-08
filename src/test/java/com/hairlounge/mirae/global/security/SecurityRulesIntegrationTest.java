@@ -289,6 +289,28 @@ class SecurityRulesIntegrationTest {
                 .andExpect(jsonPath("$.content").isArray());
     }
 
+    @Test
+    @DisplayName("접속기록 API(T08-02b): 일반 사용자는 목록·반복 실패 모두 입력이 틀려도 URL 규칙 단계에서 403 (S-042), 관리자는 같은 요청이 400·정상 요청 200")
+    void loginHistoryApiRequiresAdmin() throws Exception {
+        Cookie user = tokenFor(UserRole.USER);
+        mockMvc.perform(get("/api/v1/login-histories").cookie(user)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/login-histories").param("eventType", "HACK").cookie(user))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        mockMvc.perform(get("/api/v1/login-histories/repeated-failures").param("from", "bad-date").cookie(user))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/admin/login-histories").cookie(user)).andExpect(status().isForbidden());
+
+        Cookie admin = tokenFor(UserRole.ADMIN);
+        mockMvc.perform(get("/api/v1/login-histories").param("eventType", "HACK").cookie(admin)).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/login-histories").cookie(admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isArray());
+        mockMvc.perform(get("/api/v1/login-histories/repeated-failures").cookie(admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray());
+    }
+
     // ===== CSRF (ISMS W-3) =====
 
     @Test

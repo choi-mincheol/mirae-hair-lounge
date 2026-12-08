@@ -52,11 +52,27 @@
 | 수정·삭제 | 없음 (앱 DB 계정에도 권한 없음) |
 | 조회 기록 | 감사 로그 조회 자체는 기록하지 않음 (상세는 이미 마스킹) |
 
+### 1.3 접속기록 조회 (T08-02b, 2026-12-08 사용자 결정 — ISMS L-5 월 1회 점검)
+
+| 항목 | 규칙 |
+|---|---|
+| 권한 | ADMIN — 화면 `/admin/login-histories`, API `/api/v1/login-histories/**` 모두 URL 규칙(`SYSTEM_MENU_APIS`) + `@PreAuthorize` (일반 사용자는 입력이 틀려도 403) |
+| 기간 | 둘 다 비우면 **최근 30일**(오늘 포함, 한국 날짜), 한쪽만 400, 시작일 > 종료일 400, **최대 3개월** 초과 400 |
+| 조건 | 아이디(입력된 아이디와 **정확히 일치**), 이벤트(5종), IP(정확히 일치) |
+| 정렬 | 최신순 고정 (같은 시각이면 나중 기록 먼저) |
+| 아이디 가리기 | **없는 아이디로 시도한 기록만** 앞 2글자 + `****`(길이 숨김, `Masking.loginId`) — 비밀번호를 아이디 칸에 잘못 넣었을 수 있음. 등록된 계정은 원문 + 지금 이름 |
+| 목록 | 일시(초까지)·아이디(+이름 / "없는 아이디" 태그)·이벤트(글자 태그)·실패 사유(한글: 아이디·비밀번호 틀림·잠긴 계정·비활성 계정·요청 과다)·IP·브라우저(60자로 줄임, 마우스를 올리면 전체). 실패는 옅게, 잠금·토큰 재사용은 진하게 줄 강조 |
+| 반복 실패 계정 | 같은 기간 안 로그인 실패가 **잠금 기준(`mirae.auth.max-failed-attempts`, 5) 이상**인 입력 아이디별 — 실패 수·실패 IP 수·처음/마지막 실패·기간 안 잠금 여부, 실패 많은 순 최대 20개. 등록된 계정은 아이디를 누르면 그 기록만 |
+| 토큰 재사용 | 같은 기간 1건이라도 있으면 위쪽 경고 + [해당 기록 보기] (로그인 정보 탈취 의심 → 비밀번호 초기화 안내) |
+| 수정·삭제 | 없음 (앱 DB 계정에도 권한 없음, ISMS L-3) |
+| 조회·점검 기록 | 접속기록 조회와 월 1회 점검 완료는 기록하지 않음 (점검 기록 방식은 T08-03 운영 가이드에서) |
+
 ## 2. API
 | 메서드 | URI | 응답 |
 |---|---|---|
 | GET | `/api/v1/audit-logs?from=&to=&loginId=&action=&targetType=&targetId=&page=&size=` (T08-02 — 사용자 조건은 userId 대신 아이디) | 200 |
-| GET | `/api/v1/login-histories?from=&to=&loginId=&eventType=&page=&size=` | 200 |
+| GET | `/api/v1/login-histories?from=&to=&loginId=&eventType=&clientIp=&page=&size=` (T08-02b) | 200 |
+| GET | `/api/v1/login-histories/repeated-failures?from=&to=` (T08-02b — 반복 실패 계정) | 200 |
 
 ## 3. 테스트 시나리오
 | # | 시나리오 | 기대 |
@@ -72,3 +88,7 @@
 | 9 | 앱 계정으로 감사 로그 수정·삭제 (T08-01) | 권한 없음 (42501) |
 | 10 | 역할 변경 후 감사 로그 화면에서 대상으로 조회 (T08-02) | `CHANGE_ROLE` 한 줄, 상세에 역할 일반→관리자 |
 | 11 | 기간 비우고 조회 (T08-02) | 최근 7일 |
+| 12 | USER 접속기록 조회 (T08-02b) | 403 (이벤트 값이 틀려도 403 — `SecurityRulesIntegrationTest#loginHistoryApiRequiresAdmin`) |
+| 13 | 없는 아이디로 로그인 실패 후 접속기록 (T08-02b) | 아이디 `pa****` (원문 없음), 등록된 계정은 원문 + 이름 (`LoginHistoryQueryServiceTest#masksUnknownLoginIds`) |
+| 14 | 같은 아이디 기간 안 실패 5회 이상 (T08-02b) | 반복 실패 계정에 표시 — 실패 수·IP 수·잠금 여부, 4회는 표시 안 함 (`LoginHistoryMapperTest#repeatedFailures`) |
+| 15 | 접속기록 기간 비우고 조회 (T08-02b) | 최근 30일, 3개월 초과 400 (`LoginHistoryQueryServiceTest`) |

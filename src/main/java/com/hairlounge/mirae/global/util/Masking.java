@@ -9,6 +9,7 @@ package com.hairlounge.mirae.global.util;
  *   <li>{@link #phone}: 숫자만 저장된 전화번호의 가운데 국번을 가린다 — {@code 01012345678 → 010-****-5678}</li>
  *   <li>{@link #formatPhone}: 마스킹 없이 하이픈만 넣는다 (매장 전화·원문 조회용) — {@code 0212345678 → 02-1234-5678}</li>
  *   <li>{@link #formatBusinessNo}: 사업자번호 표시 — {@code 1234567890 → 123-45-67890}</li>
+ *   <li>{@link #loginId}: 입력된 아이디(없는 계정 시도 — 비밀번호를 잘못 넣었을 수 있음)를 가린다 — {@code pass1234! → pa****} (T08-02b)</li>
  * </ul>
  */
 public final class Masking {
@@ -69,6 +70,24 @@ public final class Masking {
     public static String formatPhone(String digits) {
         String[] parts = splitPhone(digits);
         return parts == null ? digits : String.join("-", parts);
+    }
+
+    /**
+     * 로그인 시도에 입력된 아이디를 가린다 — 앞 2글자만 남기고 뒤는 <b>길이와 관계없이</b> {@code ****} (T08-02b, 접속기록 화면).
+     * 없는 계정으로 시도한 값은 비밀번호를 아이디 칸에 잘못 넣은 것일 수 있어 길이도 드러내지 않는다. 2글자 이하면 통째로 가린다.
+     *
+     * @return 가린 값. null 이면 null
+     */
+    public static String loginId(String value) {
+        if (value == null) {
+            return null;
+        }
+        int[] chars = value.strip().codePoints().toArray();
+        String hidden = String.valueOf(MASK).repeat(4);
+        if (chars.length <= 2) {
+            return hidden;
+        }
+        return new StringBuilder().appendCodePoint(chars[0]).appendCodePoint(chars[1]).append(hidden).toString();
     }
 
     /**

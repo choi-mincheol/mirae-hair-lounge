@@ -71,4 +71,18 @@ class MaskingTest {
         assertThat(Masking.formatBusinessNo("123456789")).isEqualTo("123456789");
         assertThat(Masking.formatBusinessNo(null)).isNull();
     }
+
+    @ParameterizedTest
+    @CsvSource({"pass1234!, pa****", "abc, ab****", "staff01, st****", "ab, ****", "a, ****", "'', ****", "'  가나다라  ', 가나****"})
+    @DisplayName("로그인 아이디(T08-02b): 앞 2글자만 남기고 뒤는 길이와 관계없이 **** (비밀번호 길이도 드러내지 않음), 2글자 이하는 통째로")
+    void loginId(String input, String expected) {
+        assertThat(Masking.loginId(input)).isEqualTo(expected);
+    }
+
+    @Test
+    @DisplayName("로그인 아이디: null 은 null, 긴 값도 6글자로 (원문 뒷부분이 새지 않음)")
+    void loginIdNullAndLong() {
+        assertThat(Masking.loginId(null)).isNull();
+        assertThat(Masking.loginId("MySecretPassword!2026")).isEqualTo("My****").doesNotContain("Secret");
+    }
 }

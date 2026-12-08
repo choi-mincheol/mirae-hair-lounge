@@ -127,5 +127,6 @@ GET /api/v1/products?keyword=파마&categoryId=1&status=ON_SALE&page=0&size=20&s
 | 메서드 | URI | 설명 | 성공 | 권한 |
 |---|---|---|---|---|
 | GET | `/audit-logs?from=&to=&loginId=&action=&targetType=&targetId=&page=&size=` | 감사 로그 목록 (공통 페이지 응답, 최신순 고정) `{auditId, createdAt, userId, loginId(기록 당시), userName(지금), action, targetType, targetId, detail(JSON 객체 — 대상·바뀐 항목 전→후·그 밖의 값), clientIp}`. 기간 비우면 최근 7일, 한쪽만·시작일>종료일·3개월 초과 400, 아이디는 정확히 일치, 허용 외 `action`·`targetType` 400. 수정·삭제 API 없음. URL 규칙으로도 ADMIN (일반 사용자는 입력이 틀려도 403) — T08-02 | 200 | ADMIN |
-| GET | `/login-histories` | 접속 기록 조회 — T08-02b | 200 | ADMIN |
+| GET | `/login-histories?from=&to=&loginId=&eventType=&clientIp=&page=&size=` | 접속기록 목록 (공통 페이지 응답, 최신순 고정) `{historyId, createdAt, userId, loginId, registered, userName(지금), eventType, failReason, clientIp, userAgent}`. **없는 아이디 시도(`registered=false`)는 `loginId` 를 가린 값**(`pa****`). 기간 비우면 최근 30일, 한쪽만·시작일>종료일·3개월 초과 400, 아이디·IP 정확히 일치, 허용 외 `eventType` 400. 수정·삭제 API 없음 — T08-02b | 200 | ADMIN |
+| GET | `/login-histories/repeated-failures?from=&to=` | 반복 실패 계정 `[{loginId(없는 아이디는 가림), registered, failCount, ipCount, firstFailedAt, lastFailedAt, locked}]` — 기간 안 로그인 실패가 잠금 기준(`max-failed-attempts`) 이상인 아이디, 실패 많은 순 최대 20개. 기간 규칙은 목록과 같음 — T08-02b. 두 API 모두 URL 규칙으로도 ADMIN (일반 사용자는 입력이 틀려도 403) | 200 | ADMIN |
 | GET | `/actuator/health` | 상태 확인 (로컬에서만) | 200 | 127.0.0.1 |

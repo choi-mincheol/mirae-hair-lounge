@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <!--
-    접속기록(login_history) SQL — T01-08 (명세: docs/tables/login_history.md)
+    접속기록(login_history) SQL — T01-08 등록, T08-02b 조회 (명세: docs/tables/login_history.md)
     - 바인딩은 #{} 만 사용 (${} 금지)
     - 앱 계정은 INSERT·SELECT 만 가능 (UPDATE·DELETE 권한 회수 — 로그 위변조 방지, ISMS L-3)
     - enum 은 이름 문자열로 저장 (DB CHECK 제약과 동일)
@@ -12,5 +12,68 @@
         INSERT INTO login_history (user_id, login_id, event_type, fail_reason, client_ip, user_agent)
         VALUES (#{userId}, #{loginId}, #{eventType}, #{failReason}, #{clientIp}, #{userAgent})
     </insert>
+
+    <!--
+        조회 조건 (T08-02b — F-SYS-03)
+        - 기간: [시작일 00:00, 종료일 다음 날 00:00) 한국 시간 — 경계는 서비스가 계산 (인덱스 idx_login_history_created)
+        - 아이디·IP: 정확히 일치 (원문 비교 — 화면에 보이는 값은 서비스가 마스킹)
+        - record 조건은 <if test> 에서 메서드 호출 형태로 읽는다 (S-012)
+    -->
+    <sql id="searchWhere">
+        <where>
+            AND h.created_at &gt;= #{cond.fromInclusive}
+            AND h.created_at &lt; #{cond.toExclusive}
+            <if test="cond.loginId() != null">
+                AND h.login_id = #{cond.loginId}
+            </if>
+            <if test="cond.eventType() != null">
+                AND h.event_type = #{cond.eventType}
+            </if>
+            <if test="cond.clientIp() != null">
+                AND h.client_ip = #{cond.clientIp}
+            </if>
+        </where>
+    </sql>
+
+    <!-- 최신순 고정 — 같은 시각이면 나중 기록(큰 ID)이 위. 사용자 이름은 지금 값 (없는 아이디 시도는 NULL) -->
+    <select id="search" resultType="com.hairlounge.mirae.domain.auth.mapper.LoginHistoryRow">
+        SELECT h.history_id, h.created_at, h.user_id, h.login_id, u.user_name,
+               h.event_type, h.fail_reason, h.client_ip, h.user_agent
+          FROM login_history h
+          LEFT JOIN app_user u ON u.user_id = h.user_id
+        <include refid="searchWhere"/>
+         ORDER BY h.created_at DESC, h.history_id DESC
+         LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT count(*)
+          FROM login_history h
+        <include refid="searchWhere"/>
+    </select>
+
+    <!--
+        반복 실패 계정 (T08-02b — "동일 계정 단시간 다수 실패 강조", ISMS L-5 점검용)
+        - 기간 안 LOGIN_FAIL 이 threshold(잠금 기준 max-failed-attempts) 회 이상인 입력 아이디별로 묶는다
+        - 실패 IP 수(여러 곳에서 시도했는지), 처음·마지막 실패 시각, 그 기간에 잠금(ACCOUNT_LOCKED)이 있었는지
+        - registered: 등록된 계정의 시도인지 (없는 아이디면 서비스가 아이디를 가린다)
+    -->
+    <select id="repeatedFailures" resultType="com.hairlounge.mirae.domain.auth.dto.RepeatedLoginFailureResponse">
+        SELECT h.login_id,
+               bool_or(h.user_id IS NOT NULL)                                          AS registered,
+               count(*) FILTER (WHERE h.event_type = 'LOGIN_FAIL')                     AS fail_count,
+               count(DISTINCT h.client_ip) FILTER (WHERE h.event_type = 'LOGIN_FAIL')  AS ip_count,
+               min(h.created_at) FILTER (WHERE h.event_type = 'LOGIN_FAIL')            AS first_failed_at,
+               max(h.created_at) FILTER (WHERE h.event_type = 'LOGIN_FAIL')            AS last_failed_at,
+               bool_or(h.event_type = 'ACCOUNT_LOCKED')                                AS locked
+          FROM login_history h
+         WHERE h.created_at &gt;= #{fromInclusive}
+           AND h.created_at &lt; #{toExclusive}
+           AND h.event_type IN ('LOGIN_FAIL', 'ACCOUNT_LOCKED')
+         GROUP BY h.login_id
+        HAVING count(*) FILTER (WHERE h.event_type = 'LOGIN_FAIL') &gt;= #{threshold}
+         ORDER BY fail_count DESC, last_failed_at DESC, h.login_id
+         LIMIT #{limit}
+    </select>
 
 </mapper>

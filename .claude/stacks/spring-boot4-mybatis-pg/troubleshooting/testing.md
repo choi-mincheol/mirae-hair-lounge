@@ -37,6 +37,12 @@
 - **원인**: Gradle `test` 태스크의 입력은 컴파일된 클래스·클래스패스뿐이다. 클래스패스 밖 파일(문서, 저장소 루트 설정 등)만 바뀌면 태스크를 최신으로 보고 건너뛴다
 - **해결**: 문서만 고친 뒤 확인할 때는 `--rerun` (해당 태스크 강제 실행) 또는 `clean build`. 최종 확인은 항상 `clean build`. 필요하면 테스트 태스크에 `inputs.files(...)` 로 그 파일을 입력에 선언한다
 
+### S-073 지침의 `클래스.메서드` 표기를 하네스 문서 테스트가 "메서드 없음" 으로 막는다 (record 구성요소)
+- **증상**: 지침에 `SomeProperties.maxCount` 처럼 record 의 값 이름을 적었더니 `HarnessDocsTest` 가 "메서드 없음" 으로 실패
+- **원인**: 문서 테스트는 소스에서 `이름(` (여는 괄호) 를 찾아 메서드 존재를 확인한다. record 구성요소는 선언이 `int maxCount,` 라 괄호가 없어 찾지 못한다 (접근자는 컴파일러가 만듦)
+- **해결**: record 값은 `클래스.이름` 대신 설정 키(`app.xxx.max-count`)나 클래스 이름만 적는다. 꼭 가리켜야 하면 `Record#method` 대신 문장으로 쓴다
+- **재발 방지**: 이 항목 (문서 테스트를 약화하지 않는다)
+
 ### S-044 "응답에 이 필드가 없다" 테스트가 필드가 null 로 나가도 통과한다
 - **증상**: 역할별로 숨기는 필드의 `@JsonInclude(NON_NULL)` 을 일부러 지웠는데(응답에 `"field": null` 이 나감) `jsonPath("$.field").doesNotExist()` 테스트가 통과
 - **원인**: Spring 의 `JsonPathExpectationsHelper.doesNotExist` 는 경로의 값이 null 이면 "없음" 으로 본다 — "필드 없음" 과 "값이 null" 을 구분하지 않는다

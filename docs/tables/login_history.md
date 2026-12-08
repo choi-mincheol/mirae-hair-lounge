@@ -6,10 +6,10 @@
 | 한글명 | 접속기록 (로그 테이블) |
 | 스키마 | `mirae` |
 | 마이그레이션 | `V2__create_app_user_and_login_history.sql` (T01-01, 2026-12-01) |
-| 관련 기능 | F-AUTH-08 접속기록 저장(T01-08 ✅ — `LoginHistoryMapper.insert`, `LoginHistoryRecorder`), F-SYS-03 접속기록 조회(T08-02b) — ISMS 2.9.4 |
+| 관련 기능 | F-AUTH-08 접속기록 저장(T01-08 ✅ — `LoginHistoryMapper.insert`, `LoginHistoryRecorder`), F-SYS-03 접속기록 조회(T08-02b ✅ — `LoginHistoryMapper.search`·`count`·`repeatedFailures`, `LoginHistoryQueryService`) — ISMS 2.9.4 |
 | 보관 정책 | **1년 이상 보관**. 경과분 정리는 `mirae_owner` 권한의 운영 스크립트로만 (앱 계정은 삭제 불가) |
 | 위변조 방지 | 앱 계정은 **SELECT·INSERT 만** — `UPDATE`·`DELETE` 회수 (ISMS L-3) |
-| 개인정보 | `login_id` 는 비밀번호를 아이디 칸에 잘못 입력한 경우가 있을 수 있어 조회 화면에서 마스킹 |
+| 개인정보 | `login_id` 는 비밀번호를 아이디 칸에 잘못 입력한 경우가 있을 수 있어 조회 화면에서 마스킹 — T08-02b: **없는 아이디 시도(`user_id` NULL)만** 앞 2글자 + `****` (`Masking.loginId`), 등록된 계정은 원문 |
 
 ## 컬럼 명세
 | # | 컬럼 | 타입 | NULL | 기본값 | 설명 |
@@ -18,7 +18,7 @@
 | 2 | `user_id` | BIGINT | Y | | 사용자 ID — 없는 아이디로 시도 시 NULL (**FK 없음**) |
 | 3 | `login_id` | VARCHAR(50) | N | | 입력된 아이디 (50자 초과분 절삭) |
 | 4 | `event_type` | VARCHAR(20) | N | | 이벤트: `LOGIN_SUCCESS`, `LOGIN_FAIL`, `ACCOUNT_LOCKED`, `LOGOUT`, `TOKEN_REUSE` |
-| 5 | `fail_reason` | VARCHAR(30) | Y | | 실패 사유 (내부 분석용, 화면 응답 미노출): `BAD_CREDENTIALS`, `LOCKED`, `DISABLED`, `RATE_LIMITED` |
+| 5 | `fail_reason` | VARCHAR(30) | Y | | 실패 사유 (로그인 응답에는 미노출, 관리자 접속기록 화면에만 한글로 — T08-02b): `BAD_CREDENTIALS`, `LOCKED`, `DISABLED`, `RATE_LIMITED` |
 | 6 | `client_ip` | VARCHAR(45) | N | | 접속 IP (IPv6 최대 45자) |
 | 7 | `user_agent` | VARCHAR(300) | Y | | 브라우저 정보 (300자 절삭) |
 | 8 | `created_at` | TIMESTAMPTZ | N | `now()` | 발생 일시 |

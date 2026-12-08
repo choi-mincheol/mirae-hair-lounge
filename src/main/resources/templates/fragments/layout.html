@@ -59,7 +59,7 @@
 
 <!--/*
   ===== 좌측 메뉴 =====
-  파라미터 active: 현재 화면의 메뉴 키 (dashboard, sales, inventory, products, customers, admin-users, admin-audit-logs ...)
+  파라미터 active: 현재 화면의 메뉴 키 (dashboard, sales, inventory, products, customers, admin-users, admin-audit-logs, admin-login-histories ...)
   아직 만들지 않은 화면은 링크 대신 "준비 중" 표시 → 눌러도 404 로 가지 않게. 화면을 만드는 task 에서 링크로 바꾼다.
   관리자 메뉴는 ADMIN 에게만 보인다. 단, 실제 접근 통제는 서버 API 권한 검사로 한다. (화면 숨김은 편의일 뿐)
 */-->
@@ -105,7 +105,11 @@
                    th:attr="aria-current=${active == 'admin-audit-logs'} ? 'page' : null"
                    th:href="@{/admin/audit-logs}" href="/admin/audit-logs">감사 로그</a>
             </li>
-            <li><span class="nav-link is-disabled" aria-disabled="true">접속 기록 <span class="badge">준비 중</span></span></li>
+            <li>
+                <a class="nav-link" th:classappend="${active == 'admin-login-histories'} ? 'is-active'"
+                   th:attr="aria-current=${active == 'admin-login-histories'} ? 'page' : null"
+                   th:href="@{/admin/login-histories}" href="/admin/login-histories">접속 기록</a>
+            </li>
         </ul>
     </div>
 

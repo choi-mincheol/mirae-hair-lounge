@@ -831,3 +831,16 @@ a.kpi-link.is-attention .kpi-value { color: var(--color-danger); }
 .audit-meta dd { margin: 0; overflow-wrap: anywhere; }
 .audit-changes td { font-size: 13px; overflow-wrap: anywhere; vertical-align: top; }
 .audit-changes .audit-after { font-weight: 600; }
+
+/* ---------- 23. 접속 기록: 반복 실패·토큰 재사용 강조 — T08-02b ---------- */
+.alert-danger { background: var(--color-danger-soft); color: var(--color-danger); }
+.login-repeated { margin-bottom: var(--space-4); }
+.login-repeated .form-hint { margin-bottom: var(--space-2); }
+.login-id-link { padding: 0; border: 0; background: none; color: var(--color-primary); font: inherit; text-decoration: underline; cursor: pointer; }
+.login-id-link:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.login-table td { vertical-align: top; }
+.login-table .login-user-name { display: block; color: var(--color-text-muted); font-size: 12px; }
+.login-table .login-agent { max-width: 260px; color: var(--color-text-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 실패·잠금·토큰 재사용 줄 — 색에 더해 이벤트 칸의 글자 태그로도 구분한다 */
+.login-row.is-alert td { background: var(--color-danger-soft); }
+.login-row.is-warn td { background: var(--color-warning-soft); }

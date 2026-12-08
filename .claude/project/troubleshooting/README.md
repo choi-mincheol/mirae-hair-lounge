@@ -61,6 +61,7 @@
 | S-032 | - | T01-03 | `LoginServiceTest#unknownLoginIdFailsLikeWrongPassword` |
 | S-053 | - | T02-03 | - |
 | S-072 | - | T00-04 | `LocalDevDatabaseConfigTest` |
+| S-073 | - | T08-02b | - (`HarnessDocsTest` 가 막아 줌 — 지침 표기 규칙) |
 
 ## 이 프로젝트 고유 항목
 

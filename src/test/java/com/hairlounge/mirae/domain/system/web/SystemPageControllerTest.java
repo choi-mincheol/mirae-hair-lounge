@@ -90,4 +90,55 @@ class SystemPageControllerTest {
     void anonymousRedirected() throws Exception {
         mockMvc.perform(get("/admin/audit-logs")).andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/login"));
     }
+
+    // ===== 접속 기록 화면 (T08-02b) =====
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    @DisplayName("접속 기록(관리자): 200 + 토큰 재사용 경고(숨김)·반복 실패 표·검색(기간·아이디·이벤트·IP)·목록·페이지, 스크립트 순서, 메뉴 '접속 기록' 활성, 수정·삭제 버튼 없음")
+    void adminSeesLoginHistoryPage() throws Exception {
+        mockMvc.perform(get("/admin/login-histories"))
+                .andExpect(status().isOk())
+                .andExpect(view().name("system/login-histories"))
+                .andExpect(content().string(allOf(
+                        containsString("<title>접속 기록 - 미래미용마트 ERP</title>"),
+                        matchesPattern("(?s).*<div id=\"token-reuse-warning\"[^>]*role=\"alert\"[^>]*hidden>.*"),
+                        containsString("id=\"repeated-rows\""),
+                        containsString("id=\"login-search\""),
+                        containsString("id=\"search-from\""),
+                        containsString("id=\"search-login-id\""),
+                        containsString("id=\"search-event\""),
+                        containsString("id=\"search-ip\""),
+                        containsString("id=\"login-rows\""),
+                        containsString("id=\"page-next\""),
+                        matchesPattern("(?s).*src=\"/js/common/ui\\.js\".*src=\"/js/system/login-histories\\.js\".*"),
+                        matchesPattern("(?s).*<a(?=[^>]*is-active)(?=[^>]*aria-current=\"page\")[^>]*href=\"/admin/login-histories\"[^>]*>\\s*접속 기록\\s*</a>.*"),
+                        not(containsString("삭제</button>")),
+                        not(containsString("수정</button>")))));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    @DisplayName("접속 기록 이벤트 선택지는 LoginEventType 값과 하나도 빠짐없이 같다 (+ 전체)")
+    void loginEventOptionsMatchEnum() throws Exception {
+        String html = mockMvc.perform(get("/admin/login-histories")).andReturn().getResponse().getContentAsString();
+
+        Arrays.stream(com.hairlounge.mirae.domain.auth.domain.LoginEventType.values())
+                .forEach(e -> assertThat(html).contains("<option value=\"" + e.name() + "\">"));
+        long options = html.lines().filter(l -> l.contains("<option value=")).count();
+        assertThat(options).isEqualTo(com.hairlounge.mirae.domain.auth.domain.LoginEventType.values().length + 1);
+    }
+
+    @Test
+    @WithMockUser(roles = "USER")
+    @DisplayName("접속 기록: 일반 사용자 403")
+    void userForbiddenLoginHistories() throws Exception {
+        mockMvc.perform(get("/admin/login-histories")).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("접속 기록: 비로그인은 로그인 화면으로")
+    void anonymousRedirectedLoginHistories() throws Exception {
+        mockMvc.perform(get("/admin/login-histories")).andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/login"));
+    }
 }

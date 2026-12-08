@@ -482,6 +482,39 @@ class CsrfRealServerIntegrationTest {
         assertThat(user.get("/api/v1/audit-logs").statusCode()).isEqualTo(403);
     }
 
+    @Test
+    @DisplayName("접속 기록 화면(T08-02b, 실제 서버): 실패 50건 → 관리자 화면 → 반복 실패에 그 아이디(가림)·목록 조회 200 → CSRF 쿠키 그대로 / 일반 사용자 403")
+    void loginHistoryPageFlow() throws Exception {
+        // 실패 기록은 DB 에 직접 넣는다 — 실제 로그인 실패를 5번 보내면 같은 IP 의 분당 로그인 요청 제한(20회)을
+        // 이 클래스의 다른 로그인과 함께 넘을 수 있어서 (흐름 검증 대상은 화면 → 조회의 CSRF·권한).
+        // 50건 — 반복 실패는 실패 많은 순 최대 20개라, 다른 테스트의 실패 기록보다 앞에 오도록
+        String unknownId = "lh" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        for (int i = 0; i < 50; i++) {
+            jdbc.update("INSERT INTO login_history (user_id, login_id, event_type, fail_reason, client_ip) "
+                    + "VALUES (NULL, ?, 'LOGIN_FAIL', 'BAD_CREDENTIALS', '10.9.9.9')", unknownId);
+        }
+
+        Browser admin = loggedInBrowser(false, UserRole.ADMIN);
+        HttpResponse<String> page = admin.get("/admin/login-histories");
+        assertThat(page.statusCode()).isEqualTo(200);
+        assertThat(page.body()).contains("id=\"repeated-rows\"").contains("id=\"login-rows\"");
+        String csrfBefore = admin.cookie("XSRF-TOKEN");
+
+        HttpResponse<String> repeated = admin.get("/api/v1/login-histories/repeated-failures");
+        assertThat(repeated.statusCode()).as(repeated.body()).isEqualTo(200);
+        // 없는 아이디라 가린 값만 (원문은 응답에 없음)
+        assertThat(repeated.body()).contains("\"loginId\":\"" + unknownId.substring(0, 2) + "****\"").doesNotContain(unknownId);
+
+        HttpResponse<String> list = admin.get("/api/v1/login-histories?loginId=" + unknownId + "&eventType=LOGIN_FAIL&clientIp=10.9.9.9&page=0&size=20");
+        assertThat(list.statusCode()).as(list.body()).isEqualTo(200);
+        assertThat(list.body()).contains("\"totalElements\":50").doesNotContain(unknownId);
+        assertThat(admin.cookie("XSRF-TOKEN")).isEqualTo(csrfBefore);
+
+        Browser user = loggedInBrowser(false, UserRole.USER);
+        assertThat(user.get("/admin/login-histories").statusCode()).isEqualTo(403);
+        assertThat(user.get("/api/v1/login-histories/repeated-failures").statusCode()).isEqualTo(403);
+    }
+
     /** 영문 대문자 5자 카테고리 코드 (기본 카테고리는 3자라 겹치지 않음) */
     private static String randomCategoryCode() {
         StringBuilder code = new StringBuilder("Z");
