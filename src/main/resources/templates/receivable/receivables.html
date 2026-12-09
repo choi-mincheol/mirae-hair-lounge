@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<!--/*
+  미수금 현황 화면 — T09-01b (설계: docs/menus/M08-receivable.md 2·5장, F-RCV-01·02)
+  - 서버는 골격만 그린다. 현황·합계는 static/js/receivable/receivables.js 가 GET /api/v1/receivables 로 불러온다
+  - 잔액 = 기준일까지의 확정 판매 합계 - 기준일까지의 수금 합계. 음수는 "선수금"(미리 받은 돈)으로 보여 준다
+  - 기준일 기본값은 오늘, "잔액 있는 거래처만"(잔액 ≠ 0 — 선수금 포함)이 기본으로 켜져 있다
+  - [수금] (줄마다) / [+ 수금 등록] (거래처 검색) → 같은 대화상자로 POST /api/v1/receipts. 로그인 사용자 모두 가능
+  - 수금 수정은 없다 — 잘못 넣은 수금은 관리자가 수금 내역 화면에서 삭제하고 다시 등록한다
+*/-->
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('미수금 관리')}"></head>
+<body class="app">
+<header th:replace="~{fragments/layout :: topbar}"></header>
+<div class="app-body">
+    <nav th:replace="~{fragments/layout :: sidebar('receivables')}"></nav>
+
+    <main class="app-main">
+        <div class="page-header page-header-row">
+            <div>
+                <h1 class="page-title">미수금 관리</h1>
+                <p class="page-desc">거래처별로 확정 판매에서 받은 돈(수금)을 뺀 잔액입니다. 받은 돈이 더 많으면 선수금으로 표시합니다.</p>
+            </div>
+            <div class="page-header-actions">
+                <a class="btn btn-secondary" th:href="@{/receipts}" href="/receipts">수금 내역</a>
+                <button type="button" class="btn btn-primary" id="receipt-create-open">+ 수금 등록</button>
+            </div>
+        </div>
+
+        <form id="receivable-search" class="toolbar card" novalidate>
+            <div class="form-field">
+                <label for="search-as-of">기준일</label>
+                <input id="search-as-of" class="input" type="date">
+            </div>
+            <div class="form-field">
+                <label for="search-keyword">검색</label>
+                <input id="search-keyword" class="input" type="search" maxlength="50" placeholder="상호·거래처 코드">
+            </div>
+            <div class="form-field">
+                <label for="search-sort">정렬</label>
+                <select id="search-sort" class="input">
+                    <option value="outstanding,desc" selected>미수금 큰순</option>
+                    <option value="outstanding,asc">선수금 큰순</option>
+                    <option value="salesTotal,desc">판매 합계 큰순</option>
+                    <option value="lastReceiptDate,asc">최근 수금 오래된순</option>
+                    <option value="salonName,asc">상호순</option>
+                </select>
+            </div>
+            <label class="form-check toolbar-check">
+                <input type="checkbox" id="search-only-outstanding" checked>
+                잔액 있는 거래처만
+            </label>
+            <div class="toolbar-actions">
+                <button type="submit" class="btn btn-primary">조회</button>
+                <button type="button" class="btn btn-ghost" id="search-reset">초기화</button>
+            </div>
+        </form>
+
+        <section class="card summary-card" aria-live="polite">
+            <span class="summary-label">판매 합계</span>
+            <strong class="summary-value" id="total-sales">-</strong>
+            <span class="summary-label">수금 합계</span>
+            <strong class="summary-value" id="total-receipts">-</strong>
+            <span class="summary-label">잔액 합계</span>
+            <strong class="summary-value" id="total-outstanding">-</strong>
+            <span class="summary-sub" id="summary-as-of">조회 조건 전체 · 확정 판매만 (부가세 포함)</span>
+        </section>
+
+        <section class="card table-card">
+            <table class="table receivable-table" aria-describedby="receivable-page-info">
+                <thead>
+                <tr>
+                    <th scope="col">거래처</th>
+                    <th scope="col" class="col-num">판매 합계</th>
+                    <th scope="col" class="col-num">수금 합계</th>
+                    <th scope="col" class="col-num">잔액</th>
+                    <th scope="col">최근 수금일</th>
+                    <th scope="col" class="col-actions-head">관리</th>
+                </tr>
+                </thead>
+                <tbody id="receivable-rows">
+                <tr><td colspan="6" class="table-empty">불러오는 중…</td></tr>
+                </tbody>
+            </table>
+            <div class="pagination">
+                <button type="button" class="btn btn-secondary btn-sm" id="page-prev">이전</button>
+                <span id="receivable-page-info" class="pagination-info"></span>
+                <button type="button" class="btn btn-secondary btn-sm" id="page-next">다음</button>
+            </div>
+        </section>
+    </main>
+</div>
+
+<!--/* ===== 수금 등록 ===== */-->
+<dialog id="receipt-dialog" class="dialog" aria-labelledby="receipt-dialog-title">
+    <form id="receipt-form" class="form" method="dialog" novalidate>
+        <h2 id="receipt-dialog-title" class="dialog-title">수금 등록</h2>
+
+        <!--/* [+ 수금 등록] 으로 열면 거래처를 검색해 고른다. 줄의 [수금] 으로 열면 그 거래처로 정해져 이 칸을 숨긴다 */-->
+        <div class="form-field ac-field" id="receipt-customer-field">
+            <label for="receipt-customer-input">거래처</label>
+            <input id="receipt-customer-input" class="input" type="text" maxlength="50" autocomplete="off"
+                   placeholder="상호·거래처 코드로 검색" role="combobox" aria-autocomplete="list"
+                   aria-expanded="false" aria-controls="receipt-customer-options">
+            <ul id="receipt-customer-options" class="ac-list" role="listbox" aria-label="거래처 검색 결과" hidden></ul>
+        </div>
+        <p class="form-hint" id="receipt-customer-selected" aria-live="polite">거래중지 거래처도 수금을 받을 수 있습니다.</p>
+
+        <div class="form-field">
+            <label for="receipt-date">수금일</label>
+            <input id="receipt-date" class="input" type="date" required>
+        </div>
+        <div class="form-field">
+            <label for="receipt-amount">금액 (원)</label>
+            <input id="receipt-amount" class="input" type="text" inputmode="numeric" maxlength="12" autocomplete="off"
+                   placeholder="숫자만" required>
+            <p class="form-hint">미수금보다 많이 받으면 남는 돈은 선수금이 됩니다.</p>
+        </div>
+        <div class="form-field">
+            <label for="receipt-method">방법</label>
+            <select id="receipt-method" class="input" required>
+                <option value="TRANSFER" selected>계좌이체</option>
+                <option value="CASH">현금</option>
+                <option value="CARD">카드</option>
+                <option value="ETC">기타</option>
+            </select>
+        </div>
+        <div class="form-field">
+            <label for="receipt-memo">메모 <span class="form-optional">(선택)</span></label>
+            <input id="receipt-memo" class="input" type="text" maxlength="200" autocomplete="off" placeholder="예: 11월분 일부">
+            <p class="form-warning">계좌번호·카드번호 같은 금융정보는 적지 마세요.</p>
+        </div>
+
+        <div id="receipt-error" class="form-error" role="alert" hidden></div>
+        <div class="dialog-actions">
+            <button type="button" class="btn btn-ghost" data-dialog-close>취소</button>
+            <button type="submit" class="btn btn-primary" id="receipt-submit">등록</button>
+        </div>
+    </form>
+</dialog>
+
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:src="@{/js/common/autocomplete.js}" src="/js/common/autocomplete.js" defer></script>
+<script th:src="@{/js/receivable/receivables.js}" src="/js/receivable/receivables.js" defer></script>
+</body>
+</html>

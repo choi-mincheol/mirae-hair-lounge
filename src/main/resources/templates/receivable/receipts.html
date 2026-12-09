@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<!--/*
+  수금 내역 화면 — T09-01b (설계: docs/menus/M08-receivable.md 2·5장, F-RCV-03·04)
+  - 서버는 골격만 그린다. 목록·합계는 static/js/receivable/receipts.js 가 GET /api/v1/receipts 로 불러온다
+  - 기간 기본값은 이번 달 1일 ~ 말일 (JS 가 채움, 서버는 1년 초과를 400). 주소의 ?customerId= 로 거래처 하나만 볼 수 있다
+  - 삭제(오입력 정정)는 관리자에게만 그린다(sec:authorize) — 실제 통제는 서버 API 권한 검사. 수정은 없다 (삭제 후 다시 등록)
+*/-->
+<html lang="ko" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments/layout :: head('수금 내역')}"></head>
+<body class="app">
+<header th:replace="~{fragments/layout :: topbar}"></header>
+<div class="app-body">
+    <nav th:replace="~{fragments/layout :: sidebar('receivables')}"></nav>
+
+    <main class="app-main">
+        <!--/* 관리자 표시 — receipts.js 가 삭제 버튼을 그릴지 정한다 (관리자에게만 렌더링) */-->
+        <span id="receipt-admin-mode" hidden sec:authorize="hasRole('ADMIN')"></span>
+
+        <div class="page-header page-header-row">
+            <div>
+                <h1 class="page-title">수금 내역</h1>
+                <p class="page-desc">거래처에게 받은 돈의 기록입니다. 수금 등록은 미수금 관리 화면에서 합니다.</p>
+            </div>
+            <div class="page-header-actions">
+                <a class="btn btn-secondary" th:href="@{/receivables}" href="/receivables">미수금 관리</a>
+            </div>
+        </div>
+
+        <form id="receipt-search" class="toolbar card" novalidate>
+            <div class="form-field">
+                <label for="search-keyword">검색</label>
+                <input id="search-keyword" class="input" type="search" maxlength="50" placeholder="상호·거래처 코드">
+            </div>
+            <div class="form-field">
+                <label for="search-from">수금일 시작</label>
+                <input id="search-from" class="input" type="date">
+            </div>
+            <div class="form-field">
+                <label for="search-to">수금일 끝</label>
+                <input id="search-to" class="input" type="date">
+            </div>
+            <div class="form-field">
+                <label for="search-method">방법</label>
+                <select id="search-method" class="input">
+                    <option value="" selected>전체</option>
+                    <option value="TRANSFER">계좌이체</option>
+                    <option value="CASH">현금</option>
+                    <option value="CARD">카드</option>
+                    <option value="ETC">기타</option>
+                </select>
+            </div>
+            <div class="form-field">
+                <label for="search-sort">정렬</label>
+                <select id="search-sort" class="input">
+                    <option value="receiptDate,desc" selected>수금일 최신순</option>
+                    <option value="receiptDate,asc">수금일 오래된순</option>
+                    <option value="amount,desc">금액 큰순</option>
+                </select>
+            </div>
+            <div class="toolbar-actions">
+                <button type="submit" class="btn btn-primary">조회</button>
+                <button type="button" class="btn btn-ghost" id="search-reset">초기화</button>
+            </div>
+        </form>
+
+        <!--/* 거래처 하나만 볼 때 표시 (?customerId=) */-->
+        <p class="filter-chip" id="customer-filter" hidden>
+            <span id="customer-filter-label"></span>
+            <button type="button" class="btn btn-ghost btn-sm" id="customer-filter-clear">전체 거래처 보기</button>
+        </p>
+
+        <section class="card summary-card" aria-live="polite">
+            <span class="summary-label">수금 합계</span>
+            <strong class="summary-value" id="total-amount">-</strong>
+            <span class="summary-sub">조회 조건 전체 · 삭제한 수금 제외</span>
+        </section>
+
+        <section class="card table-card">
+            <table class="table receipt-table" aria-describedby="receipt-page-info">
+                <thead>
+                <tr>
+                    <th scope="col">수금일</th>
+                    <th scope="col">거래처</th>
+                    <th scope="col" class="col-num">금액</th>
+                    <th scope="col">방법</th>
+                    <th scope="col">메모</th>
+                    <th scope="col">등록자</th>
+                    <th scope="col" class="col-actions-head">관리</th>
+                </tr>
+                </thead>
+                <tbody id="receipt-rows">
+                <tr><td colspan="7" class="table-empty">불러오는 중…</td></tr>
+                </tbody>
+            </table>
+            <div class="pagination">
+                <button type="button" class="btn btn-secondary btn-sm" id="page-prev">이전</button>
+                <span id="receipt-page-info" class="pagination-info"></span>
+                <button type="button" class="btn btn-secondary btn-sm" id="page-next">다음</button>
+            </div>
+        </section>
+    </main>
+</div>
+
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:src="@{/js/receivable/receipts.js}" src="/js/receivable/receipts.js" defer></script>
+</body>
+</html>

@@ -74,6 +74,7 @@ com.hairlounge.mirae
    │   api/ ReceivableApiController(/api/v1/receivables 현황 — 로그인) · ReceiptApiController(/api/v1/receipts 내역·한 건·등록 로그인, 삭제 ADMIN — URL 규칙 RECEIPT_MENU_APIS + @PreAuthorize)
    │   service/ ReceivableQueryService(기준일 기본 오늘, 잔액 ≠ 0 기본) · ReceiptQueryService(내역 + 합계, existsByCustomer — 거래처 삭제 전 확인) · ReceiptCommandService(등록: 수금일 1년 전~오늘·거래중지 거래처 허용 / 삭제: 논리 삭제, 감사 로그 RECEIPT)
    │   mapper/ ReceiptMapper(등록·검색·합계 sumAmount·한 건·논리 삭제·존재) · ReceivableMapper(WITH 판매·수금 합계 → 거래처별 잔액, search·count·totals) · ReceiptInsertParam · ReceiptSearchCondition · ReceivableSearchCondition · ReceivableTotals
+   │   web/ ReceivablePageController(/receivables 현황 + 수금 등록 대화상자, /receipts 내역 — 로그인 사용자, 삭제 버튼은 관리자 표시 요소 receipt-admin-mode 로 JS 가 판단. 사이드바 메뉴 키 둘 다 receivables)
    │   domain/ ReceiptMethod(CASH·TRANSFER·CARD·ETC) · ReceiptSortColumn · ReceivableSortColumn     dto/ ReceiptCreateRequest · ReceiptResponse · ReceiptPageResponse(+amountTotal) · ReceivableResponse(음수 = 선수금) · ReceivablePageResponse(+asOf·합계 3개)
    │   (거래처 정보는 CustomerQueryService.findForSale 로, 판매·수금 테이블은 집계 SQL 이 읽기만 한다)
    └─ system/    시스템 관리 메뉴 (M09, 관리자 전용) — 컨트롤러만, 서비스는 각 로그의 주인 쪽(감사 로그 global/audit · 접속기록 auth)
@@ -84,10 +85,10 @@ com.hairlounge.mirae
 
 src/main/resources
 ├─ application.yml (공통·mirae.* 정책값) / application-local.yml / application-prod.yml
-├─ db/migration/  V1__create_schema.sql · V2__create_app_user_and_login_history.sql · V3__create_product_and_category.sql · V4__create_customer.sql · V5__create_inventory.sql · V6__create_sales_order.sql
-├─ mapper/{auth,user,product,customer,inventory,sales}/*.xml
-├─ templates/ fragments/layout.html · auth/login · dashboard/index · user/password · user/admin-users · product/products·categories · customer/customers · inventory/inventories·transactions · system/audit-logs·login-histories · sales/orders·order-form(등록·수정 공용)·order-detail·statement(인쇄용, 사이드바 없음) · error/4xx·5xx
-└─ static/ css/app.css(섹션 번호로 구분, 21절 대시보드 막대 단계, 22절 감사 로그, 23절 접속 기록) · js/common/{api,notify,ui,autocomplete}.js · js/{auth,dashboard,user,product,customer,inventory,sales,system}/*.js
+├─ db/migration/  V1__create_schema.sql · V2__create_app_user_and_login_history.sql · V3__create_product_and_category.sql · V4__create_customer.sql · V5__create_inventory.sql · V6__create_sales_order.sql · V7__create_audit_log.sql · V8__create_receipt.sql
+├─ mapper/{auth,user,product,customer,inventory,sales,audit,receivable}/*.xml
+├─ templates/ fragments/layout.html · auth/login · dashboard/index · user/password · user/admin-users · product/products·categories · customer/customers · inventory/inventories·transactions · system/audit-logs·login-histories · receivable/receivables(수금 등록 대화상자)·receipts · sales/orders·order-form(등록·수정 공용)·order-detail·statement(인쇄용, 사이드바 없음) · error/4xx·5xx
+└─ static/ css/app.css(섹션 번호로 구분, 21절 대시보드 막대 단계, 22절 감사 로그, 23절 접속 기록, 24절 미수금·수금) · js/common/{api,notify,ui,autocomplete}.js · js/{auth,dashboard,user,product,customer,inventory,sales,system,receivable}/*.js
            (dashboard/index.js — 요약·일별 30일·TOP5·재고 부족·서버 상태를 칸마다 따로 조회)
 ```
 

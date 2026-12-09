@@ -93,6 +93,8 @@ class CsrfRealServerIntegrationTest {
             jdbc.update("DELETE FROM product_category WHERE category_code = ?", code);
         }
         for (String region : customerRegions) {
+            // 수금이 거래처를 가리키므로 먼저 지운다 (T09-01b — 수금 테이블은 앱 계정이 지울 수 있다. 감사 로그는 거래처를 FK 로 가리키지 않음)
+            jdbc.update("DELETE FROM receipt WHERE customer_id IN (SELECT customer_id FROM customer WHERE region = ?)", region);
             jdbc.update("DELETE FROM customer WHERE region = ?", region);
         }
     }
@@ -333,6 +335,57 @@ class CsrfRealServerIntegrationTest {
         assertThat(admin.send("PATCH", path, "application/json", "{\"status\":\"ACTIVE\"}", adminToken).statusCode()).isEqualTo(200);
         assertThat(admin.send("DELETE", path, "application/json", "", adminToken).statusCode()).isEqualTo(204);
         assertThat(admin.get(path).statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    @DisplayName("미수금 화면 흐름(T09-01b): 일반 사용자 현황 화면 → 현황 조회 → 거래처 검색(거래중지 포함) → 수금 등록 201(화면 토큰) → 선수금 반영 → 수금 내역 화면·거래처 조회 → 삭제 403 / 관리자 내역 화면(삭제 표시) → 삭제 204 → 현황에서 빠짐 (CSRF 쿠키 유지)")
+    void receivablePageFlow() throws Exception {
+        String region = "수금화면" + UUID.randomUUID().toString().substring(0, 8);
+        customerRegions.add(region);
+        String salon = "수금화면" + UUID.randomUUID().toString().substring(0, 8);
+        String customerCode = "C-" + (10000000 + java.util.concurrent.ThreadLocalRandom.current().nextInt(89999999));
+        // 거래중지 거래처 — 판매 등록 검색에서는 빠지지만 수금은 받을 수 있다 (M08 결정 4)
+        long customerId = jdbc.queryForObject("INSERT INTO customer (customer_code, salon_name, region, status) VALUES (?, ?, ?, 'INACTIVE') "
+                + "RETURNING customer_id", Long.class, customerCode, salon, region);
+        String today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).toString();
+
+        // 일반 사용자: 미수금 화면 → receivables.js 가 여는 현황 조회 → [+ 수금 등록] 의 거래처 검색(상태 조건 없음) → 등록
+        Browser user = loggedInBrowser(false, UserRole.USER);
+        HttpResponse<String> page = user.get("/receivables");
+        assertThat(page.statusCode()).isEqualTo(200);
+        String pageToken = find(META_TOKEN, page.body());
+        String cookieBefore = user.cookie("XSRF-TOKEN");
+        assertThat(user.get("/api/v1/receivables?asOf=" + today + "&onlyOutstanding=true&sort=outstanding,desc&page=0&size=20").statusCode())
+                .isEqualTo(200);
+        assertThat(user.get("/api/v1/customers?size=10&keyword=" + customerCode).body()).contains(salon).contains("\"INACTIVE\"");
+        HttpResponse<String> created = user.send("POST", "/api/v1/receipts", "application/json",
+                "{\"customerId\":%d,\"receiptDate\":\"%s\",\"amount\":30000,\"method\":\"TRANSFER\",\"memo\":\"선입금\"}"
+                        .formatted(customerId, today), pageToken);
+        assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+        long receiptId = Long.parseLong(find(Pattern.compile("\"receiptId\":(\\d+)"), created.body()));
+        // 판매 없이 받은 돈 → 잔액 -30,000 (선수금), '잔액 있는 거래처만' 에 보인다
+        assertThat(user.get("/api/v1/receivables?onlyOutstanding=true&keyword=" + customerCode).body())
+                .contains("\"outstanding\":-30000").contains(salon);
+
+        // [내역] → 수금 내역 화면(거래처 하나) → receipts.js 의 조회 (기간 없음) — 일반 사용자는 삭제 표시 없음, 삭제 요청도 403
+        HttpResponse<String> receiptsPage = user.get("/receipts?customerId=" + customerId);
+        assertThat(receiptsPage.statusCode()).isEqualTo(200);
+        assertThat(receiptsPage.body()).doesNotContain("receipt-admin-mode");
+        assertThat(user.get("/api/v1/customers/" + customerId).statusCode()).isEqualTo(200);
+        assertThat(user.get("/api/v1/receipts?customerId=" + customerId + "&sort=receiptDate,desc&page=0&size=20").body())
+                .contains("\"amountTotal\":30000").contains("선입금");
+        assertThat(user.send("DELETE", "/api/v1/receipts/" + receiptId, "application/json", "", find(META_TOKEN, receiptsPage.body()))
+                .statusCode()).isEqualTo(403);
+        assertThat(user.cookie("XSRF-TOKEN")).isEqualTo(cookieBefore);
+
+        // 관리자: 수금 내역 화면(삭제 표시) → 삭제 204 → 다시 삭제 404 → 현황에서 빠짐 (판매·수금이 모두 없음)
+        Browser admin = loggedInBrowser(false, UserRole.ADMIN);
+        HttpResponse<String> adminPage = admin.get("/receipts?customerId=" + customerId);
+        assertThat(adminPage.body()).contains("id=\"receipt-admin-mode\"");
+        String adminToken = find(META_TOKEN, adminPage.body());
+        assertThat(admin.send("DELETE", "/api/v1/receipts/" + receiptId, "application/json", "", adminToken).statusCode()).isEqualTo(204);
+        assertThat(admin.send("DELETE", "/api/v1/receipts/" + receiptId, "application/json", "", adminToken).statusCode()).isEqualTo(404);
+        assertThat(admin.get("/api/v1/receivables?onlyOutstanding=false&keyword=" + customerCode).body()).contains("\"totalElements\":0");
     }
 
     @Test

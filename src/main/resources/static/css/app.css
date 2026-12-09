@@ -844,3 +844,14 @@ a.kpi-link.is-attention .kpi-value { color: var(--color-danger); }
 /* 실패·잠금·토큰 재사용 줄 — 색에 더해 이벤트 칸의 글자 태그로도 구분한다 */
 .login-row.is-alert td { background: var(--color-danger-soft); }
 .login-row.is-warn td { background: var(--color-warning-soft); }
+
+/* ---------- 24. 미수금·수금: 잔액 강조·체크 칸 — T09-01b ---------- */
+/* 검색 줄 안의 체크 칸 — 다른 칸(라벨 + 입력)과 아래쪽을 맞춘다 */
+.toolbar-check { align-self: flex-end; min-height: 38px; }
+/* 잔액: 미수금은 빨강, 선수금은 초록 (글자 "미수금"/"선수금"으로도 구분 — 색만으로 구분하지 않음) */
+.receivable-balance { white-space: nowrap; }
+.receivable-balance.is-due { color: var(--color-danger); font-weight: 600; }
+.receivable-balance.is-prepaid { color: var(--color-success); }
+.receivable-tag { margin-left: var(--space-2); }
+.receivable-row.is-inactive td:first-child { color: var(--color-text-muted); }
+.receipt-table .receipt-memo { max-width: 280px; color: var(--color-text-muted); font-size: 13px; overflow-wrap: anywhere; }
