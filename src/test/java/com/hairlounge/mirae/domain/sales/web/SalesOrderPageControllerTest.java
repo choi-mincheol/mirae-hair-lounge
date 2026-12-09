@@ -108,7 +108,7 @@ class SalesOrderPageControllerTest {
 
     @Test
     @WithMockUser(roles = "USER")
-    @DisplayName("등록: 200 + 거래처·상품 자동완성(combobox)·판매일·품목 표·합계·메모·[임시 저장]·[저장 후 확정], 자동완성 → 화면 스크립트 순서 — 판매 ID 없음")
+    @DisplayName("등록: 200 + 거래처·상품 자동완성(combobox)·판매일·품목 표·합계·메모·[임시 저장]·[저장 후 확정]·지난번 판매 단가 안내(T09-07), 자동완성 → 화면 스크립트 순서 — 판매 ID 없음")
     void newPage() throws Exception {
         mockMvc.perform(get("/sales-orders/new"))
                 .andExpect(status().isOk())
@@ -126,6 +126,8 @@ class SalesOrderPageControllerTest {
                         containsString("id=\"order-memo\""),
                         containsString("id=\"save-draft\""),
                         containsString("id=\"save-confirm\""),
+                        // 지난번 판매 단가 안내 (T09-07 — 표시는 order-form.js 가 그린다)
+                        containsString("\"지난번 n원\" 을 누르면 그 단가가 들어갑니다"),
                         // 자동완성 부품이 화면 스크립트보다 먼저 실리어야 한다 (defer 는 문서 순서대로 실행)
                         matchesPattern("(?s).*src=\"/js/common/autocomplete.js\".*src=\"/js/sales/order-form.js\".*"),
                         not(containsString("data-order-id")),

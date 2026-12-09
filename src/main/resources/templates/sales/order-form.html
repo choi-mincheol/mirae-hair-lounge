@@ -18,7 +18,7 @@
         <div class="page-header">
             <p class="page-breadcrumb"><a th:href="@{/sales-orders}" href="/sales-orders">판매 관리</a></p>
             <h1 class="page-title" th:text="${orderId == null} ? '판매 등록' : '판매 수정'">판매 등록</h1>
-            <p class="page-desc">상품을 검색해 Enter 로 고르고, 수량을 넣고 Enter 를 누르면 다음 상품을 검색할 수 있습니다. 단가를 비우면 판매가로 계산합니다.</p>
+            <p class="page-desc">상품을 검색해 Enter 로 고르고, 수량을 넣고 Enter 를 누르면 다음 상품을 검색할 수 있습니다. 단가를 비우면 판매가로 계산합니다. 이 거래처에 판 적이 있는 상품은 단가 칸 아래 "지난번 n원" 을 누르면 그 단가가 들어갑니다.</p>
         </div>
 
         <p class="alert alert-warning" id="form-locked" role="alert" hidden></p>

@@ -1,6 +1,7 @@
 package com.hairlounge.mirae.domain.sales.mapper;
 
 import com.hairlounge.mirae.domain.sales.domain.SalesOrderSortColumn;
+import com.hairlounge.mirae.domain.sales.dto.LastSalePriceResponse;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderItemResponse;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderSummaryResponse;
 import com.hairlounge.mirae.global.common.Sort;
@@ -10,6 +11,7 @@ import org.apache.ibatis.annotations.Param;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -57,6 +59,14 @@ public interface SalesOrderMapper {
 
     /** 이 거래처의 판매가 한 건이라도 있는가 (상태 무관 — 거래처 삭제 전 확인) */
     boolean existsByCustomer(long customerId);
+
+    /**
+     * 이 거래처에 옵션별로 마지막으로 판 단가 (T09-07). 확정된 판매만 — 임시 저장·취소 제외.
+     * 같은 날 판매가 여럿이면 늦게 확정된 것. 판매 기록이 없는 옵션은 결과에 없다. 옵션 ID 순.
+     *
+     * @param skuIds 비어 있으면 안 된다 (서비스가 1~100개로 검사)
+     */
+    List<LastSalePriceResponse> findLastPrices(@Param("customerId") long customerId, @Param("skuIds") Collection<Long> skuIds);
 
     // ===== 수정 · 삭제 (T06-02) · 확정 · 취소 (T06-03) =====
 

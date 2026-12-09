@@ -855,3 +855,10 @@ a.kpi-link.is-attention .kpi-value { color: var(--color-danger); }
 .receivable-tag { margin-left: var(--space-2); }
 .receivable-row.is-inactive td:first-child { color: var(--color-text-muted); }
 .receipt-table .receipt-memo { max-width: 280px; color: var(--color-text-muted); font-size: 13px; overflow-wrap: anywhere; }
+
+/* ---------- 25. 판매 등록: 지난번 판매 단가 — T09-07 ---------- */
+/* 단가 칸 아래 작은 글자 버튼 — 누르면 단가 칸에 그 값이 들어간다 */
+.item-last-price { display: block; margin: 2px 0 0 auto; padding: 0; border: 0; background: none; font: inherit; font-size: 11px;
+    color: var(--color-primary); text-decoration: underline dotted; cursor: pointer; white-space: nowrap; }
+.item-last-price:hover { text-decoration: underline; }
+.item-last-price:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }

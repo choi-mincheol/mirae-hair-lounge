@@ -429,7 +429,8 @@ class CsrfRealServerIntegrationTest {
     }
 
     @Test
-    @DisplayName("판매 화면 흐름(T06-04·05): 등록 화면 → 거래처·상품 검색 → 등록 201 → 상세 화면 → 수정 200 → 확정 200(재고 차감) → 명세서 화면 → 취소 200 (각 화면의 토큰 하나로)")
+    @DisplayName("판매 화면 흐름(T06-04·05): 등록 화면 → 거래처·상품 검색 → 등록 201 → 상세 화면 → 수정 200 → 확정 200(재고 차감) → 명세서 화면 → 취소 200 (각 화면의 토큰 하나로) "
+            + "/ 지난번 판매 단가(T09-07): 확정 전 없음 → 확정 후 그 단가·판매번호 → 취소 후 다시 없음")
     void salesPageFlow() throws Exception {
         // 판매·재고 이력은 지울 수 없어(재고 원장 권한) 거래처·옵션도 지울 수 없다 → 뒷정리 목록에 넣지 않는 전용 데이터로 격리
         String code = randomCategoryCode();
@@ -452,6 +453,8 @@ class CsrfRealServerIntegrationTest {
         // 자동완성이 부르는 검색 두 가지 (거래중 거래처, 재고 현황 — 판매가 포함)
         assertThat(user.get("/api/v1/customers?status=ACTIVE&size=10&keyword=" + customerCode).body()).contains(salon);
         assertThat(user.get("/api/v1/inventories?size=15&keyword=" + code).body()).contains("\"salePrice\":9000");
+        String lastPrices = "/api/v1/customers/" + customerId + "/last-sale-prices?skuIds=" + skuId;
+        assertThat(user.get(lastPrices).body()).isEqualTo("[]"); // 판 적 없음
         HttpResponse<String> created = user.send("POST", "/api/v1/sales-orders", "application/json",
                 "{\"customerId\":%d,\"orderDate\":\"%s\",\"items\":[{\"skuId\":%d,\"quantity\":2,\"unitPrice\":null}]}"
                         .formatted(customerId, java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")), skuId), formToken);
@@ -469,6 +472,9 @@ class CsrfRealServerIntegrationTest {
                 "{\"status\":\"CONFIRMED\"}", detailToken);
         assertThat(confirmed.statusCode()).as(confirmed.body()).isEqualTo(200);
         assertThat(jdbc.queryForObject("SELECT quantity FROM inventory WHERE sku_id = ?", Integer.class, skuId)).isEqualTo(7);
+        // 확정한 판매의 단가(비워서 판매가 9,000)가 지난번 판매 단가로 보인다 — 판매 등록 화면이 부르는 조회
+        String orderNo = find(Pattern.compile("\"orderNo\":\"([^\"]+)\""), confirmed.body());
+        assertThat(user.get(lastPrices).body()).contains("\"skuId\":" + skuId).contains("\"unitPrice\":9000").contains("\"orderNo\":\"" + orderNo + "\"");
 
         HttpResponse<String> statement = user.get("/sales-orders/" + orderId + "/statement");
         assertThat(statement.statusCode()).isEqualTo(200);
@@ -478,6 +484,7 @@ class CsrfRealServerIntegrationTest {
                 "{\"status\":\"CANCELED\",\"cancelReason\":\"주문 취소\"}", detailToken);
         assertThat(canceled.statusCode()).as(canceled.body()).isEqualTo(200);
         assertThat(jdbc.queryForObject("SELECT quantity FROM inventory WHERE sku_id = ?", Integer.class, skuId)).isEqualTo(10);
+        assertThat(user.get(lastPrices).body()).isEqualTo("[]"); // 취소한 판매는 기준에서 빠진다
     }
 
     @Test

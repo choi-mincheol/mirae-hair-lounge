@@ -7,6 +7,7 @@ import com.hairlounge.mirae.domain.product.mapper.SkuSaleInfo;
 import com.hairlounge.mirae.domain.sales.domain.SalesOrderSortColumn;
 import com.hairlounge.mirae.domain.sales.domain.SalesOrderStatus;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderItemResponse;
+import com.hairlounge.mirae.domain.sales.dto.LastSalePriceResponse;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderSummaryResponse;
 import com.hairlounge.mirae.global.common.LikePattern;
 import com.hairlounge.mirae.global.common.Sort;
@@ -33,7 +34,8 @@ import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * 판매 SQL 테스트 — T06-01 판매·품목 등록, 판매 등록용 옵션 정보 조회({@code ProductSkuMapper#findSaleInfoByIds}),
- * T06-02 목록 검색·정렬·합계, 상세·품목, 거래처별 존재, 잠금, 머리 수정, 품목 교체, 임시 저장 삭제, T06-03 확정·취소 저장.
+ * T06-02 목록 검색·정렬·합계, 상세·품목, 거래처별 존재, 잠금, 머리 수정, 품목 교체, 임시 저장 삭제, T06-03 확정·취소 저장,
+ * T09-07 거래처 × 옵션별 지난번 판매 단가.
  *
  * <p>공유 DB 라 거래처·상품 코드와 판매번호는 무작위 (S-033). 각 테스트는 끝나면 롤백된다.</p>
  */
@@ -272,6 +274,42 @@ class SalesOrderMapperTest {
         assertThat(orderMapper.existsByCustomer(newCustomer())).isFalse();
     }
 
+    // ===== 지난번 판매 단가 (T09-07) =====
+
+    @Test
+    @DisplayName("지난번 판매 단가: 옵션마다 확정 판매 중 판매일 최신 1건(같은 날이면 늦게 확정) — 임시 저장·취소·다른 거래처·묻지 않은 옵션은 제외, "
+            + "기록 없는 옵션은 결과에 없음, 옵션 ID 순")
+    void findLastPrices() {
+        long customer = newCustomer();
+        long other = newCustomer();
+        long skuA = newSku("6N", 9000, false, false, SkuStatus.ON_SALE);
+        long skuB = newSku("7N", 9000, false, false, SkuStatus.ON_SALE);
+        long skuNever = newSku("8N", 9000, false, false, SkuStatus.ON_SALE);
+        long skuNotAsked = newSku("9N", 9000, false, false, SkuStatus.ON_SALE);
+
+        // 옵션 A: 11/1 8,000 → 11/20 같은 날 두 건(먼저 확정 7,800 / 나중 확정 7,500) → 더 나중의 임시 저장 1,000·취소 2,000 은 무시
+        priced(customer, "2026-11-01", SalesOrderStatus.CONFIRMED, "2026-11-01T01:00:00Z", skuA, 8000);
+        priced(customer, "2026-11-20", SalesOrderStatus.CONFIRMED, "2026-11-20T09:00:00Z", skuA, 7500);
+        priced(customer, "2026-11-20", SalesOrderStatus.CONFIRMED, "2026-11-20T01:00:00Z", skuA, 7800);
+        priced(customer, "2026-12-01", SalesOrderStatus.DRAFT, null, skuA, 1000);
+        priced(customer, "2026-12-02", SalesOrderStatus.CANCELED, "2026-12-02T01:00:00Z", skuA, 2000);
+        // 옵션 B: 이 거래처는 10/5 9,000 한 건, 다른 거래처의 최신 판매(6,000)는 섞이지 않는다
+        long orderB = priced(customer, "2026-10-05", SalesOrderStatus.CONFIRMED, "2026-10-05T01:00:00Z", skuB, 9000);
+        priced(other, "2026-12-05", SalesOrderStatus.CONFIRMED, "2026-12-05T01:00:00Z", skuB, 6000);
+        priced(customer, "2026-12-06", SalesOrderStatus.CONFIRMED, "2026-12-06T01:00:00Z", skuNotAsked, 100);
+        String orderNoB = jdbc.queryForObject("SELECT order_no FROM sales_order WHERE order_id = ?", String.class, orderB);
+
+        List<LastSalePriceResponse> rows = orderMapper.findLastPrices(customer, List.of(skuB, skuNever, skuA));
+
+        assertThat(rows).extracting(LastSalePriceResponse::skuId, r -> r.unitPrice().toPlainString(), LastSalePriceResponse::orderDate)
+                .containsExactly(
+                        tuple(skuA, "7500", LocalDate.of(2026, 11, 20)),
+                        tuple(skuB, "9000", LocalDate.of(2026, 10, 5)));
+        assertThat(rows.get(1).orderNo()).isEqualTo(orderNoB);
+        assertThat(orderMapper.findLastPrices(other, List.of(skuA))).isEmpty();
+        assertThat(orderMapper.findLastPrices(other, List.of(skuB))).extracting(r -> r.unitPrice().toPlainString()).containsExactly("6000");
+    }
+
     // ===== 수정 · 삭제 (T06-02) =====
 
     @Test
@@ -426,6 +464,19 @@ class SalesOrderMapperTest {
                         RETURNING order_id""",
                 Long.class, randomOrderNo(), customerId, orderDate, status.name(), total, supply, total - supply, createdBy,
                 status.name(), status.name(), status.name());
+    }
+
+    /** 단가를 정한 품목 한 줄짜리 판매 (지난번 판매 단가 테스트용) — 확정 일시를 직접 정해 같은 날 순서를 만든다 */
+    private long priced(long customerId, String orderDate, SalesOrderStatus status, String confirmedAt, long skuId, int unitPrice) {
+        long orderId = insertOrder(customerId, orderDate, status, 11000, null);
+        if (confirmedAt != null) {
+            jdbc.update("UPDATE sales_order SET confirmed_at = CAST(? AS TIMESTAMPTZ) WHERE order_id = ?", confirmedAt, orderId);
+        }
+        jdbc.update("""
+                INSERT INTO sales_order_item (order_id, line_no, sku_id, sku_code_snapshot, product_name_snapshot, unit_snapshot,
+                                              quantity, base_price, unit_price, amount)
+                VALUES (?, 1, ?, 'SNAP', '스냅상품', 'EA', 1, 9000, ?, ?)""", orderId, skuId, unitPrice, unitPrice);
+        return orderId;
     }
 
     /** 품목 한 줄 (수량 2 × 5,000원) */

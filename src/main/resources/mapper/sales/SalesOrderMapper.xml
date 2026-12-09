@@ -122,6 +122,23 @@
     </select>
 
     <!--
+        거래처 × 옵션별 마지막 판매 단가 (T09-07 — 판매 등록 화면 "지난번 n원").
+        확정된 판매만 본다 (임시 저장은 아직 판 것이 아니고, 취소는 없던 판매). 품목 스냅샷의 단가 그대로.
+        DISTINCT ON: 옵션마다 정렬상 첫 줄 = 판매일 최신 → 같은 날이면 늦게 확정 → 판매 ID 큰 것.
+        거래처 조건은 idx_sales_order_customer_date, 옵션 조건은 uk_sales_order_item_sku(order_id, sku_id) 를 탄다.
+    -->
+    <select id="findLastPrices" resultType="com.hairlounge.mirae.domain.sales.dto.LastSalePriceResponse">
+        SELECT DISTINCT ON (i.sku_id) i.sku_id, i.unit_price, o.order_date, o.order_no
+          FROM sales_order o
+          JOIN sales_order_item i ON i.order_id = o.order_id
+         WHERE o.customer_id = #{customerId}
+           AND o.status = 'CONFIRMED'
+           AND i.sku_id IN
+               <foreach collection="skuIds" item="skuId" open="(" separator="," close=")">#{skuId}</foreach>
+         ORDER BY i.sku_id, o.order_date DESC, o.confirmed_at DESC, o.order_id DESC
+    </select>
+
+    <!--
         판매 행 잠금 + 상태·거래처·등록자 — 수정·삭제(T06-02)·확정·취소(T06-03) 전에 부른다.
         판매 행만 잠근다. 행 잠금을 기다린 뒤에는 커밋된 최신 상태를 읽는다 (READ COMMITTED).
         1차 캐시를 쓰지 않는다 (S-043).

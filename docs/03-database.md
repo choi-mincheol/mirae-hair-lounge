@@ -34,8 +34,6 @@ erDiagram
     customer ||--o{ sales_order : "주문"
     sales_order ||--|{ sales_order_item : "품목"
     product_sku ||--o{ sales_order_item : "판매 옵션"
-    customer ||--o{ customer_product_price : "특별단가(추천)"
-    product_sku ||--o{ customer_product_price : ""
     customer ||--o{ receipt : "수금(추천)"
 
     app_user {
@@ -175,7 +173,7 @@ erDiagram
 - 직전 비밀번호 재사용 금지를 위해 `password_history` 에 최근 2개 해시 보관
 
 ### 3.2 product / product_sku (상품 + 옵션, 2026-12-03 결정)
-- **상품 = 공통 정보**(카테고리·이름·브랜드·규격·단위), **옵션(SKU) = 재고 단위**(색상·호수·사이즈별 가격·안전재고·판매 상태·재고). 재고·판매·특별 단가는 모두 옵션을 가리킨다
+- **상품 = 공통 정보**(카테고리·이름·브랜드·규격·단위), **옵션(SKU) = 재고 단위**(색상·호수·사이즈별 가격·안전재고·판매 상태·재고). 재고·판매는 모두 옵션을 가리킨다
 - 옵션이 없는 상품도 기본 옵션 1개(옵션명 NULL)를 가진다 — 화면에서는 숨긴다
 - 코드: 상품 `{카테고리코드}-{4자리}`(예: `CLR-0001`, `category.last_product_seq`), 옵션 `{상품코드}-{2자리}`(예: `CLR-0001-01`, `product.last_sku_seq`), 기본 옵션은 상품코드 그대로. 자동 채번 + 수동 입력 허용, 삭제 후에도 재사용 안 함
 - 판매 이력이 있으면 삭제 대신 옵션을 `STOPPED`(판매중지) 권장. 삭제는 논리 삭제
@@ -235,4 +233,4 @@ erDiagram
 | V6 | `V6__create_sales_order.sql` (doc_sequence 포함) | T06-01 |
 | V7 | `V7__create_audit_log.sql` | T08-01 |
 | V8 | `V8__create_receipt.sql` (수금 + 감사 로그 대상 종류 `RECEIPT`) | T09-01 |
-| V9~ | 추천 기능 (특별단가 등) | Phase 9 |
+| V9~ | 추천 기능 (LOT·방문 일지 등) — 거래처별 특별 단가는 취소(2026-12-09, 테이블 만들지 않음) | Phase 9 |

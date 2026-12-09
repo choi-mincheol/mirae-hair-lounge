@@ -1,7 +1,11 @@
 package com.hairlounge.mirae.domain.sales.service;
 
+import com.hairlounge.mirae.domain.customer.domain.CustomerStatus;
+import com.hairlounge.mirae.domain.customer.dto.CustomerSaleInfo;
+import com.hairlounge.mirae.domain.customer.service.CustomerQueryService;
 import com.hairlounge.mirae.domain.sales.domain.SalesOrderSortColumn;
 import com.hairlounge.mirae.domain.sales.domain.SalesOrderStatus;
+import com.hairlounge.mirae.domain.sales.dto.LastSalePriceResponse;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderItemResponse;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderPageResponse;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderResponse;
@@ -23,8 +27,11 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.LongStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -40,13 +47,15 @@ import static org.mockito.Mockito.verifyNoInteractions;
 /**
  * {@link SalesOrderQueryService} 단위 테스트 — 조건 정리(검색어 이스케이프·판매일 그대로), 기본 정렬, 기간 검증, 0건 생략,
  * 합계 포함 페이지 응답, 상세 404, 거래처별 존재. (T06-02 — F-SAL-02·03)
+ * 지난번 판매 단가 — 옵션 정리·개수 검사·거래처 확인 (T09-07)
  */
 class SalesOrderQueryServiceTest {
 
     private static final SalesOrderTotals TOTALS = new SalesOrderTotals(new BigDecimal("1250000"), new BigDecimal("90000"));
 
     private final SalesOrderMapper mapper = mock(SalesOrderMapper.class);
-    private final SalesOrderQueryService service = new SalesOrderQueryService(mapper);
+    private final CustomerQueryService customerQueryService = mock(CustomerQueryService.class);
+    private final SalesOrderQueryService service = new SalesOrderQueryService(mapper, customerQueryService);
 
     @Test
     @DisplayName("조건 정리: 검색어 이스케이프, 판매일 기간은 날짜 그대로(시간대 변환 없음), 정렬·페이지 전달, 응답에 조건 전체 합계")
@@ -152,6 +161,41 @@ class SalesOrderQueryServiceTest {
 
         assertThat(service.existsByCustomer(3L)).isTrue();
         assertThat(service.existsByCustomer(4L)).isFalse();
+    }
+
+    // ===== 지난번 판매 단가 (T09-07) =====
+
+    @Test
+    @DisplayName("지난번 판매 단가: 같은 옵션·빈 값은 정리해 한 번만 묻고 Mapper 결과 그대로 — 거래중지 거래처도 조회 가능")
+    void lastPrices() {
+        LastSalePriceResponse row = new LastSalePriceResponse(11L, new BigDecimal("8000"), LocalDate.of(2026, 11, 1), "SO-20261101-0001");
+        given(customerQueryService.findForSale(3L)).willReturn(Optional.of(new CustomerSaleInfo(3L, "C-0003", "헤어살롱 봄", CustomerStatus.INACTIVE)));
+        given(mapper.findLastPrices(3L, Set.of(11L, 12L))).willReturn(List.of(row));
+
+        assertThat(service.lastPrices(3L, Arrays.asList(11L, null, 12L, 11L))).containsExactly(row);
+        verify(mapper).findLastPrices(3L, Set.of(11L, 12L));
+    }
+
+    @Test
+    @DisplayName("지난번 판매 단가: 옵션 없음(null·빈 목록·빈 값뿐)·101개 → 400 skuIds (DB·거래처 조회 없음), 100개는 허용, 거래처 없음·삭제 → 404 (Mapper 호출 없음)")
+    void lastPricesRules() {
+        for (List<Long> bad : Arrays.<List<Long>>asList(null, List.of(), Arrays.asList((Long) null),
+                LongStream.rangeClosed(1, 101).boxed().toList())) {
+            assertThatThrownBy(() -> service.lastPrices(3L, bad))
+                    .isInstanceOfSatisfying(BusinessException.class, e -> {
+                        assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT);
+                        assertThat(e.getErrors()).extracting(FieldErrorDetail::field).containsExactly("skuIds");
+                    });
+        }
+        verifyNoInteractions(mapper, customerQueryService);
+
+        given(customerQueryService.findForSale(3L)).willReturn(Optional.of(new CustomerSaleInfo(3L, "C-0003", "봄", CustomerStatus.ACTIVE)));
+        assertThat(service.lastPrices(3L, LongStream.rangeClosed(1, 100).boxed().toList())).isEmpty();
+
+        given(customerQueryService.findForSale(9L)).willReturn(Optional.empty());
+        assertThatThrownBy(() -> service.lastPrices(9L, List.of(11L)))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.CUSTOMER_NOT_FOUND));
+        verify(mapper, never()).findLastPrices(org.mockito.ArgumentMatchers.eq(9L), any());
     }
 
     private static SalesOrderSummaryResponse summary(long orderId) {

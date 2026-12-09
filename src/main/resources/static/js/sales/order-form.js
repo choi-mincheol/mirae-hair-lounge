@@ -8,6 +8,9 @@
  * - 상품 자동완성: GET /api/v1/inventories?keyword= (옵션 단위 — 현재고·판매가·판매 상태가 한 번에 온다). 판매중지 옵션은 고를 수 없다
  * - 키보드만으로 입력: 상품 검색 → Enter(선택) → 수량 칸 → Enter → 다시 상품 검색 칸
  * - 같은 옵션은 한 줄만 (이미 있으면 그 줄의 수량 칸으로 이동). 단가를 비우면 서버가 현재 판매가로 계산한다
+ * - 지난번 판매 단가 (T09-07): 거래처를 고르거나 줄을 추가하면 GET /api/v1/customers/{id}/last-sale-prices?skuIds=… 로
+ *   그 거래처에 그 옵션을 마지막으로 판 단가(확정 판매)를 받아 단가 칸 아래에 "지난번 8,000원 (11/01)" 로 보여 준다.
+ *   누르면 단가 칸에 그 값을 넣는다 (자동으로 넣지 않음 — 지난번에 잘못 넣은 값이 따라가지 않게). 거래처를 바꾸면 다시 받는다
  * - 화면의 금액·합계·재고 부족 표시는 참고용 — 요청에는 옵션·수량·단가만 보내고 금액은 서버가 계산한다.
  *   실제 재고 차단은 확정 때 서버가 한다 (409)
  * - 상세 화면에 결과를 넘길 때는 sessionStorage('mirae.sales.flash')에 판매 ID·안내 문구·오류만 잠깐 담는다 (개인정보 없음)
@@ -30,7 +33,8 @@
 
     const state = {
         customer: null,   // { customerId, label }
-        items: [],        // { skuId, skuCode, productName, optionName, stock(숫자|null), salePrice, quantity, unitPrice('' = 판매가) }
+        items: [],        // { skuId, skuCode, productName, optionName, stock(숫자|null), salePrice, quantity, unitPrice('' = 판매가),
+                          //   lastPrice({ unitPrice, orderDate, orderNo } | null — 이 거래처에 마지막으로 판 단가) }
         saving: false,
         locked: false
     };
@@ -54,6 +58,67 @@
         state.customer = customer;
         $('customer-input').value = customer ? customer.label : '';
         $('customer-selected').textContent = customer ? '선택됨: ' + customer.label : '거래중인 거래처만 검색됩니다.';
+        loadLastPrices();
+    }
+
+    // ===== 지난번 판매 단가 (T09-07) =====
+
+    /**
+     * 고른 거래처에 품목 옵션들을 마지막으로 판 단가를 받아 둔다 (skuIds 를 주면 그 옵션만 — 줄 추가 때).
+     * 참고용 표시라 실패해도 조용히 넘어간다. 거래처가 없으면 표시를 지운다.
+     */
+    async function loadLastPrices(skuIds) {
+        const customer = state.customer;
+        const ids = skuIds || state.items.map((item) => item.skuId);
+        if (!customer) {
+            state.items.forEach((item) => { item.lastPrice = null; });
+            refreshLastPrices();
+            return;
+        }
+        if (ids.length === 0) {
+            return;
+        }
+        let rows;
+        try {
+            rows = await window.api.get(`/api/v1/customers/${encodeURIComponent(customer.customerId)}/last-sale-prices`, {
+                query: { skuIds: ids }, silent: true
+            });
+        } catch (ignored) {
+            return;
+        }
+        if (state.customer !== customer) {
+            return; // 그 사이 거래처가 바뀌었다 — 새 거래처 기준으로 다시 받는 중이라 늦게 온 응답은 버린다
+        }
+        const found = new Map(rows.map((row) => [row.skuId, row]));
+        state.items.forEach((item) => {
+            if (ids.includes(item.skuId)) {
+                item.lastPrice = found.get(item.skuId) || null;
+            }
+        });
+        refreshLastPrices();
+    }
+
+    /** 줄마다 "지난번" 표시만 고친다 (줄을 다시 그리지 않아 입력 중인 칸의 커서가 유지된다) */
+    function refreshLastPrices() {
+        const rows = $('item-rows').children;
+        state.items.forEach((item, index) => {
+            if (rows[index]) {
+                applyLastPrice(rows[index], item);
+            }
+        });
+    }
+
+    function applyLastPrice(tr, item) {
+        const hint = tr.querySelector('.item-last-price');
+        const last = item.lastPrice;
+        hint.hidden = !last;
+        hint.textContent = last ? `지난번 ${formatNumber(last.unitPrice)}원 (${shortDate(last.orderDate)})` : '';
+        hint.title = last ? `판매 ${last.orderNo} · ${last.orderDate} — 누르면 단가 칸에 넣습니다` : '';
+    }
+
+    /** 판매일 "2026-11-01" → 올해면 "11/01", 아니면 "2025-11-01" */
+    function shortDate(date) {
+        return String(date).startsWith(today().slice(0, 5)) ? String(date).slice(5).replace('-', '/') : String(date);
     }
 
     // 거래처를 고른 뒤 글자를 고치면 선택을 풀어, 화면에 보이는 이름과 실제로 보낼 거래처가 어긋나지 않게 한다
@@ -61,6 +126,7 @@
         if (state.customer && $('customer-input').value !== state.customer.label) {
             state.customer = null;
             $('customer-selected').textContent = '거래처를 목록에서 골라 주세요.';
+            loadLastPrices(); // 지난번 표시를 지운다 (다른 거래처의 단가가 남지 않게)
         }
     });
 
@@ -100,10 +166,13 @@
         }
         state.items.push({
             skuId: s.skuId, skuCode: s.skuCode, productName: s.productName, optionName: s.optionName,
-            stock: s.quantity, salePrice: s.salePrice, quantity: 1, unitPrice: ''
+            stock: s.quantity, salePrice: s.salePrice, quantity: 1, unitPrice: '', lastPrice: null
         });
         renderItems();
         focusQuantity(state.items.length - 1);
+        if (state.customer) {
+            loadLastPrices([s.skuId]);
+        }
     }
 
     function focusQuantity(index) {
@@ -143,6 +212,18 @@
         price.value = item.unitPrice;
         price.placeholder = item.salePrice === null || item.salePrice === undefined ? '판매가' : String(item.salePrice);
         priceCell.appendChild(price);
+        // 지난번 판매 단가 — 누르면 단가 칸에 넣는다 (T09-07)
+        const lastHint = el('button', 'item-last-price');
+        lastHint.type = 'button';
+        lastHint.hidden = true;
+        lastHint.addEventListener('click', () => {
+            if (item.lastPrice) {
+                price.value = String(Number(item.lastPrice.unitPrice));
+                price.dispatchEvent(new Event('input'));
+                price.focus();
+            }
+        });
+        priceCell.appendChild(lastHint);
         tr.appendChild(priceCell);
 
         const amountCell = el('td', 'col-num item-amount');
@@ -175,6 +256,7 @@
                 $('sku-input').focus();
             }
         }));
+        applyLastPrice(tr, item);
         updateRow(tr, item);
         return tr;
     }
@@ -369,7 +451,7 @@
         $('order-memo').value = order.memo || '';
         state.items = order.items.map((i) => ({
             skuId: i.skuId, skuCode: i.skuCode, productName: i.productName, optionName: i.optionName,
-            stock: null, salePrice: i.basePrice, quantity: i.quantity, unitPrice: String(i.unitPrice)
+            stock: null, salePrice: i.basePrice, quantity: i.quantity, unitPrice: String(i.unitPrice), lastPrice: null
         }));
         renderItems();
         loadStocks();
@@ -387,6 +469,7 @@
             }
         }));
         renderItems();
+        loadLastPrices(); // 수정 화면도 지난번 판매 단가를 보여 준다 (지금 수정 중인 임시 저장 판매는 기준에서 빠진다)
     }
 
     /** 수정할 수 없는 판매 — 안내하고 입력·저장을 막는다 */

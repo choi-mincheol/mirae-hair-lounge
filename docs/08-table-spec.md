@@ -76,7 +76,7 @@
 | 10 | `sales_order` | 판매 | 판매 | V6 | T06-01 |
 | 11 | `sales_order_item` | 판매 품목 | 판매 | V6 | T06-01 |
 | 12 | `audit_log` | 감사 로그 | 로그 | V7 | T08-01 |
-| 13 | `customer_product_price` | 거래처별 특별 단가 | 추천 | V9~ (미정) | T09-02 |
+| 13 | ~~`customer_product_price`~~ | 거래처별 특별 단가 — **취소** (만들지 않음) | 추천 | — | T09-02 취소 |
 | 14 | `receipt` | 수금 | 수금 | **V8** ✅ | T09-01 |
 | - | `flyway_schema_history` | 마이그레이션 이력 | Flyway 관리 | 자동 | T00-04 |
 
@@ -214,7 +214,7 @@ ISMS 2.9.4 접속기록. **1년 이상 보관**, 앱 계정은 SELECT/INSERT만 
 
 ## 5-1. product_sku — 상품 옵션 (재고 단위)
 
-(F-PRD-02~06) 재고·판매·특별 단가가 가리키는 **실제 재고 단위(SKU)**. 화면에서는 "옵션" 으로 부른다.
+(F-PRD-02~06) 재고·판매가 가리키는 **실제 재고 단위(SKU)**. 화면에서는 "옵션" 으로 부른다.
 
 | # | 컬럼 | 타입 | NN | 기본값 | 키/제약 | 설명 |
 |---|---|---|:-:|---|---|---|
@@ -406,7 +406,7 @@ CONSTRAINT ck_sales_order_cancel   CHECK (status <> 'CANCELED' OR (canceled_at I
 | 8 | spec_snapshot | VARCHAR(50) | | | | 판매 시점 규격 |
 | 9 | unit_snapshot | VARCHAR(10) | ✅ | | | 판매 시점 단위 |
 | 10 | quantity | INTEGER | ✅ | | CK `1 ~ 99999` | 수량 |
-| 11 | base_price | NUMERIC(12,0) | ✅ | | CK `>= 0` | 적용 기준가 (옵션 기본 판매가 또는 특별단가) — 수동 변경 추적용 |
+| 11 | base_price | NUMERIC(12,0) | ✅ | | CK `>= 0` | 적용 기준가 (옵션 기본 판매가) — 수동 변경 추적용 |
 | 12 | unit_price | NUMERIC(12,0) | ✅ | | CK `>= 0` | 실제 판매 단가 |
 | 13 | amount | NUMERIC(12,0) | ✅ | | CK `amount = quantity * unit_price` | 금액 |
 
@@ -448,7 +448,9 @@ CONSTRAINT ck_sales_order_cancel   CHECK (status <> 'CANCELED' OR (canceled_at I
 
 ---
 
-## 13. customer_product_price — 거래처별 특별 단가 (추천, T09-02)
+## 13. customer_product_price — 거래처별 특별 단가 (추천, T09-02) — **취소**
+
+> 2026-12-09 사용자 결정 — 거래처 × 상품마다 등록·관리하는 부담이 커서 취소, 대신 판매 등록 화면에 지난번 판매 단가 표시(T09-07). 아래 설계는 기록으로만 남기며 테이블은 만들지 않는다.
 
 | # | 컬럼 | 타입 | NN | 기본값 | 키/제약 | 설명 |
 |---|---|---|:-:|---|---|---|
