@@ -93,6 +93,9 @@ public class SecurityConfig {
     /** 거래처 메뉴(M04) API 주소 — 상태 변경(PATCH)·삭제(DELETE)만 ADMIN, 등록·수정은 로그인 사용자 (T04-02, 2026-12-03 승인) */
     static final String[] CUSTOMER_MENU_APIS = {"/api/v1/customers", "/api/v1/customers/**"};
 
+    /** 수금 API 주소 (M08) — 삭제(DELETE)만 ADMIN, 조회·등록은 로그인 사용자 (T09-01, 2026-12-09 승인) */
+    static final String[] RECEIPT_MENU_APIS = {"/api/v1/receipts", "/api/v1/receipts/**"};
+
     /** 시스템 관리(M09) API 주소 — 모든 요청 ADMIN (T08-02 감사 로그·T08-02b 접속기록, 2026-12-08 승인). @PreAuthorize 만 두면
      *  일반 사용자가 날짜 형식 오류 등에서 403 대신 400 을 받는다 (S-042) */
     static final String[] SYSTEM_MENU_APIS = {
@@ -150,6 +153,8 @@ public class SecurityConfig {
                         // 거래처 메뉴(M04): 비활성·삭제만 ADMIN — @PreAuthorize 만 두면 권한 없는 사용자가 403 대신 400 을 받는다 (S-042, T04-02)
                         .requestMatchers(HttpMethod.PATCH, CUSTOMER_MENU_APIS).hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, CUSTOMER_MENU_APIS).hasRole("ADMIN")
+                        // 수금(M08): 삭제(오입력 정정)만 ADMIN — 잘못된 ID 형식에도 400 대신 403 이 먼저 (S-042, T09-01)
+                        .requestMatchers(HttpMethod.DELETE, RECEIPT_MENU_APIS).hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(errorHandler)

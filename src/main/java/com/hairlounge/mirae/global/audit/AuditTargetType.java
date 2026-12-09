@@ -14,5 +14,7 @@ public enum AuditTargetType {
     /** 재고 — 대상 ID 는 옵션 ID (T08-01b) */
     INVENTORY,
     AUDIT_LOG,
-    LOGIN_HISTORY
+    LOGIN_HISTORY,
+    /** 수금 (T09-01 — V8 에서 CHECK 추가) */
+    RECEIPT
 }

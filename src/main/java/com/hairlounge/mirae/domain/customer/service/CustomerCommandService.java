@@ -9,6 +9,7 @@ import com.hairlounge.mirae.domain.customer.mapper.CustomerInsertParam;
 import com.hairlounge.mirae.domain.customer.mapper.CustomerMapper;
 import com.hairlounge.mirae.domain.customer.mapper.CustomerRow;
 import com.hairlounge.mirae.domain.customer.mapper.CustomerValues;
+import com.hairlounge.mirae.domain.receivable.service.ReceiptQueryService;
 import com.hairlounge.mirae.domain.sales.service.SalesOrderQueryService;
 import com.hairlounge.mirae.global.audit.AuditAction;
 import com.hairlounge.mirae.global.audit.AuditChanges;
@@ -44,7 +45,8 @@ import java.time.OffsetDateTime;
  *   <li>수정은 전체 수정(PUT) — 코드·상태는 바꾸지 않는다. 로그인 사용자 누구나</li>
  *   <li>상태 변경(비활성/활성)·삭제는 관리자. 없거나 삭제된 거래처는 404 {@code CUSTOMER_NOT_FOUND}</li>
  *   <li>삭제는 논리 삭제 — 코드는 남아 다시 쓰이지 않고, 사업자번호는 다른 거래처가 다시 쓸 수 있다.
- *       판매 이력(임시 저장·취소 포함)이 있으면 삭제 불가 409 {@code CUSTOMER_HAS_ORDERS} — 비활성을 권한다 (T06-02)</li>
+ *       판매 이력(임시 저장·취소 포함)이 있으면 삭제 불가 409 {@code CUSTOMER_HAS_ORDERS} — 비활성을 권한다 (T06-02).
+ *       수금 기록(삭제되지 않은 것)이 있어도 409 {@code CUSTOMER_HAS_RECEIPTS} (T09-01)</li>
  * </ul>
  *
  * <p><b>감사 로그</b> (T08-01b, 규칙: docs/menus/M09-system.md 1.1): 등록·수정·상태 변경·삭제를 업무와 같은 트랜잭션으로
@@ -67,14 +69,17 @@ public class CustomerCommandService {
     private final CustomerMapper customerMapper;
     private final CustomerQueryService queryService;
     private final SalesOrderQueryService salesOrderQueryService;
+    private final ReceiptQueryService receiptQueryService;
     private final AuditLogger auditLogger;
     private final Clock clock;
 
     public CustomerCommandService(CustomerMapper customerMapper, CustomerQueryService queryService,
-                                  SalesOrderQueryService salesOrderQueryService, AuditLogger auditLogger, Clock clock) {
+                                  SalesOrderQueryService salesOrderQueryService, ReceiptQueryService receiptQueryService,
+                                  AuditLogger auditLogger, Clock clock) {
         this.customerMapper = customerMapper;
         this.queryService = queryService;
         this.salesOrderQueryService = salesOrderQueryService;
+        this.receiptQueryService = receiptQueryService;
         this.auditLogger = auditLogger;
         this.clock = clock;
     }
@@ -170,12 +175,17 @@ public class CustomerCommandService {
      * 거래처를 논리 삭제한다 (관리자).
      *
      * @throws BusinessException 404 {@code CUSTOMER_NOT_FOUND} / 409 {@code CUSTOMER_HAS_ORDERS} 판매 이력 있음
+     *                           / 409 {@code CUSTOMER_HAS_RECEIPTS} 수금 기록 있음 (T09-01)
      */
     public void delete(long actorId, long customerId) {
         // 판매 이력이 있는 거래처는 지우지 않는다 — 판매·명세서가 거래처를 가리키므로 비활성으로 거래만 멈춘다 (T06-02)
         // 판매 테이블은 판매 도메인 서비스로 확인한다 (다른 도메인 Mapper 를 직접 쓰지 않는다)
         if (salesOrderQueryService.existsByCustomer(customerId)) {
             throw new BusinessException(ErrorCode.CUSTOMER_HAS_ORDERS);
+        }
+        // 수금 기록이 있는 거래처도 지우지 않는다 — 미수금 계산이 거래처를 가리킨다 (T09-01, 수금 도메인 서비스로 확인)
+        if (receiptQueryService.existsByCustomer(customerId)) {
+            throw new BusinessException(ErrorCode.CUSTOMER_HAS_RECEIPTS);
         }
         CustomerRow target = findCustomer(customerId);
         if (customerMapper.softDelete(customerId, now(), actorId) == 0) {

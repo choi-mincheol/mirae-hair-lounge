@@ -8,7 +8,7 @@
 com.hairlounge.mirae
 ├─ global/
 │  ├─ common/    PageRequest · PageResponse · Sort · SortColumn · SortDirection   (목록 API 공통, T02-01) · LikePattern (검색어 이스케이프, T03-02) · BusinessTime (한국 날짜·시간대, T06-01)
-│  ├─ config/    SecurityConfig(필터 체인·권한·CSRF·헤더, PRODUCT_MENU_APIS 변경=ADMIN, CUSTOMER_MENU_APIS 비활성·삭제=ADMIN, SYSTEM_MENU_APIS 전부 ADMIN) · AuthConfig(@ConfigurationProperties 등록) · CompanyConfig(회사 정보 mirae.company.* 등록)
+│  ├─ config/    SecurityConfig(필터 체인·권한·CSRF·헤더, PRODUCT_MENU_APIS 변경=ADMIN, CUSTOMER_MENU_APIS 비활성·삭제=ADMIN, RECEIPT_MENU_APIS 수금 삭제=ADMIN, SYSTEM_MENU_APIS 전부 ADMIN) · AuthConfig(@ConfigurationProperties 등록) · CompanyConfig(회사 정보 mirae.company.* 등록)
 │  │             ClockConfig(Clock 빈) · JwtConfig · RedisConfig · RedisConnectionChecker
 │  │             devdb/ LocalDevDatabaseConfig·Starter·MiraeDatabaseBootstrap (local 전용 embedded DB)
 │  ├─ audit/     AuditLogger(감사 로그 기록 — record 같은 트랜잭션 MANDATORY · recordSeparately 별도 트랜잭션) · AuditChanges(상세 만들기, 비밀 값 이름 차단)
@@ -70,6 +70,12 @@ com.hairlounge.mirae
    │   (다른 도메인 정보는 그 서비스로: CustomerQueryService.findForSale → CustomerSaleInfo, findForStatement → CustomerStatementInfo(명세서용, 대표자명 원문·조회 기록), ProductQueryService.findSaleInfo → SkuSaleInfo.
    │    반대로 거래처 삭제는 SalesOrderQueryService.existsByCustomer 로 판매 이력 확인)
    ├─ dashboard/ web/DashboardController(/dashboard 골격만 — 숫자·차트는 JS, 관리자 칸은 sec:authorize) · api/DashboardApiController(/api/v1/dashboard-summaries/current)
+   ├─ receivable/ 외상·수금 메뉴 (M08, T09-01) — 수금(receipt, 논리 삭제) + 미수금은 저장하지 않고 계산(확정 판매 - 수금)
+   │   api/ ReceivableApiController(/api/v1/receivables 현황 — 로그인) · ReceiptApiController(/api/v1/receipts 내역·한 건·등록 로그인, 삭제 ADMIN — URL 규칙 RECEIPT_MENU_APIS + @PreAuthorize)
+   │   service/ ReceivableQueryService(기준일 기본 오늘, 잔액 ≠ 0 기본) · ReceiptQueryService(내역 + 합계, existsByCustomer — 거래처 삭제 전 확인) · ReceiptCommandService(등록: 수금일 1년 전~오늘·거래중지 거래처 허용 / 삭제: 논리 삭제, 감사 로그 RECEIPT)
+   │   mapper/ ReceiptMapper(등록·검색·합계 sumAmount·한 건·논리 삭제·존재) · ReceivableMapper(WITH 판매·수금 합계 → 거래처별 잔액, search·count·totals) · ReceiptInsertParam · ReceiptSearchCondition · ReceivableSearchCondition · ReceivableTotals
+   │   domain/ ReceiptMethod(CASH·TRANSFER·CARD·ETC) · ReceiptSortColumn · ReceivableSortColumn     dto/ ReceiptCreateRequest · ReceiptResponse · ReceiptPageResponse(+amountTotal) · ReceivableResponse(음수 = 선수금) · ReceivablePageResponse(+asOf·합계 3개)
+   │   (거래처 정보는 CustomerQueryService.findForSale 로, 판매·수금 테이블은 집계 SQL 이 읽기만 한다)
    └─ system/    시스템 관리 메뉴 (M09, 관리자 전용) — 컨트롤러만, 서비스는 각 로그의 주인 쪽(감사 로그 global/audit · 접속기록 auth)
        api/AuditLogApiController(/api/v1/audit-logs — URL 규칙 SYSTEM_MENU_APIS + @PreAuthorize) — T08-02
            LoginHistoryApiController(/api/v1/login-histories, /repeated-failures — 같은 방식) — T08-02b

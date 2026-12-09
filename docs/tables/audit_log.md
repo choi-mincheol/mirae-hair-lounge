@@ -18,7 +18,7 @@
 | 2 | `user_id` | BIGINT | Y | | 행위자 사용자 ID — 시스템 작업 시 NULL (**FK 없음**) |
 | 3 | `login_id` | VARCHAR(20) | Y | | 행위자 아이디 스냅샷 (기록 시점 값 — 등록 SQL 이 `app_user` 에서 읽음) |
 | 4 | `action` | VARCHAR(30) | N | | 행위 (`AuditAction`): `CREATE`, `UPDATE`, `DELETE`, `CONFIRM`, `CANCEL`, `ADJUST`, `UNLOCK`, `RESET_PASSWORD`, `CHANGE_ROLE`, `CHANGE_PASSWORD`, `VIEW_PERSONAL_INFO`, `DOWNLOAD`, `PURGE_LOG` |
-| 5 | `target_type` | VARCHAR(30) | N | | 대상 종류 (`AuditTargetType`): `USER`, `CUSTOMER`, `SALES_ORDER`, `PRODUCT_CATEGORY`, `PRODUCT`, `PRODUCT_SKU`, `INVENTORY`, `AUDIT_LOG`, `LOGIN_HISTORY` |
+| 5 | `target_type` | VARCHAR(30) | N | | 대상 종류 (`AuditTargetType`): `USER`, `CUSTOMER`, `SALES_ORDER`, `PRODUCT_CATEGORY`, `PRODUCT`, `PRODUCT_SKU`, `INVENTORY`, `AUDIT_LOG`, `LOGIN_HISTORY`, `RECEIPT`(수금, V8) |
 | 6 | `target_id` | BIGINT | Y | | 대상 ID |
 | 7 | `detail` | JSONB | Y | | 상세 (JSON 객체) — 예: `{"target": {"code": "SO-20261208-0001"}, "changes": {"role": {"before": "USER", "after": "ADMIN"}}}` |
 | 8 | `client_ip` | VARCHAR(45) | Y | | 요청 IP (`getRemoteAddr()`, 요청 밖 작업은 NULL) |
@@ -32,7 +32,7 @@
 |---|---|---|
 | `pk_audit_log` | PK | `audit_id` |
 | `ck_audit_log_action` | CHECK | `action` 이 위 13개 중 하나 (`AuditAction` 과 같음 — `AuditLogMapperTest` 가 확인) |
-| `ck_audit_log_target_type` | CHECK | `target_type` 이 위 9개 중 하나 (`AuditTargetType` 과 같음) |
+| `ck_audit_log_target_type` | CHECK | `target_type` 이 위 10개 중 하나 (`AuditTargetType` 과 같음) — V8 에서 `RECEIPT` 추가 (아래 "V8 변경") |
 | `ck_audit_log_detail` | CHECK | `detail IS NULL OR jsonb_typeof(detail) = 'object'` |
 
 ## 인덱스
@@ -90,10 +90,20 @@ COMMENT ON COLUMN audit_log.created_at IS '발생 일시';
 REVOKE UPDATE, DELETE ON audit_log FROM mirae_app;   -- 마이그레이션에서는 ${appUser} placeholder
 ```
 
+### V8 변경 (T09-01 — 대상 종류에 수금 추가)
+위 `CREATE TABLE` 은 V7 원문이다 (`TableDocsCoverageTest` 가 마이그레이션의 CREATE 문과 비교). V8 이 대상 종류 CHECK 만 바꿨다 — 기존 행·권한은 그대로.
+```sql
+ALTER TABLE audit_log DROP CONSTRAINT ck_audit_log_target_type;
+ALTER TABLE audit_log ADD CONSTRAINT ck_audit_log_target_type
+    CHECK (target_type IN ('USER', 'CUSTOMER', 'SALES_ORDER', 'PRODUCT_CATEGORY', 'PRODUCT', 'PRODUCT_SKU',
+                           'INVENTORY', 'AUDIT_LOG', 'LOGIN_HISTORY', 'RECEIPT'));
+```
+
 ## 변경 이력
 | 일자 | 마이그레이션 | Task | 내용 |
 |---|---|---|---|
 | 2026-12-08 | V7 | T08-01 | 최초 생성 |
+| 2026-12-09 | V8 | T09-01 | 대상 종류 CHECK 에 `RECEIPT`(수금) 추가 |
 
 ## 기록 규칙 (T08-01 1부·T08-01b 2부 — 상세: `../menus/M09-system.md` 1.1)
 | 상황 | action | target_type | 트랜잭션 |
@@ -108,6 +118,7 @@ REVOKE UPDATE, DELETE ON audit_log FROM mirae_app;   -- 마이그레이션에서
 | 옵션 추가 / 수정·판매상태 / 삭제 (T08-01b) | `CREATE` / `UPDATE` / `DELETE` | `PRODUCT_SKU` | 같은 트랜잭션 |
 | 거래처 등록 / 수정·상태 변경 / 삭제 (T08-01b) | `CREATE` / `UPDATE` / `DELETE` | `CUSTOMER` | 같은 트랜잭션 (대표자명·휴대폰 마스킹) |
 | 재고 입고 / 조정(증가·감소) (T08-01b) | `CREATE` / `ADJUST` | `INVENTORY` (target_id = 옵션 ID) | 같은 트랜잭션 (재고 이력과 함께) |
+| 수금 등록 / 삭제 (T09-01) | `CREATE` / `DELETE` | `RECEIPT` | 같은 트랜잭션 (거래처 코드·상호, 수금일·금액·방법, 메모는 `hasMemo` 만) |
 
 - 같은 트랜잭션: 기록이 실패하면 업무도 취소, 업무가 실패하면 기록도 없음 — 기록 없는 변경이 생기지 않는다
 - 비밀번호·해시·토큰은 detail 에 넣지 않는다 (`AuditChanges` 가 그런 이름의 항목을 거부)

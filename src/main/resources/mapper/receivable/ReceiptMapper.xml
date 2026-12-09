@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    수금(receipt) SQL — T09-01 (명세: docs/tables/receipt.md, 설계: docs/menus/M08-receivable.md)
+    - 바인딩은 #{} 만 사용한다. 정렬 컬럼은 ReceiptSortColumn enum 을 <choose> 로 바꾼다 (${} 금지 — SQL Injection 방지).
+    - 삭제된(is_deleted) 수금은 조회·합계·존재 확인에서 모두 뺀다. 수정 SQL 은 없다 (정정은 삭제 후 재등록).
+-->
+<mapper namespace="com.hairlounge.mirae.domain.receivable.mapper.ReceiptMapper">
+
+    <!-- 등록: 수정 일시·수정자는 등록 값과 같게 -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="receiptId" keyColumn="receipt_id">
+        INSERT INTO receipt (customer_id, receipt_date, amount, method, memo, created_at, created_by, updated_at, updated_by)
+        VALUES (#{customerId}, #{receiptDate}, #{amount}, #{method}, #{memo}, #{createdAt}, #{createdBy}, #{createdAt}, #{createdBy})
+    </insert>
+
+    <!--
+        내역 검색 조건 (F-RCV-03)
+        - 검색어: 상호·거래처 코드 부분 일치 (대소문자 무시). 이스케이프는 서비스에서 마침
+        - 수금일 기간: DATE 그대로 [from, to] (둘 다 포함) / 거래처·방법: 정확히 일치
+        - record 조건은 <if test> 에서 메서드 호출 형태로 읽는다 (S-012)
+    -->
+    <sql id="searchFrom">
+          FROM receipt r
+          JOIN customer c ON c.customer_id = r.customer_id
+         WHERE r.is_deleted = FALSE
+        <if test="cond.keywordPattern() != null">
+           AND (c.salon_name ILIKE '%' || #{cond.keywordPattern} || '%' ESCAPE '\'
+                OR c.customer_code ILIKE '%' || #{cond.keywordPattern} || '%' ESCAPE '\')
+        </if>
+        <if test="cond.customerId() != null">
+           AND r.customer_id = #{cond.customerId}
+        </if>
+        <if test="cond.method() != null">
+           AND r.method = #{cond.method}
+        </if>
+        <if test="cond.fromDate() != null">
+           AND r.receipt_date &gt;= #{cond.fromDate}
+        </if>
+        <if test="cond.toDate() != null">
+           AND r.receipt_date &lt;= #{cond.toDate}
+        </if>
+    </sql>
+
+    <!-- 한 줄에 필요한 칼럼 — 등록자 이름은 사용자 테이블 조인 (사용자는 물리 삭제하지 않음) -->
+    <sql id="columns">
+        r.receipt_id, r.customer_id, c.customer_code, c.salon_name, r.receipt_date, r.amount, r.method, r.memo,
+        (SELECT u.user_name FROM app_user u WHERE u.user_id = r.created_by) AS created_by_name, r.created_at
+    </sql>
+
+    <!-- 내역 한 페이지 — 같은 값이면 최근 등록(receipt_id 큰 것) 먼저 -->
+    <select id="search" resultType="com.hairlounge.mirae.domain.receivable.dto.ReceiptResponse">
+        SELECT <include refid="columns"/>
+        <include refid="searchFrom"/>
+         ORDER BY
+        <choose>
+            <when test="sort.column().name() == 'AMOUNT'">r.amount</when>
+            <otherwise>r.receipt_date</otherwise>
+        </choose>
+        <choose>
+            <when test="sort.direction().name() == 'DESC'">DESC</when>
+            <otherwise>ASC</otherwise>
+        </choose>
+         , r.receipt_id DESC
+         LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT count(*)
+        <include refid="searchFrom"/>
+    </select>
+
+    <!-- 조건 전체 수금 합계 (페이지와 무관) -->
+    <select id="sumAmount" resultType="java.math.BigDecimal">
+        SELECT COALESCE(sum(r.amount), 0)
+        <include refid="searchFrom"/>
+    </select>
+
+    <!-- 삭제되지 않은 수금 한 건 (등록 응답·삭제 전 확인·Location 대상) -->
+    <select id="findById" resultType="com.hairlounge.mirae.domain.receivable.dto.ReceiptResponse">
+        SELECT <include refid="columns"/>
+          FROM receipt r
+          JOIN customer c ON c.customer_id = r.customer_id
+         WHERE r.receipt_id = #{receiptId}
+           AND r.is_deleted = FALSE
+    </select>
+
+    <!-- 논리 삭제 — 이미 삭제된 수금은 0행 (동시에 두 번 지워도 한 번만 바뀐다) -->
+    <update id="softDelete">
+        UPDATE receipt
+           SET is_deleted = TRUE,
+               deleted_at = #{now},
+               deleted_by = #{deletedBy},
+               updated_at = #{now},
+               updated_by = #{deletedBy}
+         WHERE receipt_id = #{receiptId}
+           AND is_deleted = FALSE
+    </update>
+
+    <select id="existsByCustomer" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM receipt WHERE customer_id = #{customerId} AND is_deleted = FALSE)
+    </select>
+</mapper>

@@ -22,12 +22,12 @@
 |---|---|
 | `config/TemplateSecurityRulesTest` | 템플릿의 인라인 `<script>`·`<style>`·`style=`·`on*=`·`th:utext`·외부 스크립트, JS 의 `innerHTML`·`eval` 등 (CSP·XSS) |
 | `config/TableDocsCoverageTest` | 마이그레이션에 있는 테이블의 `docs/tables/{테이블}.md` 누락·DDL 불일치 |
-| `global/security/SecurityRulesIntegrationTest` | URL 권한(비로그인 401, 관리자 경로 403, 본인 정보 경로 허용, 상품 메뉴 변경 요청 ADMIN — 컨트롤러가 없어도 403, 거래처 비활성·삭제 ADMIN, 감사 로그·접속기록 API ADMIN — 입력이 틀려도 403) |
+| `global/security/SecurityRulesIntegrationTest` | URL 권한(비로그인 401, 관리자 경로 403, 본인 정보 경로 허용, 상품 메뉴 변경 요청 ADMIN — 컨트롤러가 없어도 403, 거래처 비활성·삭제 ADMIN, 감사 로그·접속기록 API ADMIN — 입력이 틀려도 403, 수금 삭제 ADMIN) |
 | `global/config/SecurityHeadersTest` | 화면·API 오류·정적 파일 응답의 보안 헤더(CSP 등) |
 | `global/security/CsrfRealServerIntegrationTest` | **실제 서버**에서 CSRF 쿠키·토큰 흐름 (로그인, 로그인 후 화면 → 조회 → 변경 요청) |
 | `global/error/*Test` | ProblemDetail 형식(`code`·`timestamp`·`errors` 최상위), 오류 코드의 제목·문구·`type` 규칙, `/error` 응답 |
 | `config/EnvFileEncodingTest`, `ProdLoggingPropertiesTest`, `RedisPropertiesTest`, `DevLoginPropertiesTest` | 설정 키·인코딩·운영 로그·제거된 개발 계정이 되살아나지 않음 |
-| `support/db/FlywayMigrationTest`, `user/mapper/UserSchemaTest`, `product/mapper/ProductSchemaTest`, `customer/mapper/CustomerSchemaTest`, `inventory/mapper/InventorySchemaTest`, `sales/mapper/SalesSchemaTest`, `global/audit/AuditSchemaTest` | 마이그레이션 적용, 제약·권한(공급가액+세액=합계·확정/취소 일시, 로그 테이블·재고 원장·감사 로그 수정·삭제 불가, 감사 로그 행위·대상 enum ↔ CHECK, 재고 음수 불가, 기존 옵션 재고 행 채움, 옵션명 중복·코드 재사용 금지, 번호 숫자만·사업자번호 부분 유일 등) |
+| `support/db/FlywayMigrationTest`, `user/mapper/UserSchemaTest`, `product/mapper/ProductSchemaTest`, `customer/mapper/CustomerSchemaTest`, `inventory/mapper/InventorySchemaTest`, `sales/mapper/SalesSchemaTest`, `global/audit/AuditSchemaTest`, `receivable/mapper/ReceiptSchemaTest` | 마이그레이션 적용, 제약·권한(공급가액+세액=합계·확정/취소 일시, 로그 테이블·재고 원장·감사 로그 수정·삭제 불가, 감사 로그 행위·대상 enum ↔ CHECK, 수금 금액 > 0·방법 enum ↔ CHECK, 재고 음수 불가, 기존 옵션 재고 행 채움, 옵션명 중복·코드 재사용 금지, 번호 숫자만·사업자번호 부분 유일 등) |
 | `config/HarnessDocsTest` | **하네스 문서 ↔ 코드 불일치**: 깨진 링크·`@` 자동 로드 경로, 지침의 파일·클래스·메서드 이름, 함정 번호(`S-`/`P-`), 범용·스택 층의 프로젝트 정보, 자동 로드 파일 길이(60줄), 스택 팩 원본과 동기화. 프로젝트 값은 `.claude/project/harness-check.properties` (외부 라이브러리 클래스는 `refs.external` 에) |
 
 ## 3. 빌드 전제

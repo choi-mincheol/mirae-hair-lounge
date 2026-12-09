@@ -25,6 +25,7 @@
 | 11 | `sales_order` | 판매 | 판매 | V6 | T06-01 | [sales_order.md](sales_order.md) |
 | 12 | `sales_order_item` | 판매 품목 | 판매 | V6 | T06-01 | [sales_order_item.md](sales_order_item.md) |
 | 13 | `audit_log` | 감사 로그 (로그, 앱 수정·삭제 불가) | 로그 | V7 | T08-01 | [audit_log.md](audit_log.md) |
+| 14 | `receipt` | 수금 (미수금은 계산) | 수금 | V8 | T09-01 | [receipt.md](receipt.md) |
 
 ## 공통 규칙 (상세: `../08-table-spec.md` 0장)
 

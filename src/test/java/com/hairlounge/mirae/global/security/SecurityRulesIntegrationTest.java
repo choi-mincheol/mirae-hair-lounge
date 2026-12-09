@@ -273,6 +273,26 @@ class SecurityRulesIntegrationTest {
     }
 
     @Test
+    @DisplayName("수금 API(T09-01): 일반 사용자 삭제(DELETE)는 ID 형식이 틀려도 URL 규칙 단계에서 403 (S-042), 등록·조회는 규칙 통과 / 관리자 삭제는 규칙 통과(없는 수금 404)")
+    void receiptDeleteRequiresAdmin() throws Exception {
+        Cookie user = tokenFor(UserRole.USER);
+        mockMvc.perform(request(HttpMethod.DELETE, "/api/v1/receipts/1").with(csrf()).cookie(user))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+        mockMvc.perform(request(HttpMethod.DELETE, "/api/v1/receipts/abc").with(csrf()).cookie(user))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/receipts").with(csrf()).cookie(user)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+        mockMvc.perform(get("/api/v1/receivables").param("asOf", "bad-date").cookie(user)).andExpect(status().isBadRequest());
+
+        mockMvc.perform(request(HttpMethod.DELETE, "/api/v1/receipts/" + Long.MAX_VALUE).with(csrf()).cookie(tokenFor(UserRole.ADMIN)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RECEIPT_NOT_FOUND"));
+    }
+
+    @Test
     @DisplayName("감사 로그 API(T08-02): 일반 사용자는 날짜 형식이 틀려도 URL 규칙 단계에서 403 (@PreAuthorize 만이면 400 — S-042), 관리자는 같은 요청이 400·정상 요청 200")
     void auditLogApiRequiresAdmin() throws Exception {
         Cookie user = tokenFor(UserRole.USER);

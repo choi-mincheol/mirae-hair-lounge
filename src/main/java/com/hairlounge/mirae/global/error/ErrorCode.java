@@ -74,6 +74,8 @@ public enum ErrorCode {
     INVENTORY_NOT_FOUND(HttpStatus.NOT_FOUND, "재고 없음", "요청한 옵션의 재고를 찾을 수 없습니다."),
     /** 없는 판매 (T06-02) — DRAFT 를 삭제한 뒤에도 404 */
     SALES_ORDER_NOT_FOUND(HttpStatus.NOT_FOUND, "판매 없음", "요청한 판매를 찾을 수 없습니다."),
+    /** 수금이 없거나 이미 삭제됨 (T09-01) */
+    RECEIPT_NOT_FOUND(HttpStatus.NOT_FOUND, "수금 없음", "요청한 수금을 찾을 수 없습니다. 이미 삭제되었을 수 있습니다."),
     /** URL 은 있으나 지원하지 않는 HTTP 메서드로 요청한 경우 (예: 조회 전용 URL 에 DELETE) */
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "지원하지 않는 요청 방식", "지원하지 않는 요청 방식입니다."),
     /** 지원하지 않는 Content-Type 으로 본문을 보낸 경우 (예: JSON API 에 form 데이터 전송) */
@@ -123,6 +125,8 @@ public enum ErrorCode {
     INVALID_ORDER_STATUS(HttpStatus.CONFLICT, "처리할 수 없는 판매 상태", "지금 판매 상태에서는 할 수 없는 작업입니다. 판매 상태를 확인해 주세요."),
     /** 판매 이력이 있는 거래처 삭제 (T06-02, F-CUS-04) — 임시 저장·취소 건도 이력으로 본다. 비활성을 권한다 */
     CUSTOMER_HAS_ORDERS(HttpStatus.CONFLICT, "판매 이력 있음", "판매 이력이 있는 거래처는 삭제할 수 없습니다. 거래를 멈추려면 비활성으로 바꿔 주세요."),
+    /** 수금 기록(삭제되지 않은 것)이 있는 거래처 삭제 (T09-01) — 미수금 계산이 거래처를 가리키므로 비활성을 권한다 */
+    CUSTOMER_HAS_RECEIPTS(HttpStatus.CONFLICT, "수금 기록 있음", "수금 기록이 있는 거래처는 삭제할 수 없습니다. 거래를 멈추려면 비활성으로 바꿔 주세요."),
     /** 현재고보다 많이 줄이려 함 (T05-02 조정 감소, T06 판매 확정) — 실제 문구에는 현재고를 담는다 */
     INSUFFICIENT_STOCK(HttpStatus.CONFLICT, "재고 부족", "현재고보다 많이 줄일 수 없습니다. 재고를 확인해 주세요."),
 

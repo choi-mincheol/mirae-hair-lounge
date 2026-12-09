@@ -115,13 +115,14 @@ GET /api/v1/products?keyword=파마&categoryId=1&status=ON_SALE&page=0&size=20&s
 | GET | `/dashboard-summaries/current` | 기준일 `baseDate`, 오늘·이번 달·전월 같은 기간 매출과 건수(확정 판매, 판매일 기준), 미확정 판매 수 `draftCount`, 재고 부족 수 `lowStockCount`(재고 화면 미달 필터와 같은 기준). **관리자만** 잠긴 계정 `lockedUserCount`·90일 미접속 `inactiveUserCount` (일반 사용자 응답에는 칸 없음) — T07-01 | 200 | 로그인 |
 | GET | `/sales-statistics?from=&to=&groupBy=day\|product\|customer&limit=` | 매출 통계 `[{key, label, amount, count}]` — 확정 판매만. 기간 비우면 이번 달 1일~오늘, 한쪽만·시작일>종료일·1년 초과 400. `day` 는 판매 없는 날 0, `product`(옵션 합산)·`customer` 는 매출 큰 순 상위 `limit`(기본 5, 1~100). 허용 외 `groupBy` 400 — T07-01 | 200 | 로그인 |
 
-### 미수금 / 수금 (M08, 추천)
+### 미수금 / 수금 (M08 — T09-01)
 | 메서드 | URI | 설명 | 성공 | 권한 |
 |---|---|---|---|---|
-| GET | `/receivables` | 거래처별 미수금 현황 | 200 | 로그인 |
-| GET | `/receipts` | 수금 내역 | 200 | 로그인 |
-| POST | `/receipts` | 수금 등록 | 201 | 로그인 |
-| DELETE | `/receipts/{receiptId}` | 수금 삭제(오입력 정정) | 204 | ADMIN |
+| GET | `/receivables?asOf=&keyword=&onlyOutstanding=&page=&size=&sort=` | 거래처별 미수금 현황 — 공통 페이지 응답 + `asOf`(적용 기준일, 없으면 오늘)·`salesTotal`·`receiptTotal`·`outstandingTotal`(조건 전체). 한 줄 `{customerId, customerCode, salonName, status, salesTotal, receiptTotal, outstanding(음수 = 선수금), lastReceiptDate}`. 잔액 = 기준일까지의 확정 판매 합계 - 기준일까지의 수금 합계 (취소 판매·삭제 수금은 날짜와 상관없이 제외). 판매나 수금이 있는 거래처만, `onlyOutstanding`(기본 true) 이면 잔액 ≠ 0 만. 정렬 `outstanding`(기본, 큰 순)·`salesTotal`·`lastReceiptDate`(수금 없는 거래처 맨 뒤)·`salonName` | 200 | 로그인 |
+| GET | `/receipts?keyword=&customerId=&method=&from=&to=&page=&size=&sort=` | 수금 내역 — 공통 페이지 응답 + `amountTotal`(조건 전체). 한 줄 `{receiptId, customerId, customerCode, salonName, receiptDate, amount, method, memo, createdByName, createdAt}`. 삭제된 수금 제외, 시작일>종료일·1년 초과 400, 정렬 `receiptDate`(기본 최신순)·`amount` | 200 | 로그인 |
+| GET | `/receipts/{receiptId}` | 수금 한 건 (등록 응답 Location 대상) — 없거나 삭제됨 404 `RECEIPT_NOT_FOUND` | 200 | 로그인 |
+| POST | `/receipts` | 수금 등록 — 본문 `customerId`·`receiptDate`(1년 전~오늘, 밖이면 400)·`amount`(1~999,999,999,999 원 단위 정수)·`method`(`CASH`·`TRANSFER`·`CARD`·`ETC`)·`memo`(200자, 금융정보 금지). 삭제된 거래처 404, 거래중지 거래처 가능, 미수금보다 많아도 가능(선수금). 감사 로그 `CREATE · RECEIPT` | 201 + Location | 로그인 |
+| DELETE | `/receipts/{receiptId}` | 수금 삭제(오입력 정정 — 논리 삭제, 수정 API 없음). 없거나 이미 삭제됨 404. 감사 로그 `DELETE · RECEIPT`. URL 규칙으로도 ADMIN (일반 사용자는 ID 형식이 틀려도 403) | 204 | ADMIN |
 
 ### 시스템 (M09)
 | 메서드 | URI | 설명 | 성공 | 권한 |

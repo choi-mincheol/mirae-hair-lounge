@@ -12,6 +12,7 @@ import com.hairlounge.mirae.domain.customer.mapper.CustomerInsertParam;
 import com.hairlounge.mirae.domain.customer.mapper.CustomerMapper;
 import com.hairlounge.mirae.domain.customer.mapper.CustomerRow;
 import com.hairlounge.mirae.domain.customer.mapper.CustomerValues;
+import com.hairlounge.mirae.domain.receivable.service.ReceiptQueryService;
 import com.hairlounge.mirae.domain.sales.service.SalesOrderQueryService;
 import com.hairlounge.mirae.global.audit.AuditTargetType;
 import com.hairlounge.mirae.global.error.BusinessException;
@@ -41,8 +42,8 @@ import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verify;
 
 /**
  * {@link CustomerCommandService} 단위 테스트. (T04-01 등록, T04-02 수정·상태 변경·삭제 — Mapper 는 Mock, 고정 시계,
@@ -58,10 +59,12 @@ class CustomerCommandServiceTest {
     private final CustomerMapper mapper = mock(CustomerMapper.class);
     /** 판매 이력 확인 (T06-02) — Mock 기본값 false = 판매 이력 없음 */
     private final SalesOrderQueryService salesOrderQueryService = mock(SalesOrderQueryService.class);
+    /** 수금 기록 확인 (T09-01) — Mock 기본값 false = 수금 기록 없음 */
+    private final ReceiptQueryService receiptQueryService = mock(ReceiptQueryService.class);
     /** 변경 감사 로그 (T08-01b) — 조회 서비스의 원문 조회 기록과는 다른 Mock */
     private final AuditLogger auditLogger = mock(AuditLogger.class);
     private final CustomerCommandService service = new CustomerCommandService(mapper, new CustomerQueryService(mapper, mock(AuditLogger.class)),
-            salesOrderQueryService, auditLogger, Clock.fixed(NOW, ZoneOffset.UTC));
+            salesOrderQueryService, receiptQueryService, auditLogger, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     @DisplayName("등록: 코드 C-0001 채번, 공백 제거·빈 값 null, 전화·사업자번호는 숫자만 저장, 등록자 기록, 응답 휴대폰은 마스킹")
@@ -272,6 +275,21 @@ class CustomerCommandServiceTest {
                     assertThat(e.getMessage()).contains("비활성으로 바꿔 주세요");
                 });
         verify(mapper, never()).softDelete(anyLong(), any(), anyLong());
+    }
+
+    @Test
+    @DisplayName("삭제: 수금 기록(삭제되지 않은 것)이 있으면 409 CUSTOMER_HAS_RECEIPTS — 지우지 않고 감사 로그도 없음 (T09-01)")
+    void deleteRejectedWhenCustomerHasReceipts() {
+        given(mapper.findById(10L)).willReturn(Optional.of(row(10L, "C-0001", null)));
+        given(receiptQueryService.existsByCustomer(10L)).willReturn(true);
+
+        assertThatThrownBy(() -> service.delete(ACTOR, 10L))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.CUSTOMER_HAS_RECEIPTS);
+                    assertThat(e.getMessage()).contains("비활성으로 바꿔 주세요");
+                });
+        verify(mapper, never()).softDelete(anyLong(), any(), anyLong());
+        verifyNoInteractions(auditLogger);
     }
 
     // ===== 감사 로그 (T08-01b) =====

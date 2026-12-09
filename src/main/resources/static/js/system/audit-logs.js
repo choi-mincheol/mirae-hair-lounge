@@ -22,7 +22,7 @@
     };
     const TARGET_LABEL = {
         USER: '사용자', CUSTOMER: '거래처', SALES_ORDER: '판매', PRODUCT_CATEGORY: '카테고리', PRODUCT: '상품',
-        PRODUCT_SKU: '옵션', INVENTORY: '재고', AUDIT_LOG: '감사 로그', LOGIN_HISTORY: '접속기록'
+        PRODUCT_SKU: '옵션', INVENTORY: '재고', AUDIT_LOG: '감사 로그', LOGIN_HISTORY: '접속기록', RECEIPT: '수금'
     };
     /** 상세 항목 이름 → 한글 */
     const FIELD_LABEL = {
@@ -39,7 +39,9 @@
         zipCode: '우편번호', address: '주소', addressDetail: '상세 주소', region: '지역',
         // T08-01b — 재고
         quantity: '재고', txnType: '유형', changeQuantity: '수량', reasonCode: '사유', supplierName: '매입처',
-        txnId: '재고 이력 번호', hasMemo: '메모 있음'
+        txnId: '재고 이력 번호', hasMemo: '메모 있음',
+        // T09-01 — 수금
+        receiptDate: '수금일', amount: '금액', method: '방법'
     };
     /** 상세 값(코드) → 한글 */
     const VALUE_LABEL = {
@@ -50,7 +52,9 @@
         INACTIVE: '비활성', ON_SALE: '판매중', STOPPED: '판매중지',
         EA: '개', BOTTLE: '병', BOX: '박스', SET: '세트',
         INBOUND: '입고', ADJUST_IN: '조정 증가', ADJUST_OUT: '조정 감소',
-        DAMAGED: '파손', LOST: '분실', EXPIRED: '유통기한 폐기', STOCKTAKE: '실사 차이', SAMPLE: '샘플 증정', ETC: '기타'
+        DAMAGED: '파손', LOST: '분실', EXPIRED: '유통기한 폐기', STOCKTAKE: '실사 차이', SAMPLE: '샘플 증정', ETC: '기타',
+        // T09-01 — 수금 방법 (ETC 기타는 위와 같은 문구)
+        CASH: '현금', TRANSFER: '계좌이체', CARD: '카드'
     };
     /** 목록의 "대상" 칸에 먼저 보여 줄 식별 정보 (앞에서부터 있는 것) */
     const TARGET_KEYS = ['orderNo', 'loginId', 'customerCode', 'skuCode', 'productCode', 'categoryCode'];
@@ -125,7 +129,7 @@
         return log.targetId != null ? `${type} #${log.targetId}` : type;
     }
 
-    /** 내용 칸: 바뀐 항목 "역할 일반→관리자 · 메모 변경" / 열람 항목 / 취소 사유 */
+    /** 내용 칸: 바뀐 항목 "역할 일반→관리자 · 메모 변경" / 열람 항목 / 취소 사유 / 수금 "2026-12-09 50,000원 현금" */
     function summary(detail) {
         if (!detail) {
             return '-';
@@ -145,6 +149,10 @@
         }
         if (detail.cancelReason) {
             parts.push('사유: ' + detail.cancelReason);
+        }
+        // 수금 등록·삭제 (T09-01): 바뀐 항목이 없으므로 수금일·금액·방법을 보여 준다
+        if (detail.receiptDate && detail.amount != null) {
+            parts.push(`${detail.receiptDate} ${formatValue('amount', detail.amount)}원 ${formatValue('method', detail.method)}`);
         }
         return parts.length ? parts.join(' · ') : '-';
     }

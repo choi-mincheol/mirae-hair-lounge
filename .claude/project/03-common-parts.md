@@ -31,7 +31,7 @@
 - 현재 시각은 **`Clock` 빈 주입** (`OffsetDateTime.now(clock)`) — 테스트에서 고정 시계 사용. `now()` 직접 호출 금지
 - **DATE 칼럼 기간 조회**(판매일 등 업무 날짜): 시간대 변환 없이 `>= from`·`<= to` 로 그대로 비교 — 규칙(시작일 ≤ 종료일·최대 1년)만 같다 (본보기: `SalesOrderQueryService.search`). 아래 시각(TIMESTAMPTZ) 기간과 구별
 - **날짜 기간 조회**(이력·매출 등): 요청은 `yyyy-MM-dd` 날짜(`@DateTimeFormat(iso = DATE) LocalDate`), 서비스가 한국 시간(Asia/Seoul) 기준 [시작일 00:00, 종료일 다음 날 00:00) 시각 범위로 바꿔 `>=`·`<` 로 조회 — DB 는 UTC. 시작일 ≤ 종료일·최대 기간은 서비스에서 400 (본보기: `InventoryHistoryQueryService.search`). 한국 날짜·시간대는 공통 `BusinessTime`(`global/common`) — `BusinessTime.today(clock)`(오늘 한국 날짜, 판매일 범위 검사), `BusinessTime.startOf(date)`(그날 00:00) (T06-01 에 공통으로 옮김)
-- 권한: URL 규칙은 `SecurityConfig.authorizeHttpRequests` (관리자 `/admin/**`, `/api/v1/users/**`, 상품 메뉴 변경 요청 `PRODUCT_MENU_APIS`, 거래처 비활성·삭제 `CUSTOMER_MENU_APIS`, 시스템 관리(감사 로그·접속기록) 전부 `SYSTEM_MENU_APIS`). 기능별 세부 권한은 컨트롤러 `@PreAuthorize("hasRole('ADMIN')")` (이중 방어)
+- 권한: URL 규칙은 `SecurityConfig.authorizeHttpRequests` (관리자 `/admin/**`, `/api/v1/users/**`, 상품 메뉴 변경 요청 `PRODUCT_MENU_APIS`, 거래처 비활성·삭제 `CUSTOMER_MENU_APIS`, 시스템 관리(감사 로그·접속기록) 전부 `SYSTEM_MENU_APIS`, 수금 삭제 `RECEIPT_MENU_APIS`). 기능별 세부 권한은 컨트롤러 `@PreAuthorize("hasRole('ADMIN')")` (이중 방어)
   - 조회는 모두, 변경만 ADMIN 인 메뉴는 **URL 규칙(HttpMethod 별)도 꼭** 둔다 — `@PreAuthorize` 만 있으면 권한 없는 사용자가 403 대신 입력 검증 400 을 받는다 (S-042, 보안 설정 변경이라 승인 필요)
   - **같은 URL 에서 본문 값에 따라 권한이 갈리면**(입고는 모두·조정은 ADMIN): URL 규칙으로 나눌 수 없다. 본문에 `@Valid` 를 붙이지 말고 ① 권한(본문 값 확인) → ② Bean Validation 검증기(jakarta Validator 주입)로 직접 검증(400 `INVALID_INPUT` + `errors[]`) → ③ 서비스 순으로, 서비스도 권한을 한 번 더 검사 (본보기: `InventoryTransactionApiController.create`, `InventoryCommandService.record` — 2026-12-03 사용자 결정, SecurityConfig 변경 없음)
   - **관리자 전용 조회**(본문·입력값 없는 GET, 예: 매입가 기준 재고 금액): `@PreAuthorize("hasRole('ADMIN')")` + 서비스 재검사로 충분 — 입력 검증이 없어 S-042 문제가 없다 (본보기: `InventoryValuationApiController.current`, `InventoryQueryService.valuation` — 2026-12-03 사용자 결정 A안)
@@ -45,7 +45,7 @@
 - 접속기록: `LoginHistoryRecorder` (별도 트랜잭션, 실패해도 업무 계속)
 
 ## 4.1 감사 로그 (T08-01·T08-01b — 규칙 `docs/menus/M09-system.md` 1.1)
-- **적용 범위**: 사용자·비밀번호·개인정보 원문 조회·판매(1부), 카테고리·상품·옵션·거래처 변경과 재고 입고·조정(2부). 새 변경 기능(마스터 데이터·금액·재고·권한)을 만들면 **같은 task 에서 기록을 붙인다** — 대상 식별은 `identify…(코드, 이름)` 도우미, 수정은 기존 행을 먼저 읽어 전·후 비교 (본보기: `ProductCommandService.updateSku`, `CustomerCommandService.update`, `InventoryCommandService` 입고·조정)
+- **적용 범위**: 사용자·비밀번호·개인정보 원문 조회·판매(1부), 카테고리·상품·옵션·거래처 변경과 재고 입고·조정(2부), 수금 등록·삭제(T09-01 — 새 대상 종류 `RECEIPT`, V8). 새 변경 기능(마스터 데이터·금액·재고·권한)을 만들면 **같은 task 에서 기록을 붙인다** — 대상 식별은 `identify…(코드, 이름)` 도우미, 수정은 기존 행을 먼저 읽어 전·후 비교 (본보기: `ProductCommandService.updateSku`, `CustomerCommandService.update`, `InventoryCommandService` 입고·조정)
 - 중요 변경·개인정보 원문 조회는 `global/audit/AuditLogger` 로 남긴다. 상세는 **`AuditChanges` 로만** 만든다: `target`(코드·이름 — 지워져도 알아보게) · `change`(바뀐 항목만, 금액 `compareTo`) · `changeMasked`(개인정보, `Masking::phone` 등) · `changeHidden`(메모 등 자유 입력 — "바뀌었음" 만) · `value`(사유·품목 수 등). 이름에 password·hash·token·secret 이 들어가면 예외
 - **변경**: 서비스 트랜잭션 안에서 `auditLogger.record(actorId, 행위, 대상 종류, 대상 ID, 상세)` — 같은 트랜잭션(MANDATORY)이라 업무와 함께 커밋·롤백. Redis 세션 종료처럼 **되돌릴 수 없는 작업보다 먼저** 부른다 (본보기: `UserCommandService.recordUpdate`, `PasswordChangeService.changePassword`)
 - **수정**: 변경 전 값을 먼저 읽어 두고 바뀐 항목이 없으면(`hasChanges()` false) 기록하지 않는다. 한 요청은 한 줄 (본보기: `SalesOrderCommandService.update` — 상세 조회로 전·후 비교)
