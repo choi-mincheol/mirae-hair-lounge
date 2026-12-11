@@ -463,6 +463,10 @@ a.nav-link:hover { background: var(--color-sidebar-active); color: #fff; }
     padding: var(--space-4);
 }
 .toolbar .form-field { min-width: 140px; }
+/* 검색 줄의 칸 높이를 모두 같게 — 글자·날짜 칸과 고르는 칸(select)을 브라우저가 다른 높이로 그려 위 이름표가 어긋나던 것 (2026-12-11 사용자 지시 "줄 맞춰줘") */
+.toolbar .input { height: 38px; }
+/* 검색 줄 안의 체크박스(예: 안전재고 미달만·잔액 있는 거래처만) — 칸·버튼과 같은 높이에서 가운데 맞춤. 검색 줄 체크박스에는 꼭 붙인다 (ToolbarMarkupTest) */
+.toolbar-check { align-self: flex-end; min-height: 38px; }
 .toolbar .form-field:first-child { flex: 1 1 220px; }
 .toolbar-actions { display: flex; gap: var(--space-2); }
 
@@ -854,7 +858,6 @@ a.kpi-link.is-attention .kpi-value { color: var(--color-danger); }
 
 /* ---------- 24. 미수금·수금: 잔액 강조·체크 칸 — T09-01b ---------- */
 /* 검색 줄 안의 체크 칸 — 다른 칸(라벨 + 입력)과 아래쪽을 맞춘다 */
-.toolbar-check { align-self: flex-end; min-height: 38px; }
 /* 잔액: 미수금은 빨강, 선수금은 초록 (글자 "미수금"/"선수금"으로도 구분 — 색만으로 구분하지 않음) */
 .receivable-balance { white-space: nowrap; }
 .receivable-balance.is-due { color: var(--color-danger); font-weight: 600; }

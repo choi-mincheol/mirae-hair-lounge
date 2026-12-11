@@ -24,13 +24,6 @@
             </div>
         </div>
 
-        <!--/* 재고 금액 — 관리자에게만 그린다 (매입가 기준) */-->
-        <section class="card summary-card" sec:authorize="hasRole('ADMIN')" id="valuation-card" aria-live="polite">
-            <span class="summary-label">재고 금액 (매입가 기준)</span>
-            <strong class="summary-value" id="valuation-total">-</strong>
-            <span class="summary-sub" id="valuation-count"></span>
-        </section>
-
         <form id="inventory-search" class="toolbar card" novalidate>
             <div class="form-field">
                 <label for="search-keyword">검색</label>
@@ -50,7 +43,7 @@
                     <option value="quantity,asc">현재고 적은순</option>
                 </select>
             </div>
-            <label class="form-check">
+            <label class="form-check toolbar-check">
                 <input type="checkbox" id="search-below-safety">
                 안전재고 미달만
             </label>
@@ -59,6 +52,17 @@
                 <button type="button" class="btn btn-ghost" id="search-reset">초기화</button>
             </div>
         </form>
+
+        <!--/*
+          재고 금액 — 관리자에게만 그린다 (매입가 기준).
+          다른 화면과 같은 순서(머리말 → 검색 줄 → 요약 → 표)로 검색 줄 아래에 둔다 (2026-12-11 사용자 지시 — 검색 줄이 다른 화면보다 아래에 있었음).
+          검색 조건과 관계없는 전체 재고 합계라 "전체" 를 붙여 검색 결과 합계로 오해하지 않게 한다.
+        */-->
+        <section class="card summary-card" sec:authorize="hasRole('ADMIN')" id="valuation-card" aria-live="polite">
+            <span class="summary-label">전체 재고 금액 (매입가 기준)</span>
+            <strong class="summary-value" id="valuation-total">-</strong>
+            <span class="summary-sub" id="valuation-count"></span>
+        </section>
 
         <section class="card table-card">
             <table class="table inventory-table" aria-describedby="inventory-page-info">

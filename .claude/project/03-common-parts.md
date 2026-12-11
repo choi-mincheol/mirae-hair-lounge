@@ -121,5 +121,6 @@
 - 부모-자식 목록(상품-옵션): 부모 행 + [▶] 펼치기로 자식 행(`.option-row`). 펼침 상태는 JS 의 `Set` 에 두고 마지막 응답으로 다시 그린다(펼칠 때마다 재조회하지 않음). 역할별 칸(매입가)은 응답에 값이 있을 때만 그린다 (본보기: `products.js`)
 - CSS: `static/css/app.css` 의 기존 클래스 우선 — `.card`, `.btn(-primary|-secondary|-ghost|-danger|-sm)`, `.form`, `.form-field`, `.input`, `.form-error`, `.form-hint`, `.form-warning`, `.toolbar`, `.table`, `.table-card`, `.pagination`, `.tag(-success|-danger|-warning|-info|-muted)`, `.alert-warning`, `.dialog`, (T03-04) `.form-grid(-3|-full)`, `.form-section`, `.form-check`, `.form-optional`, `.col-num`·`.col-code`·`.col-muted`, `.btn-icon`, `.btn-danger-text`, `.sr-only`, `.page-header-actions`, (T05-04·T06-04) `.summary-card`, `.filter-chip`, `.detail-list`, `.ac-field`·`.ac-list`, `.row-problem`. 새 스타일은 **새 섹션 번호**로 파일 끝에 추가
 - 일회성 비밀 값(임시 비밀번호 등)은 전용 대화상자에서만 보여 주고 닫으면 지운다
+- **목록 화면 순서**: 머리말(`.page-header`) → 검색 줄(`<form class="toolbar card">`) → 요약 카드(`.summary-card`, 있으면) → 표(`.table-card`) — 검색 줄이 모든 화면에서 같은 자리에 온다. 검색 줄 체크박스는 `<label class="form-check toolbar-check">` (칸·버튼과 같은 줄). 본보기 `templates/sales/orders.html`, 가드 `ToolbarMarkupTest` (2026-12-11 사용자 지시)
 
 ---

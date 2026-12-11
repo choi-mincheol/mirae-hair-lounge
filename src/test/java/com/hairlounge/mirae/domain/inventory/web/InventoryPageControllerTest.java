@@ -80,7 +80,9 @@ class InventoryPageControllerTest {
                         containsString("<option value=\"DAMAGED\">파손</option>"),
                         containsString("<option value=\"ETC\">기타</option>"),
                         containsString("id=\"valuation-card\""),
-                        containsString("재고 금액 (매입가 기준)"),
+                        containsString("전체 재고 금액 (매입가 기준)"),
+                        // 다른 화면과 같은 순서: 머리말 → 검색 줄 → 재고 금액(요약) → 표 (2026-12-11 사용자 지시)
+                        matchesPattern("(?s).*id=\"inventory-search\".*id=\"valuation-card\".*id=\"inventory-rows\".*"),
                         matchesPattern(ACTIVE_INVENTORY_MENU))));
     }
 
