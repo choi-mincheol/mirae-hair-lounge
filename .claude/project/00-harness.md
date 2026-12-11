@@ -28,7 +28,7 @@
 | `global/error/*Test` | ProblemDetail 형식(`code`·`timestamp`·`errors` 최상위), 오류 코드의 제목·문구·`type` 규칙, `/error` 응답 |
 | `config/EnvFileEncodingTest`, `ProdLoggingPropertiesTest`, `RedisPropertiesTest`, `DevLoginPropertiesTest` | 설정 키·인코딩·운영 로그·제거된 개발 계정이 되살아나지 않음 |
 | `support/db/FlywayMigrationTest`, `user/mapper/UserSchemaTest`, `product/mapper/ProductSchemaTest`, `customer/mapper/CustomerSchemaTest`, `inventory/mapper/InventorySchemaTest`, `sales/mapper/SalesSchemaTest`, `global/audit/AuditSchemaTest`, `receivable/mapper/ReceiptSchemaTest` | 마이그레이션 적용, 제약·권한(공급가액+세액=합계·확정/취소 일시, 로그 테이블·재고 원장·감사 로그 수정·삭제 불가, 감사 로그 행위·대상 enum ↔ CHECK, 수금 금액 > 0·방법 enum ↔ CHECK, 재고 음수 불가, 기존 옵션 재고 행 채움, 옵션명 중복·코드 재사용 금지, 번호 숫자만·사업자번호 부분 유일 등) |
-| `config/HelpCoverageTest` | **사용 설명서 누락**: 좌측 메뉴 키·화면의 `sidebar('키')` 마다 `templates/help/index.html` 의 절·목차, 설명서 흐름도 SVG 존재·쓰이지 않는 SVG, 캡처 PNG 는 `captures.contains` 조건 안, 관리자 절은 관리자 블록 안 (T10-01) |
+| `config/HelpCoverageTest` | **사용 설명서 누락**: 좌측 메뉴 키·화면의 `sidebar('키')`(설명서 자신 `help` 포함)마다 `templates/help/index.html` 의 절·목차, 모든 절에 찾기용 핵심어(`data-keywords`), 설명서 흐름도 SVG 존재·쓰이지 않는 SVG, 캡처 PNG 는 `captures.contains` 조건 안, 관리자 절은 관리자 블록 안 (T10-01) |
 | `config/HarnessDocsTest` | **하네스 문서 ↔ 코드 불일치**: 깨진 링크·`@` 자동 로드 경로, 지침의 파일·클래스·메서드 이름, 함정 번호(`S-`/`P-`), 범용·스택 층의 프로젝트 정보, 자동 로드 파일 길이(60줄), 스택 팩 원본과 동기화. 프로젝트 값은 `.claude/project/harness-check.properties` (외부 라이브러리 클래스는 `refs.external` 에) |
 
 ## 3. 빌드 전제

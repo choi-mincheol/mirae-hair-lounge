@@ -24,7 +24,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <table>
  *   <tr><th>검사</th><th>막는 것</th></tr>
  *   <tr><td>좌측 메뉴 키(layout.html {@code active == '…'})·화면이 쓰는 키({@code sidebar('…')}) 마다
- *           {@code templates/help/index.html} 에 같은 id 의 절과 목차 링크</td><td>설명서에 없는 메뉴 ("이 화면 사용법" 이 빈 곳으로 감)</td></tr>
+ *           {@code templates/help/index.html} 에 같은 id 의 절과 목차 링크 — 설명서 화면 자신(help)도</td><td>설명서에 없는 메뉴 ("이 화면 사용법" 이 빈 곳으로 감)</td></tr>
+ *   <tr><td>모든 절에 찾기용 핵심어({@code data-keywords}, 비어 있지 않음)</td><td>찾기에 걸리지 않는 절 (찾기는 제목·핵심어가 맞는 절만 보인다)</td></tr>
  *   <tr><td>설명서가 가리키는 흐름도(SVG)가 실제로 있음, 그림 폴더의 SVG 는 모두 쓰임</td><td>깨진 그림, 버려진 파일</td></tr>
  *   <tr><td>캡처 그림(PNG)은 그 절의 {@code captures.contains('키')} 조건 안에서만</td><td>캡처가 없을 때 깨진 그림</td></tr>
  *   <tr><td>관리자 메뉴(admin-*) 절은 관리자 전용 블록 안</td><td>일반 사용자에게 관리자 설명 노출</td></tr>
@@ -56,7 +57,7 @@ class HelpCoverageTest {
     @DisplayName("메뉴 키마다 설명서 절(id)과 목차 링크가 있다 — 좌측 메뉴와 모든 화면의 sidebar('키')")
     void everyMenuHasSection() throws IOException {
         Set<String> keys = menuKeys();
-        assertThat(keys).as("메뉴 키를 찾지 못함 — 검사 정규식 확인").contains("dashboard", "sales", "admin-users");
+        assertThat(keys).as("메뉴 키를 찾지 못함 — 검사 정규식 확인").contains("dashboard", "sales", "admin-users", "help");
 
         List<String> missingSection = keys.stream()
                 .filter(k -> !Pattern.compile("<section\\b[^>]*\\bclass=\"[^\"]*\\bhelp-section\\b[^\"]*\"[^>]*\\bid=\"" + k + "\"").matcher(help).find())
@@ -65,6 +66,24 @@ class HelpCoverageTest {
 
         assertThat(missingSection).as("templates/help/index.html 에 <section class=\"help-section …\" id=\"키\"> 절을 더하세요").isEmpty();
         assertThat(missingToc).as("설명서 목차(#help-toc)에 <a href=\"#키\"> 를 더하세요").isEmpty();
+    }
+
+    @Test
+    @DisplayName("모든 절에 찾기용 핵심어(data-keywords)가 있다 — 찾기는 제목·핵심어가 맞는 절만 보여 준다")
+    void everySectionHasKeywords() {
+        Matcher m = Pattern.compile("<section\\b[^>]*\\bclass=\"[^\"]*\\bhelp-section\\b[^\"]*\"[^>]*>").matcher(help);
+        List<String> missing = new java.util.ArrayList<>();
+        int count = 0;
+        while (m.find()) {
+            count++;
+            String tag = m.group();
+            Matcher kw = Pattern.compile("\\bdata-keywords=\"([^\"]*)\"").matcher(tag);
+            if (!kw.find() || kw.group(1).isBlank()) {
+                missing.add(tag);
+            }
+        }
+        assertThat(count).as("설명서 절을 찾지 못함 — 검사 정규식 확인").isGreaterThan(10);
+        assertThat(missing).as("절에 data-keywords=\"그 화면에서 찾을 말, 쉼표로 구분\" 을 넣으세요").isEmpty();
     }
 
     @Test
@@ -103,7 +122,7 @@ class HelpCoverageTest {
         }
     }
 
-    /** 좌측 메뉴의 키 + 화면들이 sidebar('키') 로 넘기는 키 (도움말 자신 'help' 제외) */
+    /** 좌측 메뉴의 키 + 화면들이 sidebar('키') 로 넘기는 키 (도움말 자신 'help' 포함 — 설명서 화면의 "이 화면 사용법" 은 #help 로 간다) */
     private static Set<String> menuKeys() throws IOException {
         Set<String> keys = new TreeSet<>();
         collect(LAYOUT_KEY, Files.readString(LAYOUT, StandardCharsets.UTF_8), keys);
@@ -112,7 +131,6 @@ class HelpCoverageTest {
                 collect(SIDEBAR_CALL, Files.readString(file, StandardCharsets.UTF_8), keys);
             }
         }
-        keys.remove("help");
         return keys;
     }
 

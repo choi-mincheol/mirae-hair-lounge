@@ -17,6 +17,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.io.IOException;
+import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.allOf;
@@ -42,9 +43,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import({SecurityConfig.class, AuthConfig.class, AuthCookieWriter.class})
 class HelpPageControllerTest {
 
-    /** 좌측 메뉴 '사용 설명서' 가 활성 — 속성 순서와 관계없이 */
+    /** 좌측 메뉴 '이 화면 사용법' 이 활성이고 이 화면 자신의 절(#help, "이 설명서 사용법")로 간다 — 속성 순서와 관계없이 */
     private static final String ACTIVE_HELP_MENU =
-            "(?s).*<a(?=[^>]*is-active)(?=[^>]*aria-current=\"page\")[^>]*href=\"/help\"[^>]*>\\s*사용 설명서\\s*</a>.*";
+            "(?s).*<a(?=[^>]*is-active)(?=[^>]*aria-current=\"page\")[^>]*href=\"/help#help\"[^>]*>\\s*이 화면 사용법\\s*</a>.*";
+    /** 좌측 메뉴 링크 "이 화면 사용법" (설명서 본문 안내 문구와 구분 — nav-link 클래스) */
+    private static final Pattern MENU_HOW_TO = Pattern.compile("<a class=\"nav-link[^\"]*\"[^>]*>\\s*이 화면 사용법\\s*</a>");
 
     @MockitoBean
     private AuthSessionService authSessionService;
@@ -54,9 +57,9 @@ class HelpPageControllerTest {
 
     @Test
     @WithMockUser(roles = "USER")
-    @DisplayName("일반 사용자: 200 + 시작하기·업무 흐름·공통·업무 메뉴 절·권한 표·자주 묻는 질문, 흐름도 SVG, 검색·인쇄, 스크립트, 메뉴 활성 — 관리자 절·목차는 없음, 이 화면에서는 '이 화면 사용법' 없음")
+    @DisplayName("일반 사용자: 200 + 시작하기·업무 흐름·공통·업무 메뉴 절·권한 표·자주 묻는 질문·설명서 사용법, 흐름도 SVG, 검색·다른 절 안내·인쇄, 스크립트, 메뉴 활성 — 관리자 절·목차는 없음")
     void userSeesHelp() throws Exception {
-        mockMvc.perform(get("/help"))
+        String html = mockMvc.perform(get("/help"))
                 .andExpect(status().isOk())
                 .andExpect(view().name("help/index"))
                 .andExpect(content().string(allOf(
@@ -65,17 +68,26 @@ class HelpPageControllerTest {
                         containsString("id=\"dashboard\""), containsString("id=\"sales\""), containsString("id=\"inventory\""),
                         containsString("id=\"products\""), containsString("id=\"customers\""), containsString("id=\"receivables\""),
                         containsString("id=\"my-password\""), containsString("id=\"roles\""), containsString("id=\"faq\""),
+                        containsString("id=\"help\" data-keywords=\""), containsString("href=\"#help\""),
+                        containsString("id=\"help-more\""), containsString("id=\"help-more-links\""),
                         containsString("src=\"/images/help/flow-business.svg\""),
                         containsString("src=\"/images/help/flow-sales-status.svg\""),
                         containsString("id=\"help-search\""), containsString("id=\"help-print\""),
                         matchesPattern("(?s).*src=\"/js/common/ui\\.js\".*src=\"/js/help/help\\.js\".*"),
                         matchesPattern(ACTIVE_HELP_MENU),
-                        not(containsString(">이 화면 사용법</a>")), // 설명서 안 안내 문구에는 있지만 메뉴 링크는 없다
+                        // 상단 바 [사용 설명서] 버튼 — 설명서 화면에서도 같은 자리에
+                        containsString("<a class=\"btn btn-sm topbar-help\" href=\"/help\">"),
                         not(containsString("id=\"admin-users\"")), not(containsString("id=\"admin-audit-logs\"")),
                         not(containsString("id=\"admin-login-histories\"")), not(containsString("href=\"#admin-users\"")),
                         not(containsString("계정 점검</strong>")),
                         // 템플릿 파서 주석(내부 설명)은 내려가지 않는다
-                        not(containsString("HelpCoverageTest")))));
+                        not(containsString("HelpCoverageTest")))))
+                .andReturn().getResponse().getContentAsString();
+
+        // 좌측 메뉴 도움말은 모든 화면에서 한 줄 — 설명서 화면에서도 사라지지 않는다 (2026-12-11 사용자 제보: 화면마다 메뉴 줄이 생겼다 사라짐)
+        assertThat(MENU_HOW_TO.matcher(html).results().count()).as("좌측 메뉴 '이 화면 사용법' 은 정확히 한 줄").isEqualTo(1);
+        assertThat(html).as("좌측 메뉴에 '사용 설명서' 링크는 없다 — 설명서 전체 입구는 상단 바 버튼 하나")
+                .doesNotContainPattern("<a class=\"nav-link[^\"]*\"[^>]*>\\s*사용 설명서\\s*</a>");
     }
 
     @Test

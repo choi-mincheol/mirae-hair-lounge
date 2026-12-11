@@ -4,6 +4,9 @@
 
   - 이 파일이 설명서의 원본이다 (별도 문서 없음). [인쇄] 하면 종이·PDF 설명서가 된다 (app.css 인쇄 규칙).
   - 절(section)의 id = 좌측 메뉴 키 (layout.html sidebar 의 active 값). 다른 화면의 "이 화면 사용법" 이 /help#{키} 로 온다.
+    이 화면 자신의 키는 help — "이 설명서 사용법" 절.
+  - 절마다 data-keywords(찾기용 핵심어, 쉼표로 구분) — 찾기는 제목·핵심어가 맞는 절만 보이고 본문에만 나오는 절은 "다른 절" 링크로 (help.js).
+    절을 새로 쓰면 그 화면에서 사람들이 찾을 말(버튼 이름·업무 용어)을 핵심어로 넣는다 — HelpCoverageTest 가 빈 핵심어를 잡는다.
     새 메뉴를 만들면 같은 id 의 절과 목차 항목을 더한다 — HelpCoverageTest 가 빠진 절·목차·그림 파일을 빌드에서 잡는다.
   - 화면 그림: 실제 캡처(static/images/help/{키}.png)가 있으면 캡처, 없으면 HTML·CSS 로 단순하게 그린 모형(.mock).
     모형 안 동그라미 번호(.mock-no)는 바로 아래 표의 번호와 맞춘다.
@@ -22,7 +25,7 @@
         <div class="page-header page-header-row">
             <div>
                 <h1 class="page-title">사용 설명서</h1>
-                <p class="page-desc">처음 쓰는 분도 이 화면만 보고 하루 업무를 할 수 있게 정리했습니다. 각 화면 왼쪽 메뉴 아래 <strong>이 화면 사용법</strong> 을 누르면 그 화면 설명으로 바로 옵니다.</p>
+                <p class="page-desc">처음 쓰는 분도 이 화면만 보고 하루 업무를 할 수 있게 정리했습니다. 각 화면 왼쪽 메뉴 아래 <strong>이 화면 사용법</strong> 을 누르면 그 화면 설명으로 바로 옵니다 (<a href="#help">이 설명서 사용법</a>).</p>
             </div>
             <div class="page-header-actions no-print">
                 <button type="button" class="btn btn-secondary" id="help-print">인쇄 · PDF 저장</button>
@@ -33,7 +36,7 @@
             <!-- ===== 목차 ===== -->
             <nav class="help-toc no-print" id="help-toc" aria-label="설명서 목차">
                 <label class="sr-only" for="help-search">설명서에서 찾기</label>
-                <input type="search" id="help-search" class="input" placeholder="찾을 말 (예: 입고, 취소)" maxlength="30" autocomplete="off">
+                <input type="search" id="help-search" class="input" placeholder="찾을 말 (예: 재고 조정, 수금)" maxlength="30" autocomplete="off">
                 <p class="help-toc-group">시작하기</p>
                 <ol class="help-toc-list">
                     <li><a href="#start">처음 시작하기</a></li>
@@ -62,14 +65,17 @@
                 <ol class="help-toc-list">
                     <li><a href="#roles">누가 무엇을 할 수 있나</a></li>
                     <li><a href="#faq">자주 묻는 질문 · 오류 문구</a></li>
+                    <li><a href="#help">이 설명서 사용법</a></li>
                 </ol>
             </nav>
 
             <div class="help-content">
                 <p class="help-empty" id="help-empty" hidden>찾는 말이 들어간 설명이 없습니다. 다른 말로 찾아보세요.</p>
+                <!--/* 찾기 결과 안내 — 제목·핵심어(data-keywords)가 맞는 절만 보이고, 본문에만 그 말이 나오는 절은 여기 링크로 (help.js 가 채움) */-->
+                <p class="help-more no-print" id="help-more" hidden>이 말이 나오는 다른 절:<span class="help-more-links" id="help-more-links"></span></p>
 
                 <!-- ===================== 처음 시작하기 ===================== -->
-                <section class="help-section card" id="start">
+                <section class="help-section card" id="start" data-keywords="처음, 시작, 신규 직원, 입사, 첫날, 로그인, 임시 비밀번호, 비밀번호 규칙, 계정 잠김, 자동 로그아웃, 동시 로그인">
                     <h2 class="help-title">처음 시작하기</h2>
                     <p class="help-lead">아이디와 처음 비밀번호(임시 비밀번호)는 <strong>관리자에게 받습니다</strong>. 처음 로그인하면 비밀번호 변경 화면이 먼저 열리고, 바꾸기 전에는 다른 화면을 쓸 수 없습니다.</p>
 
@@ -99,7 +105,7 @@
                 </section>
 
                 <!-- ===================== 업무 흐름 ===================== -->
-                <section class="help-section card" id="flow">
+                <section class="help-section card" id="flow" data-keywords="업무 흐름, 업무 순서, 전체 흐름, 흐름도, 하루 업무">
                     <h2 class="help-title">한눈에 보는 업무 흐름</h2>
                     <p class="help-lead">물건이 들어와서 돈을 받기까지 여섯 단계입니다. 메뉴는 이 순서대로 쓰면 됩니다.</p>
                     <figure class="help-figure">
@@ -120,7 +126,7 @@
                 </section>
 
                 <!-- ===================== 공통 사용법 ===================== -->
-                <section class="help-section card" id="common">
+                <section class="help-section card" id="common" data-keywords="공통, 조회, 초기화, 검색 조건, 쪽 넘기기, 페이지, 정렬, 알림, 대화상자, CSV, 엑셀, 다운로드, 개인정보, 가려진 값, 원문 보기">
                     <h2 class="help-title">모든 화면 공통 사용법</h2>
                     <table class="help-table">
                         <thead><tr><th scope="col">보이는 것</th><th scope="col">쓰는 법</th></tr></thead>
@@ -137,7 +143,7 @@
                 </section>
 
                 <!-- ===================== 대시보드 ===================== -->
-                <section class="help-section card" id="dashboard">
+                <section class="help-section card" id="dashboard" data-keywords="대시보드, 첫 화면, 오늘 매출, 이번 달 매출, 미확정 판매, 재고 부족, 일별 매출, 상위 상품, 상위 거래처, 재구매, 연락할 미용실">
                     <h2 class="help-title">대시보드 <a class="help-open no-print" th:href="@{/dashboard}" href="/dashboard">화면 열기 →</a></h2>
                     <p class="help-lead">로그인하면 처음 보이는 화면입니다. 매출은 <strong>확정한 판매만</strong>, 판매일 기준으로 셉니다. 하루를 시작할 때 할 일을 여기서 확인하세요.</p>
                     <figure class="help-figure">
@@ -180,7 +186,7 @@
                 </section>
 
                 <!-- ===================== 판매 관리 ===================== -->
-                <section class="help-section card" id="sales">
+                <section class="help-section card" id="sales" data-keywords="판매, 판매 등록, 주문, 출고, 임시 저장, 확정, 판매 확정, 판매 취소, 취소, 거래명세서, 명세서 인쇄, 단가, 지난번 단가, 판매번호">
                     <h2 class="help-title">판매 관리 <a class="help-open no-print" th:href="@{/sales-orders}" href="/sales-orders">화면 열기 →</a></h2>
                     <p class="help-lead">미용실에 파는 물건을 기록합니다. 먼저 <strong>임시 저장</strong>하고, 출고할 때 <strong>확정</strong>합니다. 확정하면 재고가 줄고 매출·미수금에 들어갑니다.</p>
                     <figure class="help-figure">
@@ -229,7 +235,7 @@
                 </section>
 
                 <!-- ===================== 재고 관리 ===================== -->
-                <section class="help-section card" id="inventory">
+                <section class="help-section card" id="inventory" data-keywords="재고, 현재고, 입고, 재고 조정, 조정, 실사, 파손, 분실, 유통기한 폐기, 샘플, 안전재고, 재고 부족, 재고 이력, 잘못 입고">
                     <h2 class="help-title">재고 관리 <a class="help-open no-print" th:href="@{/inventories}" href="/inventories">화면 열기 →</a></h2>
                     <p class="help-lead">옵션(색상·호수·사이즈)마다 현재고를 봅니다. 물건을 받으면 <strong>[입고]</strong>, 실제 수량과 다르면 관리자가 <strong>[조정]</strong> 합니다.</p>
                     <figure class="help-figure">
@@ -262,7 +268,7 @@
                 </section>
 
                 <!-- ===================== 상품 관리 ===================== -->
-                <section class="help-section card" id="products">
+                <section class="help-section card" id="products" data-keywords="상품, 상품 등록, 옵션, 옵션 추가, 카테고리, 상품코드, 브랜드, 판매가, 매입가, 판매중지, 판매 재개, 상품 삭제">
                     <h2 class="help-title">상품 관리 <a class="help-open no-print" th:href="@{/products}" href="/products">화면 열기 →</a></h2>
                     <p class="help-lead">상품은 <strong>상품 + 옵션</strong> 두 단계입니다. 예) 상품 "염모제" 의 옵션 "6N · 7N · 8N". 재고와 판매는 옵션 단위로 셉니다. 등록·수정은 관리자가, 조회는 누구나 합니다.</p>
                     <figure class="help-figure">
@@ -295,7 +301,7 @@
                 </section>
 
                 <!-- ===================== 거래처 관리 ===================== -->
-                <section class="help-section card" id="customers">
+                <section class="help-section card" id="customers" data-keywords="거래처, 미용실, 거래처 등록, 사업자등록번호, 대표자, 휴대폰, 전화번호, 원문 보기, 거래중지, 비활성, 거래 재개, 거래처 삭제">
                     <h2 class="help-title">거래처 관리 <a class="help-open no-print" th:href="@{/customers}" href="/customers">화면 열기 →</a></h2>
                     <p class="help-lead">물건을 사는 미용실을 관리합니다. 등록·수정은 누구나, 거래 중지(비활성)·삭제는 관리자가 합니다.</p>
                     <figure class="help-figure">
@@ -323,7 +329,7 @@
                 </section>
 
                 <!-- ===================== 미수금 관리 ===================== -->
-                <section class="help-section card" id="receivables">
+                <section class="help-section card" id="receivables" data-keywords="미수금, 수금, 수금 등록, 수금 내역, 수금 삭제, 입금, 외상, 잔액, 선수금, 기준일">
                     <h2 class="help-title">미수금 관리 <a class="help-open no-print" th:href="@{/receivables}" href="/receivables">화면 열기 →</a></h2>
                     <p class="help-lead">외상으로 판 돈을 관리합니다. 거래처별로 <strong>확정 판매 합계에서 받은 돈(수금)을 뺀 잔액</strong>이 보입니다.</p>
                     <figure class="help-figure">
@@ -355,7 +361,7 @@
                 </section>
 
                 <!-- ===================== 비밀번호 변경 ===================== -->
-                <section class="help-section card" id="my-password">
+                <section class="help-section card" id="my-password" data-keywords="비밀번호, 비밀번호 변경, 암호, 비밀번호 잊음">
                     <h2 class="help-title">비밀번호 변경 <a class="help-open no-print" th:href="@{/my/password}" href="/my/password">화면 열기 →</a></h2>
                     <ol class="help-steps">
                         <li>현재 비밀번호를 넣습니다.</li>
@@ -367,7 +373,7 @@
 
                 <!-- ===================== 관리자 메뉴 (관리자에게만) ===================== -->
                 <th:block sec:authorize="hasRole('ADMIN')">
-                    <section class="help-section card" id="admin-users">
+                    <section class="help-section card" id="admin-users" data-keywords="사용자, 사용자 관리, 계정, 직원, 사용자 등록, 역할, 권한, 잠금 해제, 비밀번호 초기화, 비번 초기화, 퇴사, 비활성">
                         <h2 class="help-title">사용자 관리 <span class="mock-tag is-blue">관리자</span> <a class="help-open no-print" th:href="@{/admin/users}" href="/admin/users">화면 열기 →</a></h2>
                         <p class="help-lead">직원 계정을 만들고 역할·상태를 관리합니다. 계정은 지우지 않고 비활성으로 바꿉니다.</p>
                         <table class="help-table">
@@ -382,7 +388,7 @@
                         </table>
                     </section>
 
-                    <section class="help-section card" id="admin-audit-logs">
+                    <section class="help-section card" id="admin-audit-logs" data-keywords="감사 로그, 변경 기록, 변경 이력, 누가 바꿨나, 원문 조회 기록, CSV 다운로드 기록">
                         <h2 class="help-title">감사 로그 <span class="mock-tag is-blue">관리자</span> <a class="help-open no-print" th:href="@{/admin/audit-logs}" href="/admin/audit-logs">화면 열기 →</a></h2>
                         <p class="help-lead">누가 언제 무엇을 바꾸거나 개인정보 원문을 봤는지, CSV 를 내려받았는지 기록합니다. 기록은 고치거나 지울 수 없습니다.</p>
                         <ol class="help-steps">
@@ -393,7 +399,7 @@
                         <p class="help-tip">단가를 판매가와 다르게 넣은 판매, 재고 조정, 거래처 휴대폰 원문 조회처럼 확인이 필요한 일을 가끔 살펴보세요.</p>
                     </section>
 
-                    <section class="help-section card" id="admin-login-histories">
+                    <section class="help-section card" id="admin-login-histories" data-keywords="접속 기록, 로그인 기록, 로그인 실패, 반복 실패, 잠금, 토큰 재사용, 월 점검, IP">
                         <h2 class="help-title">접속 기록 <span class="mock-tag is-blue">관리자</span> <a class="help-open no-print" th:href="@{/admin/login-histories}" href="/admin/login-histories">화면 열기 →</a></h2>
                         <p class="help-lead">로그인·로그아웃·실패·잠금 기록입니다. <strong>한 달에 한 번</strong> 점검해 주세요.</p>
                         <table class="help-table">
@@ -408,7 +414,7 @@
                 </th:block>
 
                 <!-- ===================== 권한 표 ===================== -->
-                <section class="help-section card" id="roles">
+                <section class="help-section card" id="roles" data-keywords="권한, 역할, 관리자, 일반 사용자, 누가 할 수 있나, 할 수 없는 일">
                     <h2 class="help-title">누가 무엇을 할 수 있나</h2>
                     <p class="help-lead">역할은 <strong>관리자</strong> 와 <strong>일반 사용자</strong> 두 가지입니다. 할 수 없는 일의 버튼은 화면에 나오지 않습니다.</p>
                     <table class="help-table help-perm">
@@ -431,7 +437,7 @@
                 </section>
 
                 <!-- ===================== 자주 묻는 질문 ===================== -->
-                <section class="help-section card" id="faq">
+                <section class="help-section card" id="faq" data-keywords="자주 묻는 질문, 질문, 오류, 에러, 오류 문구, 빨간 알림, 안 돼요, 문제 해결">
                     <h2 class="help-title">자주 묻는 질문 · 오류 문구</h2>
                     <p class="help-lead">빨간 알림에 나온 문구로 찾아보세요.</p>
                     <dl class="help-faq">
@@ -463,6 +469,23 @@
                         <dd>판매 CSV 는 기간이 있어야 합니다. 판매일 시작·끝을 넣고 [조회] 한 뒤 다시 내려받으세요.</dd>
                     </dl>
                     <p class="help-tip">여기 없는 문제는 관리자에게 화면에 나온 문구를 그대로 알려 주세요.</p>
+                </section>
+
+                <!-- ===================== 이 설명서 사용법 (설명서 화면의 "이 화면 사용법" 이 오는 곳) ===================== -->
+                <section class="help-section card" id="help" data-keywords="설명서, 사용 설명서, 도움말, 이 화면 사용법, 찾기, 검색, 인쇄, PDF, 목차">
+                    <h2 class="help-title">이 설명서 사용법</h2>
+                    <p class="help-lead">설명서는 이 화면 하나입니다. 들어오는 길 두 가지와 찾기 · 인쇄만 알면 됩니다.</p>
+                    <table class="table help-table">
+                        <thead><tr><th>보이는 것</th><th>쓰는 법</th></tr></thead>
+                        <tbody>
+                        <tr><td><span class="mock-btn is-primary">? 사용 설명서</span> (상단 바 오른쪽)</td><td>어느 화면에서나 설명서 처음으로 옵니다.</td></tr>
+                        <tr><td><span class="mock-btn">이 화면 사용법</span> (왼쪽 메뉴 맨 아래)</td><td>지금 보고 있는 화면의 설명으로 바로 옵니다. 설명서에서 누르면 이 절로 옵니다.</td></tr>
+                        <tr><td>목차</td><td>누르면 그 절로 이동합니다. 왼쪽 메뉴와 목차는 화면을 내려도 그 자리에 있습니다.</td></tr>
+                        <tr><td><span class="mock-field">찾을 말</span> (목차 위)</td><td>제목이나 핵심어에 그 말이 있는 절만 남깁니다. 본문에만 잠깐 나오는 절은 위쪽 <strong>"이 말이 나오는 다른 절"</strong> 에 링크로 보여 줍니다. 띄어쓰기는 무시합니다 (재고조정 = 재고 조정). <kbd>Esc</kbd> 로 지웁니다.</td></tr>
+                        <tr><td><span class="mock-btn">인쇄 · PDF 저장</span></td><td>메뉴 · 목차 없이 모든 절을 인쇄합니다 (찾기로 숨긴 절도 포함). 인쇄 창에서 "PDF로 저장" 을 고르면 파일이 됩니다.</td></tr>
+                        <tr><td><span class="help-open">화면 열기 →</span> (절 제목 옆)</td><td>그 화면으로 이동합니다.</td></tr>
+                        </tbody>
+                    </table>
                 </section>
             </div>
         </div>

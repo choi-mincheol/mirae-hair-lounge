@@ -84,14 +84,15 @@ class DashboardControllerTest {
 
     @Test
     @WithMockUser
-    @DisplayName("도움말 링크(T10-01): 상단 바 [? 도움말] → /help, 좌측 메뉴 '이 화면 사용법' → 지금 메뉴의 절(/help#dashboard)·'사용 설명서'")
+    @DisplayName("도움말 링크(T10-01): 상단 바 [? 사용 설명서] 강조 버튼 → /help, 좌측 메뉴는 '이 화면 사용법' 한 줄 → 지금 메뉴의 절(/help#dashboard), 활성 아님")
     void helpLinks() throws Exception {
         mockMvc.perform(get("/dashboard"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(allOf(
-                        matchesPattern("(?s).*<a class=\"btn btn-ghost btn-sm topbar-help\" href=\"/help\">\\? 도움말</a>.*"),
-                        matchesPattern("(?s).*<a class=\"nav-link\" href=\"/help#dashboard\">이 화면 사용법</a>.*"),
-                        matchesPattern("(?s).*<a class=\"nav-link\"\\s+href=\"/help\">사용 설명서</a>.*"))));
+                        containsString("<a class=\"btn btn-sm topbar-help\" href=\"/help\"><span class=\"topbar-help-icon\" aria-hidden=\"true\">?</span>사용 설명서</a>"),
+                        matchesPattern("(?s).*<a class=\"nav-link\"\\s+href=\"/help#dashboard\">이 화면 사용법</a>.*"),
+                        // 같은 곳으로 가는 링크를 두 개 두지 않는다 — 좌측 메뉴에 '사용 설명서' 없음
+                        not(matchesPattern("(?s).*<a class=\"nav-link[^\"]*\"[^>]*>\\s*사용 설명서\\s*</a>.*")))));
     }
 
     @Test

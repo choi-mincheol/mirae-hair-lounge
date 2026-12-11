@@ -66,6 +66,7 @@
 
 ## 4.3 사용 설명서 절 (T10-01 — 규칙 `docs/menus/M10-help.md` 3장)
 - 화면을 새로 만들거나 바꾸면 `templates/help/index.html` 의 그 메뉴 절(id = 좌측 메뉴 키)을 같은 커밋에서 고친다. 좌측 메뉴 아래 "이 화면 사용법" 이 `/help#{키}` 로 온다
+- 절 태그에 찾기용 핵심어 `data-keywords="버튼 이름, 업무 용어, …"` (찾기는 제목·핵심어가 맞는 절만 보인다 — `HelpCoverageTest` 가 빈 핵심어를 잡음)
 - 절 모양: 제목 + "화면 열기 →" / 한 줄 설명(`help-lead`) / 화면 그림(캡처 `th:if="${captures.contains('키')}"`, 없으면 `.mock` 모형 — `mock-top`·`mock-search`·`mock-table`>`mock-row`·`mock-btn`·`mock-tag`, 동그라미 번호 `mock-no`) / 번호 설명 표(`help-table`) / 단계(`help-steps`) / 팁(`help-tip`)·주의(`help-warn`) — 본보기 `sales` 절
 - 관리자만 쓰는 기능은 문장 또는 절을 `sec:authorize="hasRole('ADMIN')"` 안에, 권한이 바뀌면 `roles` 절 권한 표, 새 오류 문구는 `faq` 절
 - 흐름도는 `static/images/help/*.svg` — `style` 대신 표현 속성(fill·stroke), 글자는 한글 글꼴 목록. 설명서에 넣지 않은 SVG 는 두지 않는다

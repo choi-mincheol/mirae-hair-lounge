@@ -50,8 +50,11 @@
         <span class="topbar-username">
             <span sec:authentication="name">사용자</span> 님
         </span>
-        <!--/* 사용 설명서 (T10-01) — 어느 화면에서나 한 번에. 지금 화면의 절로 바로 가는 링크는 좌측 메뉴 아래 "이 화면 사용법" */-->
-        <a class="btn btn-ghost btn-sm topbar-help" th:href="@{/help}" href="/help">? 도움말</a>
+        <!--/*
+          사용 설명서 (T10-01) — 설명서 전체로 가는 단 하나의 입구. 눈에 띄게 파란 둥근 버튼 (2026-12-11 사용자 피드백 "밋밋하고 눈에 띄지 않음").
+          지금 화면의 절로 바로 가는 링크는 좌측 메뉴 아래 "이 화면 사용법" (역할을 나눠 같은 곳으로 가는 링크를 두지 않는다)
+        */-->
+        <a class="btn btn-sm topbar-help" th:href="@{/help}" href="/help"><span class="topbar-help-icon" aria-hidden="true">?</span>사용 설명서</a>
         <!--/* 로그아웃은 CSRF 보호를 위해 POST 폼으로 보낸다. th:action 이 CSRF 숨김 필드를 자동으로 넣어 준다. */-->
         <form th:action="@{/logout}" action="/logout" method="post" class="topbar-logout">
             <button type="submit" class="btn btn-ghost btn-sm">로그아웃</button>
@@ -132,17 +135,17 @@
 
     <!--/*
       도움말 (T10-01) — "이 화면 사용법" 은 지금 메뉴 키(active)의 절(/help#{active})로 바로 간다.
-      위 메뉴 키마다 templates/help/index.html 에 같은 id 의 절이 있어야 한다 (HelpCoverageTest — 새 메뉴를 만들면 도움말 절도 함께)
+      - 모든 화면에서 똑같이 한 줄 (화면마다 메뉴 줄이 생겼다 사라지면 고장처럼 보인다 — 2026-12-11 사용자 피드백).
+        설명서 화면(active = 'help')에서는 "설명서 사용법" 절(#help)로 가고 지금 화면 표시(is-active)
+      - 설명서 전체 입구는 상단 바 [사용 설명서] 버튼 하나
+      - 위 메뉴 키마다 templates/help/index.html 에 같은 id 의 절이 있어야 한다 (HelpCoverageTest — 새 메뉴를 만들면 도움말 절도 함께)
     */-->
     <p class="nav-section">도움말</p>
     <ul class="nav">
-        <li th:if="${active != null and active != 'help'}">
-            <a class="nav-link" th:href="@{'/help#' + ${active}}" href="/help">이 화면 사용법</a>
-        </li>
-        <li>
+        <li th:if="${active != null}">
             <a class="nav-link" th:classappend="${active == 'help'} ? 'is-active'"
                th:attr="aria-current=${active == 'help'} ? 'page' : null"
-               th:href="@{/help}" href="/help">사용 설명서</a>
+               th:href="@{'/help#' + ${active}}" href="/help">이 화면 사용법</a>
         </li>
     </ul>
 </nav>
