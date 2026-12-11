@@ -265,6 +265,7 @@ type: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`, `build`
 | 개인 PC 운영 가이드 | `docs/06-local-pc-operation.md` |
 | **개발 환경 준비 · 두 PC(맥북·윈도우) 인수인계** | `docs/10-dev-environment.md` |
 | 개발 로드맵 (Task 목록) | `docs/07-roadmap.md` |
+| 공통 부품 정리 계획 (중복 코드 → 공통, T10-02~04) | `docs/11-common-parts-plan.md` |
 | 메뉴별 기능 설계서 | `docs/menus/M01 ~ M09` |
 | Task 작업 기록 | `docs/tasks/{TaskID}.md` (템플릿: `.claude/harness/templates/task-record.md`) |
 | **테스트 실행 기록 (HTML)** | `docs/test-reports/{TaskID}.html` — `./gradlew testRecord -PtaskId=...` 로 생성 (목록: `docs/test-reports/README.md`) |

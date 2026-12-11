@@ -14,6 +14,7 @@
 | - | [**생성된 테이블 명세서 · DDL**](tables/README.md) | 실제 생성된 테이블마다 명세 + DDL (`docs/tables/`) |
 | 09 | [Redis 활용 가이드](09-redis-guide.md) | Redis 입문 설명, 키 설계, 기능별 사용 흐름, 코드 구조 (입문자용) |
 | 10 | [개발 환경 준비 · 두 PC 인수인계](10-dev-environment.md) | 맥북·윈도우 PC 개발 준비, 두 PC 를 오가며 이어서 작업하는 절차, 윈도우 첫 점검 |
+| 11 | [공통 부품 정리 계획](11-common-parts-plan.md) | 화면·서버에 복사된 코드(쪽 넘기기·날짜·기간 검사 등)를 공통 부품으로 옮기는 계획 — T10-02~04 (착수 전) |
 | - | [**AI 개발 하네스 ① 범용** → `.claude/harness/`](../.claude/harness/README.md) | 원칙(자동 로드)·지침 유지보수 규칙·템플릿(CLAUDE.md·계획서·작업 기록·보고·보안 체크리스트) — **다른 프로젝트에 재사용** |
 | - | [**② 스택 공통** → `.claude/stacks/spring-boot4-mybatis-pg/`](../.claude/stacks/spring-boot4-mybatis-pg/README.md) | Spring Boot 4·MyBatis·PostgreSQL·Security·Redis·Thymeleaf 공통 패턴과 함정(S-) — 같은 스택 프로젝트에 재사용 |
 | - | [**③ 이 프로젝트** → `.claude/project/`](../.claude/project/README.md) | 하네스 구성·불변 규칙(자동 로드), 현재 구조, 공통 부품, 테스트 기준, 레시피, 고유 함정(P-) |
