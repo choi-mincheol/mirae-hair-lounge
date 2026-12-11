@@ -35,16 +35,20 @@ com.hairlounge.mirae
    │   domain/ AppUser · UserRole · UserStatus · UserSortColumn     dto/ 요청·응답 record
    ├─ product/   상품 메뉴 (M03) — 상품 + 옵션(SKU) 2단 구조, 재고 단위는 옵션 (docs/menus/M03-product.md 0장)
    │   api/ ProductCategoryApiController(/api/v1/product-categories) · ProductApiController(/api/v1/products) — 조회 로그인, 변경 ADMIN
+   │        ProductExportApiController(POST /api/v1/product-exports — T09-04b 상품 CSV, 로그인 사용자·CSRF, 매입가 칸은 ADMIN 만)
    │   web/ ProductPageController(/products, /products/categories — 로그인 사용자, 관리 기능은 템플릿에서 ADMIN 만)
    │   service/ ProductCategoryQueryService · ProductCategoryCommandService · ProductQueryService · ProductCommandService(등록·채번·수정·삭제·옵션 — 옵션 생성 시 재고 행, 삭제 전 재고 확인은 InventoryCommandService) · ProductSkuCreated
-   │   mapper/ ProductCategoryMapper · ProductMapper · ProductSkuMapper · *InsertParam · ProductRow · ProductSkuRow · ProductSearchCondition
+   │            ProductExportService(T09-04b CSV: 옵션 1줄·2만 줄 → 감사 로그 recordSeparately → CsvWriter)
+   │   mapper/ ProductCategoryMapper · ProductMapper(검색·exportRows 목록 조건 searchWhere·정렬 searchOrder 공유) · ProductSkuMapper · *InsertParam · ProductRow · ProductSkuRow · ProductSearchCondition · ProductExportRow
    │   domain/ ProductUnit · SkuStatus · ProductSortColumn     dto/ 요청·응답 record (ProductCategoryResponse 는 Mapper 가 바로 매핑, SkuResponse 매입가는 관리자만)
    ├─ customer/  거래처 메뉴 (M04) — 개인정보(대표자명·휴대폰) 마스킹, 원문 조회는 기록
    │   api/ CustomerApiController(/api/v1/customers — 조회·등록·수정 로그인 사용자, 비활성 PATCH·삭제 DELETE 는 ADMIN)
+   │        CustomerExportApiController(POST /api/v1/customer-exports — T09-04b 거래처 CSV, 로그인 사용자·CSRF, 개인정보 마스킹 값만)
    │   web/ CustomerPageController(/customers — 로그인 사용자, 비활성·삭제 버튼은 관리자 표시 요소로 JS 가 판단)
    │   service/ CustomerQueryService(목록 마스킹·상세·원문 조회 기록) · CustomerCommandService(등록·코드 채번·수정·상태·논리 삭제, 번호 숫자만)
+   │            CustomerExportService(T09-04b CSV: 목록 SQL search 재사용·마스킹·주소·메모 제외 → 감사 로그 → CsvWriter)
    │   mapper/ CustomerMapper · CustomerInsertParam · CustomerValues(정리된 입력, 수정용) · CustomerRow(원문, toString 마스킹) · CustomerSearchCondition
-   │   domain/ CustomerStatus · CustomerSortColumn     dto/ CustomerInput(등록·수정 공통 항목) · CustomerCreateRequest · CustomerUpdateRequest · CustomerStatusRequest · CustomerSummaryResponse(목록) · CustomerResponse(상세)
+   │   domain/ CustomerStatus · CustomerSortColumn     dto/ CustomerInput(등록·수정 공통 항목) · CustomerCreateRequest · CustomerUpdateRequest · CustomerStatusRequest · CustomerSummaryResponse(목록) · CustomerResponse(상세) · CustomerExportRequest(CSV 조건 + 사유)
    ├─ inventory/ 재고 메뉴 (M06) — 옵션(SKU)별 현재고(inventory) + 재고 원장(inventory_transaction, 앱 수정·삭제 불가)
    │   web/ InventoryPageController(/inventories 현황, /inventories/transactions 이력)
    │   api/ InventoryApiController(/api/v1/inventories — 조회 로그인 사용자) · InventoryValuationApiController(/api/v1/inventory-valuations/current — 재고 금액, 관리자 @PreAuthorize) · InventoryTransactionApiController(/api/v1/inventory-transactions — 입고 로그인·조정 ADMIN, 권한을 입력 검증보다 먼저 / 이력 목록·한 건 조회 로그인)

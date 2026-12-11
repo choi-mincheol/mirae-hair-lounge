@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
@@ -280,6 +281,47 @@ class ProductMapperTest {
                 .isInstanceOf(DuplicateKeyException.class)
                 .satisfies(e -> assertThat(((DuplicateKeyException) e).getMostSpecificCause().getMessage())
                         .contains("uk_product_sku_option"));
+    }
+
+    @Test
+    @DisplayName("CSV 줄(T09-04b): 목록과 같은 조건·정렬, 옵션 1개 = 1줄(상품 안 옵션 표시 순서), 삭제된 옵션 제외, 옵션 없는 상품은 빈 옵션 한 줄, "
+            + "카테고리 이름·단위·옵션 상태·판매가·매입가·안전재고, 한도만큼만")
+    void exportRows() {
+        long a = product("내보내기A", "브랜드A");
+        long first = sku(a, code("-01"), "7N", 2);
+        sku(a, code("-02"), null, 1);
+        long gone = sku(a, code("-03"), "삭제옵션", 0);
+        jdbc.update("UPDATE product_sku SET is_deleted = TRUE, deleted_at = now() WHERE sku_id = ?", gone);
+        jdbc.update("UPDATE product_sku SET status = 'STOPPED' WHERE sku_id = ?", first);
+        product("내보내기B", null);   // 옵션 없음
+
+        List<ProductExportRow> rows = productMapper.exportRows(cond(null, null), BY_CODE, 100);
+
+        assertThat(rows).extracting(ProductExportRow::productName, ProductExportRow::optionName)
+                .containsExactly(tuple("내보내기A", null), tuple("내보내기A", "7N"), tuple("내보내기B", null));
+        ProductExportRow seven = rows.get(1);
+        assertThat(seven.categoryName()).startsWith("상품테스트");
+        assertThat(seven.productCode()).startsWith(categoryCode + "-");
+        assertThat(seven.skuCode()).endsWith("-01");
+        assertThat(seven.brand()).isEqualTo("브랜드A");
+        assertThat(seven.spec()).isEqualTo("80g");
+        assertThat(seven.unit()).isEqualTo(ProductUnit.BOTTLE);
+        assertThat(seven.skuStatus()).isEqualTo(SkuStatus.STOPPED);
+        assertThat(seven.salePrice()).isEqualByComparingTo("9000");
+        assertThat(seven.purchasePrice()).isEqualByComparingTo("6000");
+        assertThat(seven.safetyStock()).isEqualTo(5);
+        assertThat(rows.get(0).skuStatus()).isEqualTo(SkuStatus.ON_SALE);
+        ProductExportRow noSku = rows.get(2);
+        assertThat(noSku.skuCode()).isNull();
+        assertThat(noSku.salePrice()).isNull();
+        assertThat(noSku.safetyStock()).isNull();
+        // 목록과 같은 상품 순서·조건: 판매중 옵션이 있는 상품만 → B 빠짐 (A 의 판매중지 옵션 줄은 그대로 — 상품 단위 조건)
+        assertThat(productMapper.exportRows(cond(null, SkuStatus.ON_SALE), BY_CODE, 100))
+                .extracting(ProductExportRow::productName).containsExactly("내보내기A", "내보내기A");
+        assertThat(productMapper.exportRows(cond(null, null), new Sort<>(ProductSortColumn.PRODUCT_NAME, SortDirection.DESC), 100))
+                .extracting(ProductExportRow::productName).containsExactly("내보내기B", "내보내기A", "내보내기A");
+        assertThat(productMapper.exportRows(cond(null, null), BY_CODE, 2)).hasSize(2);
+        assertThat(mine(cond(null, null))).hasSize(2);
     }
 
     // ===== 도우미 =====

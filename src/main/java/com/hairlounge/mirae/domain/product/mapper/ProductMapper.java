@@ -22,6 +22,13 @@ public interface ProductMapper {
     List<ProductRow> search(@Param("cond") ProductSearchCondition condition, @Param("sort") Sort<ProductSortColumn> sort,
                             @Param("limit") int limit, @Param("offset") long offset);
 
+    /**
+     * 상품 목록 CSV 줄 (T09-04b) — 목록과 같은 조건·정렬, 옵션 1개 = 1줄(삭제된 옵션 제외, 상품 안에서 옵션 표시 순서),
+     * 옵션이 없는 상품도 한 줄. 최대 {@code limit} 줄 — 부르는 쪽은 한도 + 1 을 넘겨 초과를 알아낸다.
+     */
+    List<ProductExportRow> exportRows(@Param("cond") ProductSearchCondition condition, @Param("sort") Sort<ProductSortColumn> sort,
+                                      @Param("limit") int limit);
+
     /** 검색 조건에 맞는 상품 수 */
     long count(@Param("cond") ProductSearchCondition condition);
 

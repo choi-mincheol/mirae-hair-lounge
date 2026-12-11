@@ -72,6 +72,7 @@ GET /api/v1/products?keyword=파마&categoryId=1&status=ON_SALE&page=0&size=20&s
 | PUT | `/products/{productId}/skus/{skuId}` | 옵션 수정 | 200 | ADMIN |
 | PATCH | `/products/{productId}/skus/{skuId}` | 옵션 판매상태 변경 | 200 | ADMIN |
 | DELETE | `/products/{productId}/skus/{skuId}` | 옵션 삭제(논리) | 204 | ADMIN |
+| POST | `/product-exports` | 상품 목록 CSV 다운로드 — 본문 `{keyword, categoryId, status, sort, reason:{type, text}}`, 옵션 1개 = 1줄, **매입가 칸은 관리자 파일에만**, 2만 줄 초과 400, 감사 로그 `DOWNLOAD`·`PRODUCT` — T09-04b (M03 3.3, M09 1.4) | 200 | 로그인 (CSRF) |
 
 > 상품 = 공통 정보, 옵션(SKU) = 재고 단위 (색상·호수·사이즈). 재고·판매는 옵션(`skuId`)을 가리킨다 — `docs/menus/M03-product.md` 0장
 > 권한: 변경 요청(POST·PUT·PATCH·DELETE `/product-categories/**`, `/products/**`)은 URL 규칙에서도 ADMIN (2026-12-03 승인, T03-01)
@@ -87,6 +88,7 @@ GET /api/v1/products?keyword=파마&categoryId=1&status=ON_SALE&page=0&size=20&s
 | PUT | `/customers/{customerId}` | 거래처 전체 수정 (코드·상태 제외, 보내지 않은 항목은 지워짐) — T04-02 | 200 | 로그인 |
 | PATCH | `/customers/{customerId}` | 상태 변경 `{"status":"INACTIVE"}` / `ACTIVE` — T04-02 | 200 | ADMIN (URL 규칙 + `@PreAuthorize`) |
 | DELETE | `/customers/{customerId}` | 거래처 삭제(논리) — T04-02, 판매 이력(임시 저장·취소 포함) 있으면 409 `CUSTOMER_HAS_ORDERS` — T06-02 | 204 | ADMIN (URL 규칙 + `@PreAuthorize`) |
+| POST | `/customer-exports` | 거래처 목록 CSV 다운로드 — 본문 `{keyword, region, status, sort, reason:{type, text}}`, **대표자명·휴대폰 마스킹 값만**, 주소·메모 없음, 2만 곳 초과 400, 감사 로그 `DOWNLOAD`·`CUSTOMER` — T09-04b (M04 4.3, M09 1.4) | 200 | 로그인 (CSRF) |
 | GET | ~~`/customers/{customerId}/sales-orders`~~ | 거래처별 판매 이력 — **만들지 않음**: `GET /sales-orders?customerId=` 로 조회 (T06-02 사용자 결정) | — | — |
 
 ### 판매 (M05)

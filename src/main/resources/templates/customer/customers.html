@@ -24,6 +24,8 @@
                 <p class="page-desc">물건을 판매하는 미용실(고객)을 관리합니다. 대표자 이름·휴대폰은 개인정보라 가려서 보여 줍니다.</p>
             </div>
             <div class="page-header-actions">
+                <!--/* T09-04b: 지금 조회된 조건으로 거래처 목록 CSV (대표자명·휴대폰은 마스킹, 주소·메모 없음) */-->
+                <button type="button" class="btn btn-secondary" id="customer-export">CSV 다운로드</button>
                 <button type="button" class="btn btn-primary" id="customer-create-open">+ 거래처 등록</button>
             </div>
         </div>
@@ -168,7 +170,10 @@
     </form>
 </dialog>
 
+<th:block th:replace="~{fragments/export-dialog :: dialog}"></th:block>
+
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:src="@{/js/common/download.js}" src="/js/common/download.js" defer></script>
 <script th:src="@{/js/customer/customers.js}" src="/js/customer/customers.js" defer></script>
 </body>
 </html>

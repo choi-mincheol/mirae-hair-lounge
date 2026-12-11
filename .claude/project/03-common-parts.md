@@ -57,7 +57,7 @@
 - 기존 애플리케이션 로그(`log.info`)는 지우지 않는다 (감사 로그와 별개)
 
 ## 4.2 CSV 다운로드 (T09-04 — 규칙 `docs/menus/M09-system.md` 1.4)
-- 새 목록에 CSV 가 필요하면 **이 부품을 쓰고 다시 만들지 않는다** (본보기: `SalesOrderExportService`·`SalesOrderExportApiController`, 화면 `orders.html`·`orders.js` `openExport`)
+- 새 목록에 CSV 가 필요하면 **이 부품을 쓰고 다시 만들지 않는다** (본보기: `SalesOrderExportService`·`SalesOrderExportApiController`, 화면 `orders.html`·`orders.js` `openExport` / 역할별 칸: `ProductExportService`(매입가는 관리자만 — 컨트롤러가 역할을 넘김) / 개인정보: `CustomerExportService`(목록 SQL `search` 를 한도 + 1 로 재사용, `Masking` 값만))
 - 서버: 요청 record 에 목록 조건 + `@NotNull @Valid ExportReasonRequest reason` → 서비스에서 `reason.check()`(기타 사유) → 목록과 **같은 SQL 조각**으로 한도 + 1 줄 조회(넘으면 400) → `auditLogger.recordSeparately(actorId, DOWNLOAD, 대상 종류, null, reason.auditDetail(조건 맵, 줄 수))` (**파일을 만들기 전에**, 예외를 잡지 않음 → 기록 실패 시 파일 없음) → `CsvWriter.withHeader(…).row(Arrays.asList(…))` → `new CsvFile(파일 이름, csv.toBytes(), csv.rowCount())` → 컨트롤러 `toResponse()` (text/csv·한글 파일 이름·no-store·`X-Row-Count`)
 - CSV 칸: 표시 형식(상태 한글, 날짜·일시 한국 시각, 사업자번호·전화 하이픈)은 서비스가 글자로 바꿔 넣고, 금액·수량은 숫자 그대로(엑셀 합계). 개인정보는 `Masking` 한 값만, 자유 입력 메모는 넣지 않는다. 수식 주입 방지·BOM·따옴표는 `CsvWriter` 가 한다
 - 요청은 **POST** (기록이 남는 요청·CSRF 보호). URL 은 `/api/v1/{목록}-exports`

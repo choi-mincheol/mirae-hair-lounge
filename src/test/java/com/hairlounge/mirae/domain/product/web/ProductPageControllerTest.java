@@ -69,7 +69,7 @@ class ProductPageControllerTest {
 
     @Test
     @WithMockUser(roles = "USER")
-    @DisplayName("상품 화면 — 일반 사용자: 200 (조회는 모두 가능) + 등록 버튼·대화상자·관리 칸 없음")
+    @DisplayName("상품 화면 — 일반 사용자: 200 (조회는 모두 가능) + 등록 버튼·관리 대화상자(상품·옵션)·관리 칸 없음 — 대화상자는 CSV 사유 대화상자 하나뿐 (T09-04b)")
     void userSeesReadOnlyProductPage() throws Exception {
         mockMvc.perform(get("/products"))
                 .andExpect(status().isOk())
@@ -77,9 +77,26 @@ class ProductPageControllerTest {
                         containsString("id=\"product-rows\""),
                         containsString("src=\"/js/product/products.js\""),
                         not(containsString("product-create-open")),
-                        not(containsString("<dialog")),
+                        // T09-04b: 모두에게 그리는 CSV 사유 대화상자가 생겨 "<dialog 가 아예 없음" 대신
+                        //          관리 대화상자 두 개가 없고 대화상자가 그 하나뿐인지 본다 (더 구체적인 확인)
+                        not(containsString("id=\"product-dialog\"")),
+                        not(containsString("id=\"sku-dialog\"")),
+                        matchesPattern("(?s)^(?:(?!<dialog).)*<dialog id=\"export-dialog\"(?:(?!<dialog).)*$"),
                         not(containsString("col-actions-head")),
                         matchesPattern(ACTIVE_PRODUCT_MENU))));
+    }
+
+    @Test
+    @WithMockUser(roles = "USER")
+    @DisplayName("상품 화면 CSV 다운로드(T09-04b): 일반 사용자에게도 [CSV 다운로드] 버튼·사유 대화상자, 스크립트 순서 ui.js → download.js → products.js")
+    void productExportControls() throws Exception {
+        mockMvc.perform(get("/products"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(allOf(
+                        containsString("id=\"product-export\""),
+                        containsString("value=\"TAX_REPORT\""),
+                        containsString("id=\"export-text\""),
+                        matchesPattern("(?s).*src=\"/js/common/ui\\.js\".*src=\"/js/common/download\\.js\".*src=\"/js/product/products\\.js\".*"))));
     }
 
     @Test

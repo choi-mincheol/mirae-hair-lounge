@@ -8,6 +8,8 @@
  * - 옵션 추가·수정·삭제: POST·PUT·DELETE /api/v1/products/{id}/skus[/{skuId}]
  *   옵션 없는 상품에 처음 옵션을 추가하면 지금 옵션에 먼저 이름을 붙인다(PUT) — 서버 규칙: 옵션 2개 이상이면 모두 옵션명 필요
  * - 관리 버튼·대화상자는 관리자에게만 그려진다(템플릿). 매입가 칸은 API 응답에 매입가가 있을 때만(관리자) 보인다
+ * - [CSV 다운로드] (T09-04b): 지금 조회된 조건(state)으로 POST /api/v1/product-exports — 사유 대화상자는 common/download.js.
+ *   옵션 1개 = 1줄, 매입가는 서버가 관리자 파일에만 넣는다
  *
  * 보안: 문구는 모두 textContent / createElement (innerHTML 금지). 실제 권한 통제는 서버가 한다.
  */
@@ -627,8 +629,25 @@
         }
     }
 
+    // ===== CSV 다운로드 (T09-04b) =====
+
+    function openExport() {
+        window.exporter.open({
+            title: '상품 목록 CSV 다운로드',
+            description: '지금 조회된 조건으로 옵션 1개를 1줄로 내려받습니다 (최대 2만 줄, 상품 메모 제외).'
+                + (isAdmin ? ' 관리자 파일에는 매입가가 들어갑니다.' : ''),
+            url: '/api/v1/product-exports',
+            body: () => ({
+                keyword: state.keyword || null,
+                categoryId: state.categoryId ? Number(state.categoryId) : null,
+                status: state.status || null
+            })
+        });
+    }
+
     // ===== 이벤트 연결 =====
 
+    $('product-export').addEventListener('click', openExport);
     $('product-search').addEventListener('submit', (event) => {
         event.preventDefault();
         applySearchForm();

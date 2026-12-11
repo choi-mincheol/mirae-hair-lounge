@@ -249,7 +249,8 @@ class CsrfRealServerIntegrationTest {
     }
 
     @Test
-    @DisplayName("상품 화면(T03-04): 카테고리 화면 → 등록 201 → 상품 화면 → 목록 조회 → 상품 등록 201 → 옵션 추가 201·수정·판매중지·삭제 → 상품 삭제 204 (화면의 토큰 하나로)")
+    @DisplayName("상품 화면(T03-04): 카테고리 화면 → 등록 201 → 상품 화면 → 목록 조회 → 상품 등록 201 → 옵션 추가 201·수정·판매중지·삭제 → 상품 삭제 204 (화면의 토큰 하나로) "
+            + "/ CSV(T09-04b): 관리자 파일에는 매입가, 일반 사용자 파일에는 매입가 칸 없음 + 감사 로그 2건")
     void productPageFlow() throws Exception {
         Browser browser = loggedInBrowser(false, UserRole.ADMIN);
 
@@ -281,6 +282,20 @@ class CsrfRealServerIntegrationTest {
         String productPath = created.headers().firstValue("Location").orElseThrow().replaceAll("^https?://[^/]+", "");
         assertThat(created.body()).contains("\"skuCode\":\"" + code + "-0001-02\"");
 
+        // CSV 다운로드 (T09-04b) — 관리자: 매입가 칸 있음 / 일반 사용자: 상품 화면 토큰으로, 매입가 칸 없음
+        String productExport = "{\"categoryId\":%d,\"reason\":{\"type\":\"BACKUP\"}}".formatted(categoryId);
+        HttpResponse<String> adminCsv = browser.send("POST", "/api/v1/product-exports", "application/json", productExport, metaToken, CSV_ACCEPT);
+        assertThat(adminCsv.statusCode()).as(adminCsv.body()).isEqualTo(200);
+        assertThat(adminCsv.body()).startsWith("\uFEFF카테고리,").contains(",안전재고,매입가\r\n")
+                .contains(code + "-0001-01,6N,판매중,9000,5,5000\r\n").contains(code + "-0001-02,7N,판매중,9000,0,5000\r\n");
+        Browser viewer = loggedInBrowser(false, UserRole.USER);
+        String viewerToken = find(META_TOKEN, viewer.get("/products").body());
+        HttpResponse<String> userCsv = viewer.send("POST", "/api/v1/product-exports", "application/json", productExport, viewerToken, CSV_ACCEPT);
+        assertThat(userCsv.statusCode()).as(userCsv.body()).isEqualTo(200);
+        assertThat(userCsv.body()).doesNotContain("매입가").contains(code + "-0001-01,6N,판매중,9000,5\r\n");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_log WHERE action = 'DOWNLOAD' AND target_type = 'PRODUCT' "
+                + "AND detail -> 'conditions' ->> 'categoryId' = ?", Integer.class, String.valueOf(categoryId))).isEqualTo(2);
+
         // 옵션 추가 → 수정(이름·가격·순서) → 판매중지 → 삭제
         HttpResponse<String> added = browser.send("POST", productPath + "/skus", "application/json",
                 "{\"optionName\":\"8N\",\"purchasePrice\":5000,\"salePrice\":9500,\"safetyStock\":0}", metaToken);
@@ -301,7 +316,8 @@ class CsrfRealServerIntegrationTest {
     }
 
     @Test
-    @DisplayName("거래처 화면(T04-03): 일반 사용자 화면 → 목록 → 등록 201 → 상세·원문 조회 → 수정 200 / 관리자 화면 → 비활성 200 → 삭제 204 (각 화면의 토큰 하나로)")
+    @DisplayName("거래처 화면(T04-03): 일반 사용자 화면 → 목록 → 등록 201 → 상세·원문 조회 → 수정 200 / 관리자 화면 → 비활성 200 → 삭제 204 (각 화면의 토큰 하나로) "
+            + "/ CSV(T09-04b): 일반 사용자 200, 대표자명·휴대폰 마스킹만(원문 없음) + 감사 로그 1건")
     void customerPageFlow() throws Exception {
         String region = "화면" + UUID.randomUUID().toString().substring(0, 8);
         customerRegions.add(region);
@@ -323,6 +339,14 @@ class CsrfRealServerIntegrationTest {
                 {"salonName":"화면 미용실 2호점","ownerName":"김민희","ownerPhone":"010-1234-5678","salonTel":"031-123-4567",
                  "businessNo":"","zipCode":"","address":"","addressDetail":"","region":"%s","memo":""}""".formatted(region), metaToken);
         assertThat(updated.statusCode()).as(updated.body()).isEqualTo(200);
+        // CSV 다운로드 (T09-04b) — 일반 사용자, 화면 토큰. 개인정보는 마스킹 값만
+        HttpResponse<String> csv = user.send("POST", "/api/v1/customer-exports", "application/json",
+                "{\"region\":\"%s\",\"reason\":{\"type\":\"OTHER\",\"text\":\"거래처 점검\"}}".formatted(region), metaToken, CSV_ACCEPT);
+        assertThat(csv.statusCode()).as(csv.body()).isEqualTo(200);
+        assertThat(csv.body()).startsWith("\uFEFF거래처 코드,").contains(",화면 미용실 2호점,김*희,010-****-5678,031-123-4567,,")
+                .doesNotContain("김민희").doesNotContain("010-1234-5678");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_log WHERE action = 'DOWNLOAD' AND target_type = 'CUSTOMER' "
+                + "AND detail -> 'conditions' ->> 'region' = ? AND detail ->> 'reason' = '기타: 거래처 점검'", Integer.class, region)).isEqualTo(1);
         // 일반 사용자는 비활성 불가 (URL 규칙)
         assertThat(user.send("PATCH", path, "application/json", "{\"status\":\"INACTIVE\"}", metaToken).statusCode()).isEqualTo(403);
 

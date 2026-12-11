@@ -7,6 +7,8 @@
  * - 수정: PUT /api/v1/customers/{id} — 전체 수정이라 대화상자를 원문으로 채운다
  *         (휴대폰이 있으면 ?unmask=true 로 불러오며, 이 조회도 기록된다)
  * - 비활성/거래 재개: PATCH /api/v1/customers/{id}, 삭제: DELETE — 관리자에게만 버튼을 그린다
+ * - [CSV 다운로드] (T09-04b): 지금 조회된 조건(state)으로 POST /api/v1/customer-exports — 사유 대화상자는 common/download.js.
+ *   대표자명·휴대폰은 서버가 마스킹, 주소·메모는 넣지 않는다
  *
  * 보안: 문구는 모두 textContent / createElement (innerHTML 금지). 실제 권한 통제는 서버가 한다.
  */
@@ -294,8 +296,20 @@
         }
     }
 
+    // ===== CSV 다운로드 (T09-04b) =====
+
+    function openExport() {
+        window.exporter.open({
+            title: '거래처 목록 CSV 다운로드',
+            description: '지금 조회된 조건으로 거래처 1곳을 1줄로 내려받습니다 (최대 2만 곳). 대표자명·휴대폰은 가려지고, 주소·메모는 넣지 않습니다.',
+            url: '/api/v1/customer-exports',
+            body: () => ({ keyword: state.keyword || null, region: state.region || null, status: state.status || null })
+        });
+    }
+
     // ===== 이벤트 연결 =====
 
+    $('customer-export').addEventListener('click', openExport);
     $('customer-search').addEventListener('submit', (event) => {
         event.preventDefault();
         applySearchForm();

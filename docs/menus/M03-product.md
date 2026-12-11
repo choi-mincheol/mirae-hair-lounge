@@ -69,6 +69,7 @@
 | F-PRD-05 | 판매중지/재개 | 옵션별 `PATCH {"status":"STOPPED"}`, 상품 전체는 상품에 `PATCH` (모든 옵션에 적용) — 판매 등록 자동완성에서 제외 |
 | F-PRD-06 | 상품·옵션 삭제 | 논리 삭제. 재고 > 0 이면 409 `PRODUCT_HAS_STOCK` (먼저 조정 필요). 마지막 남은 옵션은 옵션만 삭제할 수 없다 409 `PRODUCT_SKU_REQUIRED` (상품을 삭제) |
 | F-PRD-07 | ~~(추천) 거래처별 특별 단가~~ **취소** | 2026-12-09 사용자 결정 — 거래처 × 상품마다 등록·관리하는 부담이 커서 취소, 대신 판매 등록 화면에 지난번 판매 단가 표시(T09-07) — M05 F-SAL-07 |
+| F-PRD-08 | 상품 목록 CSV 다운로드 | T09-04b — 지금 조회된 조건(검색어·카테고리·상태·정렬)으로 **옵션 1개 = 1줄**, 사유 필수, 감사 로그 `DOWNLOAD`·`PRODUCT`, **매입가 칸은 관리자 파일에만**, 상품 메모 제외 (공통 규칙 M09 1.4, 3.3) |
 
 ## 3. API 상세
 
@@ -117,6 +118,7 @@ PUT /api/v1/product-categories/9
 | PUT | `/api/v1/products/{productId}/skus/{skuId}` | 옵션 수정 (옵션명·가격·안전재고·순서) | 200 |
 | PATCH | `/api/v1/products/{productId}/skus/{skuId}` | 옵션 판매중지/재개 | 200 |
 | DELETE | `/api/v1/products/{productId}/skus/{skuId}` | 옵션 논리 삭제 | 204 |
+| POST | `/api/v1/product-exports` | 상품 목록 CSV 다운로드 (T09-04b — 3.3, 로그인 사용자) | 200 `text/csv` |
 
 #### POST `/api/v1/products`
 ```json
@@ -185,6 +187,15 @@ PATCH /api/v1/products/15/skus/31  { "status": "STOPPED" }
 | skus[].optionName | 1~50자 |
 | skus[].purchasePrice, salePrice | 0 ~ 99,999,999 원 단위 정수 (판매가 필수, 매입가 선택 — 비우면 0) |
 | skus[].safetyStock | 선택(비우면 0), 0 ~ 99,999 |
+
+### 3.3 상품 목록 CSV (T09-04b, 2026-12-11 — 공통 규칙 M09 1.4)
+| 항목 | 내용 |
+|---|---|
+| 요청 | `POST /api/v1/product-exports` 본문 `{keyword, categoryId, status, sort, reason:{type, text}}` — 목록과 같은 조건·정렬 (주소가 `/api/v1/products/**` 밖이라 상품 변경 규칙(ADMIN)에 걸리지 않음, 로그인 사용자 누구나) |
+| 줄 | **옵션 1개 = 1줄** (재고·판매의 단위), 상품 순서는 목록과 같고 상품 안에서는 옵션 표시 순서. 삭제된 옵션 제외, 옵션이 없는 상품은 옵션 칸이 빈 한 줄. 최대 2만 줄(넘으면 400 `keyword` "검색 조건을 좁혀 주세요") |
+| 칸 | 카테고리, 상품코드, 상품명, 브랜드, 규격, 단위(개·병·박스·세트), 옵션 코드, 옵션명(이름 없는 기본 옵션은 `(기본)`), 옵션 상태(판매중·판매중지), 판매가, 안전재고 + **관리자만 마지막에 매입가** (일반 사용자 파일에는 칸 자체가 없음 — 목록 API 와 같은 규칙). 상품 메모는 넣지 않는다 |
+| 파일 | `상품목록_yyyyMMdd.csv` (한국 날짜), 감사 로그 `DOWNLOAD`·`PRODUCT`, 조건에 관리자면 `purchasePrice: "포함"` |
+| 화면 | 상품 목록 [CSV 다운로드] (모든 사용자) → 사유 대화상자 (`fragments/export-dialog`) |
 
 ### 오류 코드
 `CATEGORY_NOT_FOUND`(404), `CATEGORY_CODE_DUPLICATED`(409), `CATEGORY_NAME_DUPLICATED`(409), `CATEGORY_IN_USE`(409) — T03-01

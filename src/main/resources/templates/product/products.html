@@ -21,6 +21,8 @@
                 <p class="page-desc">상품과 옵션(색상·호수·사이즈)을 관리합니다. 재고·판매는 옵션 단위로 셉니다.</p>
             </div>
             <div class="page-header-actions">
+                <!--/* T09-04b: 지금 조회된 조건으로 상품 목록 CSV (옵션 1개 = 1줄, 매입가는 관리자 파일에만) — 모두에게 */-->
+                <button type="button" class="btn btn-secondary" id="product-export">CSV 다운로드</button>
                 <a class="btn btn-secondary" th:href="@{/products/categories}" href="/products/categories">카테고리 관리</a>
                 <button type="button" class="btn btn-primary" id="product-create-open" sec:authorize="hasRole('ADMIN')">+ 상품 등록</button>
             </div>
@@ -225,7 +227,10 @@
 </dialog>
 </th:block>
 
+<th:block th:replace="~{fragments/export-dialog :: dialog}"></th:block>
+
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:src="@{/js/common/download.js}" src="/js/common/download.js" defer></script>
 <script th:src="@{/js/product/products.js}" src="/js/product/products.js" defer></script>
 </body>
 </html>

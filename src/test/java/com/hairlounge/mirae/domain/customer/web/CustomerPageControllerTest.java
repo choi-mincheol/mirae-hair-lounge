@@ -68,6 +68,19 @@ class CustomerPageControllerTest {
     }
 
     @Test
+    @WithMockUser(roles = "USER")
+    @DisplayName("거래처 화면 CSV 다운로드(T09-04b): 일반 사용자에게도 [CSV 다운로드] 버튼·사유 대화상자, 스크립트 순서 ui.js → download.js → customers.js")
+    void customerExportControls() throws Exception {
+        mockMvc.perform(get("/customers"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(allOf(
+                        containsString("id=\"customer-export\""),
+                        containsString("<dialog id=\"export-dialog\""),
+                        containsString("value=\"OTHER\""),
+                        matchesPattern("(?s).*src=\"/js/common/ui\\.js\".*src=\"/js/common/download\\.js\".*src=\"/js/customer/customers\\.js\".*"))));
+    }
+
+    @Test
     @WithMockUser(roles = "ADMIN")
     @DisplayName("관리자: 같은 화면 + 관리자 표시(customers.js 가 비활성·삭제 버튼을 그림)")
     void adminSeesAdminMode() throws Exception {
