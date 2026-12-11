@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 도움말 그림 (T10-01) — 재고 증감. CSP 때문에 style 대신 표현 속성(fill·stroke)만 쓴다. 글자는 templates/help/index.html 설명과 맞춘다 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 260" width="880" height="260" role="img" aria-labelledby="t" font-family="Apple SD Gothic Neo, Malgun Gothic, Noto Sans KR, sans-serif">
+<title id="t">재고 증감: 입고와 판매 취소는 늘고, 판매 확정은 줄고, 조정은 늘거나 줄어듦</title>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#656d76"/></marker></defs>
+<rect width="880" height="260" fill="#ffffff"/>
+<text x="440" y="30" text-anchor="middle" font-size="15" font-weight="700" fill="#1f2328">현재고가 바뀌는 네 가지 — 모든 변화는 재고 이력에 남습니다</text>
+<rect x="330" y="95" width="220" height="100" rx="10" fill="#ffffff" stroke="#1f2328" stroke-width="2"/>
+<text x="440.0" y="128.0" text-anchor="middle" font-size="16" font-weight="700" fill="#1f2328">현재고</text>
+<text x="440.0" y="150.0" text-anchor="middle" font-size="13" font-weight="400" fill="#656d76">옵션(색상·호수)마다</text>
+<text x="440.0" y="172.0" text-anchor="middle" font-size="13" font-weight="400" fill="#656d76">0 아래로 내려가지 않음</text>
+<rect x="20" y="55" width="200" height="70" rx="10" fill="#e6f4ea" stroke="#1a7f37" stroke-width="2"/>
+<text x="120.0" y="84.0" text-anchor="middle" font-size="16" font-weight="700" fill="#1f2328">입고  +</text>
+<text x="120.0" y="106.0" text-anchor="middle" font-size="13" font-weight="400" fill="#656d76">물건을 받았을 때</text>
+<rect x="20" y="165" width="200" height="70" rx="10" fill="#e6f4ea" stroke="#1a7f37" stroke-width="2"/>
+<text x="120.0" y="194.0" text-anchor="middle" font-size="16" font-weight="700" fill="#1f2328">판매 취소  +</text>
+<text x="120.0" y="216.0" text-anchor="middle" font-size="13" font-weight="400" fill="#656d76">확정 판매를 취소</text>
+<rect x="660" y="55" width="200" height="70" rx="10" fill="#fdecee" stroke="#cf222e" stroke-width="2"/>
+<text x="760.0" y="84.0" text-anchor="middle" font-size="16" font-weight="700" fill="#1f2328">판매 확정  −</text>
+<text x="760.0" y="106.0" text-anchor="middle" font-size="13" font-weight="400" fill="#656d76">출고할 때</text>
+<rect x="660" y="165" width="200" height="70" rx="10" fill="#fff4d6" stroke="#9a6700" stroke-width="2"/>
+<text x="760.0" y="194.0" text-anchor="middle" font-size="16" font-weight="700" fill="#1f2328">조정  ±</text>
+<text x="760.0" y="216.0" text-anchor="middle" font-size="13" font-weight="400" fill="#656d76">관리자 · 사유 필수</text>
+<line x1="222" y1="90" x2="328" y2="125" stroke="#656d76" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="222" y1="200" x2="328" y2="165" stroke="#656d76" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="552" y1="125" x2="658" y2="90" stroke="#656d76" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="552" y1="165" x2="658" y2="200" stroke="#656d76" stroke-width="2" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+</svg>

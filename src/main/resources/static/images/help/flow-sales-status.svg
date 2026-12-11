@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 도움말 그림 (T10-01) — 판매 상태 흐름. CSP 때문에 style 대신 표현 속성(fill·stroke)만 쓴다. 글자는 templates/help/index.html 설명과 맞춘다 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 235" width="880" height="235" role="img" aria-labelledby="t" font-family="Apple SD Gothic Neo, Malgun Gothic, Noto Sans KR, sans-serif">
+<title id="t">판매 상태: 임시 저장에서 확정, 확정에서 취소</title>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#656d76"/></marker></defs>
+<rect width="880" height="235" fill="#ffffff"/>
+<text x="440" y="30" text-anchor="middle" font-size="15" font-weight="700" fill="#1f2328">판매 상태 — 확정할 때 재고가 줄고, 취소하면 다시 늘어납니다</text>
+<rect x="20" y="70" width="220" height="110" rx="10" fill="#eaf0fe" stroke="#2f5bea" stroke-width="2"/>
+<text x="130.0" y="108.0" text-anchor="middle" font-size="16" font-weight="700" fill="#1f2328">임시 저장</text>
+<text x="130.0" y="130.0" text-anchor="middle" font-size="13" font-weight="400" fill="#656d76">수정 · 삭제 가능</text>
+<text x="130.0" y="152.0" text-anchor="middle" font-size="13" font-weight="400" fill="#656d76">재고 변화 없음</text>
+<rect x="330" y="70" width="220" height="110" rx="10" fill="#e6f4ea" stroke="#1a7f37" stroke-width="2"/>
+<text x="440.0" y="108.0" text-anchor="middle" font-size="16" font-weight="700" fill="#1f2328">확정</text>
+<text x="440.0" y="130.0" text-anchor="middle" font-size="13" font-weight="400" fill="#656d76">수정 · 삭제 불가</text>
+<text x="440.0" y="152.0" text-anchor="middle" font-size="13" font-weight="400" fill="#656d76">명세서 인쇄 가능</text>
+<rect x="640" y="70" width="220" height="110" rx="10" fill="#fdecee" stroke="#cf222e" stroke-width="2"/>
+<text x="750.0" y="108.0" text-anchor="middle" font-size="16" font-weight="700" fill="#1f2328">취소</text>
+<text x="750.0" y="130.0" text-anchor="middle" font-size="13" font-weight="400" fill="#656d76">취소 사유가 남음</text>
+<text x="750.0" y="152.0" text-anchor="middle" font-size="13" font-weight="400" fill="#656d76">되돌릴 수 없음</text>
+<line x1="242" y1="125" x2="328" y2="125" stroke="#656d76" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="285.0" y="115" text-anchor="middle" font-size="13" fill="#1f2328">[확정]</text>
+<text x="285" y="150" text-anchor="middle" font-size="13" font-weight="700" fill="#cf222e">재고 −</text>
+<line x1="552" y1="125" x2="638" y2="125" stroke="#656d76" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="595.0" y="115" text-anchor="middle" font-size="13" fill="#1f2328">[판매 취소]</text>
+<text x="595" y="150" text-anchor="middle" font-size="13" font-weight="700" fill="#1a7f37">재고 +</text>
+<text x="130" y="215" text-anchor="middle" font-size="13" fill="#656d76">[저장 후 확정] 은 두 단계를 한 번에</text>
+<text x="440" y="215" text-anchor="middle" font-size="13" fill="#656d76">재고가 모자라면 확정되지 않음 (모자란 옵션 안내)</text>
+</svg>

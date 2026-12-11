@@ -203,6 +203,7 @@ src/main/resources
 4. 테스트 작성 → `./gradlew clean build` 성공 확인 → **사용자에게 IntelliJ `MiraeApplication` 실행 후 육안 확인 방법 안내** (AI 는 서버를 띄우지 않음)
    - 예상과 다른 실패 → **먼저 문제 해결 모음 검색** (`grep -rn "핵심 단어" .claude/stacks/ .claude/project/troubleshooting/`), 새 원인이면 스택 일반은 `S-`, 이 프로젝트 고유는 `P-` 로 추가
 5. `docs/tasks/{TaskID}.md` 작업 기록 작성, 로드맵 상태 갱신, **지침 갱신** (`.claude/harness/maintenance.md` — 같은 커밋)
+   - **화면·기능이 바뀌면 사용 설명서(`templates/help/index.html`)의 그 메뉴 절도 같은 커밋에서 갱신**한다 (2026-12-11 사용자 지시 — 새 메뉴는 `HelpCoverageTest` 가 절 누락 시 빌드 실패, 규칙 `docs/menus/M10-help.md` 3장)
 6. task 단위 커밋 (Conventional Commits, 한글 메시지, `[TaskID]` 포함)
 7. **완료 보고** 후 푸시 여부를 사용자에게 확인 (지시가 있을 때만 푸시)
 

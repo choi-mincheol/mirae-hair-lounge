@@ -89,14 +89,16 @@ com.hairlounge.mirae
        api/AuditLogApiController(/api/v1/audit-logs — URL 규칙 SYSTEM_MENU_APIS + @PreAuthorize) — T08-02
            LoginHistoryApiController(/api/v1/login-histories, /repeated-failures — 같은 방식) — T08-02b
        web/SystemPageController(/admin/audit-logs · /admin/login-histories)
+   ├─ help/      사용 설명서 (M10, T10-01) — DB·API 없음, 설명서 원본은 templates/help/index.html
+       web/HelpPageController(/help — 로그인 사용자, 캡처 static/images/help/{메뉴 키}.png 가 있으면 captures 로 넘김)
                  service/DashboardQueryService(자기 테이블 없음 — 판매 통계·재고 검색·사용자 검색 서비스로 숫자를 모음, 관리자만 계정 수) · dto/DashboardSummaryResponse
 
 src/main/resources
 ├─ application.yml (공통·mirae.* 정책값) / application-local.yml / application-prod.yml
 ├─ db/migration/  V1__create_schema.sql · V2__create_app_user_and_login_history.sql · V3__create_product_and_category.sql · V4__create_customer.sql · V5__create_inventory.sql · V6__create_sales_order.sql · V7__create_audit_log.sql · V8__create_receipt.sql
 ├─ mapper/{auth,user,product,customer,inventory,sales,audit,receivable}/*.xml
-├─ templates/ fragments/layout.html · fragments/export-dialog.html(CSV 사유 대화상자 — T09-04) · auth/login · dashboard/index · user/password · user/admin-users · product/products·categories · customer/customers · inventory/inventories·transactions · system/audit-logs·login-histories · receivable/receivables(수금 등록 대화상자)·receipts · sales/orders·order-form(등록·수정 공용)·order-detail·statement(인쇄용, 사이드바 없음) · error/4xx·5xx
-└─ static/ css/app.css(섹션 번호로 구분, 21절 대시보드 막대 단계, 22절 감사 로그, 23절 접속 기록, 24절 미수금·수금) · js/common/{api,notify,ui,autocomplete,download}.js · js/{auth,dashboard,user,product,customer,inventory,sales,system,receivable}/*.js
+├─ templates/ fragments/layout.html · fragments/export-dialog.html(CSV 사유 대화상자 — T09-04) · auth/login · dashboard/index · user/password · user/admin-users · product/products·categories · customer/customers · inventory/inventories·transactions · system/audit-logs·login-histories · receivable/receivables(수금 등록 대화상자)·receipts · sales/orders·order-form(등록·수정 공용)·order-detail·statement(인쇄용, 사이드바 없음) · help/index(사용 설명서 — 절 id = 메뉴 키) · error/4xx·5xx
+└─ static/ css/app.css(섹션 번호로 구분, 21절 대시보드 막대 단계, 22절 감사 로그, 23절 접속 기록, 24절 미수금·수금, 27절 사용 설명서·화면 모형 .mock) · js/common/{api,notify,ui,autocomplete,download}.js · js/{auth,dashboard,user,product,customer,inventory,sales,system,receivable,help}/*.js · images/help/(설명서 흐름도 SVG, 캡처 PNG)
            (dashboard/index.js — 요약·일별 30일·TOP5·재고 부족·서버 상태를 칸마다 따로 조회)
 ```
 

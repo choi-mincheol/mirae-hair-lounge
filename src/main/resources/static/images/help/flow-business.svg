@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 도움말 그림 (T10-01) — 전체 업무 흐름. CSP 때문에 style 대신 표현 속성(fill·stroke)만 쓴다. 글자는 templates/help/index.html 설명과 맞춘다 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 320" width="980" height="320" role="img" aria-labelledby="t" font-family="Apple SD Gothic Neo, Malgun Gothic, Noto Sans KR, sans-serif">
+<title id="t">업무 흐름: 상품 등록, 입고, 판매 등록, 확정, 거래명세서, 수금 등록</title>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#656d76"/></marker></defs>
+<rect width="980" height="320" fill="#ffffff"/>
+<rect x="10" y="70" width="140" height="90" rx="10" fill="#eaf0fe" stroke="#2f5bea" stroke-width="2"/>
+<circle cx="28" cy="88" r="12" fill="#2f5bea"/><text x="28" y="93" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">1</text>
+<text x="80.0" y="109" text-anchor="middle" font-size="16" font-weight="700" fill="#1f2328">상품 등록</text>
+<text x="80.0" y="131" text-anchor="middle" font-size="13" font-weight="400" fill="#656d76">상품 관리</text>
+<rect x="170" y="70" width="140" height="90" rx="10" fill="#eaf0fe" stroke="#2f5bea" stroke-width="2"/>
+<circle cx="188" cy="88" r="12" fill="#2f5bea"/><text x="188" y="93" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">2</text>
+<text x="240.0" y="109" text-anchor="middle" font-size="16" font-weight="700" fill="#1f2328">입고</text>
+<text x="240.0" y="131" text-anchor="middle" font-size="13" font-weight="400" fill="#656d76">재고 관리</text>
+<line x1="150" y1="115" x2="168" y2="115" stroke="#656d76" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="330" y="70" width="140" height="90" rx="10" fill="#eaf0fe" stroke="#2f5bea" stroke-width="2"/>
+<circle cx="348" cy="88" r="12" fill="#2f5bea"/><text x="348" y="93" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">3</text>
+<text x="400.0" y="109" text-anchor="middle" font-size="16" font-weight="700" fill="#1f2328">판매 등록</text>
+<text x="400.0" y="131" text-anchor="middle" font-size="13" font-weight="400" fill="#656d76">판매 관리 · 임시 저장</text>
+<line x1="310" y1="115" x2="328" y2="115" stroke="#656d76" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="490" y="70" width="140" height="90" rx="10" fill="#e6f4ea" stroke="#1a7f37" stroke-width="2"/>
+<circle cx="508" cy="88" r="12" fill="#1a7f37"/><text x="508" y="93" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">4</text>
+<text x="560.0" y="109" text-anchor="middle" font-size="16" font-weight="700" fill="#1f2328">확정</text>
+<text x="560.0" y="131" text-anchor="middle" font-size="13" font-weight="400" fill="#656d76">재고가 줄어듦</text>
+<line x1="470" y1="115" x2="488" y2="115" stroke="#656d76" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="650" y="70" width="140" height="90" rx="10" fill="#eaf0fe" stroke="#2f5bea" stroke-width="2"/>
+<circle cx="668" cy="88" r="12" fill="#2f5bea"/><text x="668" y="93" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">5</text>
+<text x="720.0" y="109" text-anchor="middle" font-size="16" font-weight="700" fill="#1f2328">거래명세서</text>
+<text x="720.0" y="131" text-anchor="middle" font-size="13" font-weight="400" fill="#656d76">인쇄 · PDF</text>
+<line x1="630" y1="115" x2="648" y2="115" stroke="#656d76" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="810" y="70" width="140" height="90" rx="10" fill="#fff4d6" stroke="#9a6700" stroke-width="2"/>
+<circle cx="828" cy="88" r="12" fill="#9a6700"/><text x="828" y="93" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">6</text>
+<text x="880.0" y="109" text-anchor="middle" font-size="16" font-weight="700" fill="#1f2328">수금 등록</text>
+<text x="880.0" y="131" text-anchor="middle" font-size="13" font-weight="400" fill="#656d76">미수금 관리</text>
+<line x1="790" y1="115" x2="808" y2="115" stroke="#656d76" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="490" y="22" text-anchor="middle" font-size="15" font-weight="700" fill="#1f2328">매일 하는 일의 순서 — 물건이 들어와서 돈을 받기까지</text>
+<rect x="330" y="220" width="140" height="70" rx="10" fill="#f5f6f8" stroke="#656d76" stroke-width="2"/>
+<text x="400.0" y="249" text-anchor="middle" font-size="16" font-weight="700" fill="#1f2328">거래처 등록</text>
+<text x="400.0" y="271" text-anchor="middle" font-size="13" font-weight="400" fill="#656d76">거래처 관리</text>
+<line x1="400" y1="220" x2="400" y2="162" stroke="#656d76" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="460" y="200" text-anchor="middle" font-size="13" fill="#1f2328">판매할 미용실</text>
+<rect x="650" y="220" width="300" height="70" rx="10" fill="#ffffff" stroke="#2f5bea" stroke-width="2"/>
+<text x="800.0" y="249" text-anchor="middle" font-size="16" font-weight="700" fill="#1f2328">대시보드에서 매일 확인</text>
+<text x="800.0" y="271" text-anchor="middle" font-size="13" font-weight="400" fill="#656d76">매출 · 재고 부족 · 미확정 판매 · 연락할 미용실</text>
+<line x1="720" y1="220" x2="720" y2="162" stroke="#2f5bea" stroke-width="2" stroke-dasharray="6 5"/>
+<path d="M560,70 L560,46 L240,46 L240,68" fill="none" stroke="#cf222e" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+<rect x="280" y="36" width="240" height="20" fill="#ffffff"/>
+<text x="400" y="51" text-anchor="middle" font-size="13" font-weight="700" fill="#cf222e">재고가 모자라면 확정 안 됨 → ② 입고</text>
+</svg>

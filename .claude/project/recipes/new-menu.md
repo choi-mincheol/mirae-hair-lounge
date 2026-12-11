@@ -19,6 +19,7 @@
 | 7 | REST 컨트롤러 — 201+Location / 200 / 204, `@Valid`, `@PreAuthorize` | `domain/{d}/api/` | `UserAdminApiController` |
 | 8 | (권한 규칙이 새로 필요하면 · **승인 필요**) URL 규칙 — 조회는 모두·변경만 ADMIN 이면 HttpMethod 별 규칙 필수 (S-042) | `global/config/SecurityConfig` | `PRODUCT_MENU_APIS`(변경 전부 ADMIN), `CUSTOMER_MENU_APIS`(PATCH·DELETE 만 ADMIN), `SYSTEM_MENU_APIS`(관리자 전용 조회 — 입력값 있는 GET 도 403 이 먼저) |
 | 9 | 화면 컨트롤러 + 템플릿 + JS + 메뉴 링크 + CSS | `domain/{d}/web/`, `templates/{d}/`, `static/js/{d}/`, `layout.html`, `app.css` | `ProductPageController`, `products.html`, `products.js` (공통 도우미 `ui.js`, 역할별 노출) · 관리자 전용 화면은 `UserAdminPageController`, `admin-users.html` · 등록·수정은 모두·일부만 관리자 + 개인정보 원문은 `CustomerPageController`, `customers.html`, `customers.js` |
+| 9b | **사용 설명서 절** (T10-01 — 2026-12-11 사용자 지시 "신규 기능이 개발되면 메뉴얼에도 설명·사용법을 같이") — 새 메뉴 키면 같은 id 의 절 + 목차 링크, 기존 화면이 바뀌면 그 절의 화면 모형(.mock)·번호 표·자주 묻는 질문·권한 표 | `templates/help/index.html`, (흐름도가 필요하면) `static/images/help/*.svg`, `docs/menus/M10-help.md` | `templates/help/index.html` 의 `sales` 절 · 규칙 `docs/menus/M10-help.md` 3장 |
 | 10 | 테스트 (`../04-testing.md` 표대로) | `src/test/...` | 같은 이름의 `*Test` |
 | 11 | 문서: 메뉴 문서(구현 규칙), `04-api-spec`, `05`(해당 ISMS 항목), 로드맵, 작업 기록, 테스트 기록 | `docs/...` | `docs/tasks/T02-02.md` |
 
@@ -29,6 +30,7 @@
 - [ ] 화면: `CsrfRealServerIntegrationTest` 에 "화면 → JS 조회 → 변경 요청" 흐름 추가
 - [ ] 토큰에 담긴 값을 바꾸는 기능이면 세션 종료/새 토큰 처리 (`03-common-parts.md` 4절)
 - [ ] 중요 변경(등록·수정·삭제·상태 변경·권한)·개인정보 원문 조회는 감사 로그 기록 + 테스트 (`03-common-parts.md` 4.1절, 기록 규칙 `docs/menus/M09-system.md` 1.1)
+- [ ] 사용 설명서(`templates/help/index.html`)에 새 메뉴 절·목차 / 바뀐 버튼·규칙 반영 (`HelpCoverageTest` 는 절이 있는지만 본다 — 내용이 맞는지는 스스로 확인)
 - [ ] 일부러 고장 내기로 핵심 테스트가 실패하는지 확인 → 원복 → **전체 clean build** → `testRecord`
 - [ ] 테스트 후 Redis 15번 DB 남은 키 0개
 - [ ] 지침 갱신 필요 여부 확인 (`.claude/harness/maintenance.md` 의 갱신 규칙)

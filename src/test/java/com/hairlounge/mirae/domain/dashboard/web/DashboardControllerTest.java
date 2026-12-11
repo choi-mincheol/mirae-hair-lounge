@@ -84,6 +84,18 @@ class DashboardControllerTest {
 
     @Test
     @WithMockUser
+    @DisplayName("도움말 링크(T10-01): 상단 바 [? 도움말] → /help, 좌측 메뉴 '이 화면 사용법' → 지금 메뉴의 절(/help#dashboard)·'사용 설명서'")
+    void helpLinks() throws Exception {
+        mockMvc.perform(get("/dashboard"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(allOf(
+                        matchesPattern("(?s).*<a class=\"btn btn-ghost btn-sm topbar-help\" href=\"/help\">\\? 도움말</a>.*"),
+                        matchesPattern("(?s).*<a class=\"nav-link\" href=\"/help#dashboard\">이 화면 사용법</a>.*"),
+                        matchesPattern("(?s).*<a class=\"nav-link\"\\s+href=\"/help\">사용 설명서</a>.*"))));
+    }
+
+    @Test
+    @WithMockUser
     @DisplayName("api.js 가 쓸 CSRF 토큰이 메타 태그로 들어가고, 로그아웃은 CSRF 토큰을 포함한 POST 폼이다")
     void csrfTokenIsExposedToScriptsAndLogoutIsPost() throws Exception {
         mockMvc.perform(get("/dashboard"))

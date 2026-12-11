@@ -875,3 +875,115 @@ a.kpi-link.is-attention .kpi-value { color: var(--color-danger); }
 .repurchase-due[data-due="overdue"] { background: var(--color-warning-soft); color: var(--color-warning); }
 .repurchase-due[data-due="today"] { background: var(--color-success-soft); color: var(--color-success); }
 .repurchase-meta { margin-top: 2px; font-size: 12px; color: var(--color-text-muted); }
+
+/* ---------- 27. 사용 설명서(도움말) — T10-01 (templates/help/index.html) ---------- */
+/* 상단 바 도움말 링크 — 어두운 글자 대신 기본 색으로 눈에 띄게 */
+.topbar-help { color: var(--color-primary); font-weight: 600; text-decoration: none; }
+
+/* 목차(왼쪽, 따라 내려옴) + 본문 */
+.help-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+.help-toc { position: sticky; top: calc(var(--topbar-height) + var(--space-4)); display: flex; flex-direction: column; gap: var(--space-2);
+    max-height: calc(100vh - var(--topbar-height) - var(--space-6)); overflow-y: auto; }
+.help-toc-group { margin: var(--space-3) 0 0; font-size: 12px; font-weight: 700; color: var(--color-text-muted); }
+.help-toc-list { margin: 0; padding-left: var(--space-5); font-size: 14px; }
+.help-toc-list a { color: var(--color-text); text-decoration: none; }
+.help-toc-list a:hover, .help-toc-list a.is-current { color: var(--color-primary); font-weight: 600; }
+@media (max-width: 960px) { .help-layout { grid-template-columns: minmax(0, 1fr); } .help-toc { position: static; max-height: none; } }
+
+/* 절 — 바로가기(/help#키)로 왔을 때 상단 바에 가리지 않게 */
+.help-section { margin-bottom: var(--space-5); scroll-margin-top: calc(var(--topbar-height) + var(--space-4)); }
+.help-section:target { border-color: var(--color-primary); }
+.help-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: 20px; margin: 0 0 var(--space-2); }
+.help-open { margin-left: auto; font-size: 14px; font-weight: 600; }
+.help-subtitle { font-size: 16px; margin: var(--space-5) 0 var(--space-2); }
+.help-lead { margin: 0 0 var(--space-4); }
+.help-empty { padding: var(--space-5); text-align: center; color: var(--color-text-muted); }
+
+/* 그림 — 흐름도(SVG)·캡처·화면 모형 */
+.help-figure { margin: 0 0 var(--space-4); }
+.help-figure figcaption { margin-top: var(--space-1); font-size: 13px; color: var(--color-text-muted); }
+.help-diagram, .help-capture { display: block; max-width: 100%; height: auto; border: 1px solid var(--color-border); border-radius: var(--radius); background: #fff; }
+
+/* 표·목록·안내 상자 */
+.help-table { width: 100%; border-collapse: collapse; margin: 0 0 var(--space-4); font-size: 14px; }
+.help-table th, .help-table td { padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border); text-align: left; vertical-align: top; }
+.help-table thead th, .help-table tbody th { background: var(--color-bg); font-weight: 600; white-space: nowrap; }
+.help-check td:first-child { white-space: nowrap; font-weight: 600; }
+.help-perm td.is-yes, .help-perm td.is-no, .help-perm thead th + th { text-align: center; width: 110px; }
+.help-perm td.is-yes { color: var(--color-success); font-weight: 700; }
+.help-perm td.is-no { color: var(--color-text-muted); }
+.help-steps, .help-list { margin: 0 0 var(--space-4); padding-left: var(--space-5); }
+.help-steps li, .help-list li { margin-bottom: var(--space-1); }
+.help-tip, .help-warn { margin: 0 0 var(--space-3); padding: var(--space-3) var(--space-4); border-left: 4px solid var(--color-primary);
+    border-radius: var(--radius-sm); background: var(--color-primary-soft); font-size: 14px; }
+.help-warn { border-left-color: var(--color-danger); background: var(--color-danger-soft); }
+.help-faq { margin: 0 0 var(--space-4); }
+.help-faq dt { margin-top: var(--space-3); font-weight: 700; }
+.help-faq dd { margin: var(--space-1) 0 0 var(--space-4); }
+kbd { padding: 0 var(--space-1); border: 1px solid var(--color-border); border-bottom-width: 2px; border-radius: 4px; font-family: var(--font-mono); font-size: 12px; background: #fff; }
+
+/* 화면 모형(.mock) — 실제 화면을 단순하게 그린 그림. 동그라미 번호(.mock-no)는 아래 표 번호와 같다 */
+.mock { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); border: 1px dashed #b6bec9; border-radius: var(--radius);
+    background: var(--color-bg); font-size: 13px; overflow-x: auto; }
+.mock-top, .mock-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.mock-foot { justify-content: flex-end; }
+.mock-title { font-size: 16px; font-weight: 700; }
+.mock-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.mock-btn { display: inline-flex; align-items: center; gap: 4px; padding: 2px var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-sm);
+    background: #fff; font-size: 12px; white-space: nowrap; }
+.mock-btn.is-primary { border-color: var(--color-primary); background: var(--color-primary); color: #fff; }
+.mock-btn + .mock-btn { margin-left: 2px; }
+.mock-search { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.mock-field { display: inline-flex; align-items: center; gap: 4px; min-width: 90px; padding: 2px var(--space-2); border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm); background: #fff; color: var(--color-text-muted); }
+.mock-field.is-wide { flex: 1 1 180px; }
+.mock-field.is-focus { border-color: var(--color-primary); box-shadow: 0 0 0 2px var(--color-primary-soft); }
+.mock-table { display: flex; flex-direction: column; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: #fff; min-width: 520px; }
+.mock-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-2); align-items: center;
+    padding: var(--space-1) var(--space-2); border-top: 1px solid var(--color-border); }
+.mock-row:first-child { border-top: 0; }
+.mock-row.is-head { background: var(--color-bg); font-weight: 600; }
+.mock-row.is-low { background: var(--color-danger-soft); }
+.mock-row.is-child { color: var(--color-text-muted); }
+.mock-row.is-muted { color: var(--color-text-muted); }
+.mock-row > span { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+.mock-hint { display: block; width: 100%; color: var(--color-primary); font-size: 11px; }
+.mock-red { color: var(--color-danger); font-weight: 700; }
+.mock-yellow { color: var(--color-warning); font-weight: 700; }
+.mock-tag { display: inline-block; padding: 0 var(--space-2); border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--color-bg); color: var(--color-text-muted); }
+.mock-tag.is-green { background: var(--color-success-soft); color: var(--color-success); }
+.mock-tag.is-red { background: var(--color-danger-soft); color: var(--color-danger); }
+.mock-tag.is-blue { background: var(--color-primary-soft); color: var(--color-primary); }
+.mock-tag.is-gray { background: #eceff3; color: var(--color-text-muted); }
+.mock-no { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 18px; height: 18px; border-radius: 50%;
+    background: var(--color-danger); color: #fff; font-size: 11px; font-weight: 700; line-height: 1; }
+/* 대시보드 모형: 요약 카드·카드 격자·막대 그래프 (막대 높이는 h-0 ~ h-8 클래스 — style 속성 금지) */
+.mock-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); }
+.mock-kpi, .mock-card { display: flex; flex-direction: column; gap: 2px; padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm); background: #fff; color: var(--color-text-muted); }
+.mock-kpi strong { font-size: 15px; color: var(--color-text); }
+.mock-kpi.is-attention strong { color: var(--color-danger); }
+.mock-kpi small { color: var(--color-success); font-weight: 600; }
+.mock-kpi .mock-no, .mock-card > .mock-no { align-self: flex-start; }
+.mock-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--space-2); }
+.mock-grid.is-even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mock-line { color: var(--color-text); }
+.mock-chart { display: flex; align-items: flex-end; gap: 4px; height: 64px; margin-top: var(--space-1); border-bottom: 1px solid var(--color-border); }
+.mock-bar { flex: 1; border-radius: 2px 2px 0 0; background: var(--color-primary); }
+.mock-bar.h-0 { height: 2px; background: var(--color-border); }
+.mock-bar.h-1 { height: 12%; } .mock-bar.h-2 { height: 25%; } .mock-bar.h-3 { height: 37%; } .mock-bar.h-4 { height: 50%; }
+.mock-bar.h-5 { height: 62%; } .mock-bar.h-6 { height: 75%; } .mock-bar.h-7 { height: 87%; } .mock-bar.h-8 { height: 100%; }
+@media (max-width: 720px) { .mock-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mock-grid, .mock-grid.is-even { grid-template-columns: minmax(0, 1fr); } }
+
+/* 인쇄 — 상단 바·메뉴·목차·검색을 빼고 모든 절을 펼쳐, 그림·표가 쪽 사이에서 잘리지 않게 */
+@media print {
+    /* 도움말 화면만 (body.help-body) — 다른 화면의 인쇄 모양은 바꾸지 않는다 */
+    .help-body .topbar, .help-body .sidebar { display: none !important; }
+    .help-body .app-body { display: block; }
+    .app-main.help-page { padding: 0; }
+    .help-layout { display: block; }
+    .help-section { break-inside: auto; box-shadow: none; }
+    .help-section[hidden] { display: block !important; }
+    .help-figure, .help-table tr, .mock, .help-tip, .help-warn { break-inside: avoid; }
+    .mock-no, .mock-btn.is-primary, .mock-tag, .help-table thead th, .help-tip, .help-warn, .mock-row.is-low, .mock-bar { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

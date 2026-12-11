@@ -32,6 +32,7 @@
 | M07 | [대시보드](menus/M07-dashboard.md) | F-DSH |
 | M08 | [(추천) 미수금 / 수금](menus/M08-receivable.md) | F-RCV |
 | M09 | [시스템 관리](menus/M09-system.md) | F-SYS |
+| M10 | [사용 설명서 (도움말)](menus/M10-help.md) | — |
 
 ## Task 작업 기록
 - [작업 기록 템플릿](../.claude/harness/templates/task-record.md) (하네스 범용 템플릿)
@@ -84,6 +85,7 @@
 - [T09-03 재구매 주기 알림 — 이번 주 연락할 미용실](tasks/T09-03.md)
 - [T09-04 CSV 다운로드 — 공통 부품 + 판매 목록](tasks/T09-04.md)
 - [T09-04b CSV 다운로드 — 상품·거래처 목록](tasks/T09-04b.md)
+- [T10-01 사용 설명서(도움말) 화면](tasks/T10-01.md)
 
 ## 테스트 실행 기록 (HTML)
 - [테스트 실행 기록 목록](test-reports/README.md) — task 별로 실제 실행한 테스트 결과를 브라우저로 확인
@@ -100,5 +102,6 @@
 ├─ 관리자 ─ 사용자 관리     (M02)   ※ ADMIN 전용
 │         ├ 감사 로그       (M09)
 │         └ 접속 기록       (M09)
-└─ 내 정보 ─ 비밀번호 변경  (M01)
+├─ 내 정보 ─ 비밀번호 변경  (M01)
+└─ 도움말 ─ 사용 설명서     (M10)  모든 화면에 "이 화면 사용법"
 ```

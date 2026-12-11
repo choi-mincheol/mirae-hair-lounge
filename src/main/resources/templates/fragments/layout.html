@@ -50,6 +50,8 @@
         <span class="topbar-username">
             <span sec:authentication="name">사용자</span> 님
         </span>
+        <!--/* 사용 설명서 (T10-01) — 어느 화면에서나 한 번에. 지금 화면의 절로 바로 가는 링크는 좌측 메뉴 아래 "이 화면 사용법" */-->
+        <a class="btn btn-ghost btn-sm topbar-help" th:href="@{/help}" href="/help">? 도움말</a>
         <!--/* 로그아웃은 CSRF 보호를 위해 POST 폼으로 보낸다. th:action 이 CSRF 숨김 필드를 자동으로 넣어 준다. */-->
         <form th:action="@{/logout}" action="/logout" method="post" class="topbar-logout">
             <button type="submit" class="btn btn-ghost btn-sm">로그아웃</button>
@@ -59,7 +61,7 @@
 
 <!--/*
   ===== 좌측 메뉴 =====
-  파라미터 active: 현재 화면의 메뉴 키 (dashboard, sales, inventory, products, customers, receivables, admin-users, admin-audit-logs, admin-login-histories ...)
+  파라미터 active: 현재 화면의 메뉴 키 (dashboard, sales, inventory, products, customers, receivables, admin-users, admin-audit-logs, admin-login-histories, my-password, help)
   아직 만들지 않은 화면은 링크 대신 "준비 중" 표시 → 눌러도 404 로 가지 않게. 화면을 만드는 task 에서 링크로 바꾼다.
   관리자 메뉴는 ADMIN 에게만 보인다. 단, 실제 접근 통제는 서버 API 권한 검사로 한다. (화면 숨김은 편의일 뿐)
 */-->
@@ -125,6 +127,22 @@
             <a class="nav-link" th:classappend="${active == 'my-password'} ? 'is-active'"
                th:attr="aria-current=${active == 'my-password'} ? 'page' : null"
                th:href="@{/my/password}" href="/my/password">비밀번호 변경</a>
+        </li>
+    </ul>
+
+    <!--/*
+      도움말 (T10-01) — "이 화면 사용법" 은 지금 메뉴 키(active)의 절(/help#{active})로 바로 간다.
+      위 메뉴 키마다 templates/help/index.html 에 같은 id 의 절이 있어야 한다 (HelpCoverageTest — 새 메뉴를 만들면 도움말 절도 함께)
+    */-->
+    <p class="nav-section">도움말</p>
+    <ul class="nav">
+        <li th:if="${active != null and active != 'help'}">
+            <a class="nav-link" th:href="@{'/help#' + ${active}}" href="/help">이 화면 사용법</a>
+        </li>
+        <li>
+            <a class="nav-link" th:classappend="${active == 'help'} ? 'is-active'"
+               th:attr="aria-current=${active == 'help'} ? 'page' : null"
+               th:href="@{/help}" href="/help">사용 설명서</a>
         </li>
     </ul>
 </nav>
