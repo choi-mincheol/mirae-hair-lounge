@@ -98,6 +98,7 @@ GET /api/v1/products?keyword=파마&categoryId=1&status=ON_SALE&page=0&size=20&s
 | PUT | `/sales-orders/{orderId}` | 판매 수정 (DRAFT만, 전체 교체, 판매번호 유지, 규칙은 등록과 같음) — 409 `INVALID_ORDER_STATUS` (T06-02) | 200 | 로그인 |
 | PATCH | `/sales-orders/{orderId}` | 상태 변경 `{"status":"CONFIRMED"}`(DRAFT 만, 재고 차감) / `{"status":"CANCELED","cancelReason":"..."}`(CONFIRMED 만, 재고 복원) — T06-03: 409 `INVALID_ORDER_STATUS`·`CUSTOMER_INACTIVE`·`PRODUCT_SKU_STOPPED`·`INSUFFICIENT_STOCK`(부족 줄은 `errors[]` `items[n].quantity`), 403 USER 가 남의 판매 취소 — 상세 M05 4.3 | 200 | 로그인 (취소: USER 는 본인 등록 건) |
 | DELETE | `/sales-orders/{orderId}` | 판매 삭제 (DRAFT만, 품목 함께) — 409 `INVALID_ORDER_STATUS` (T06-02) | 204 | 로그인 |
+| POST | `/sales-order-exports` | 판매 목록 CSV 다운로드 — 본문 `{keyword, customerId, status, from, to, sort, reason:{type, text}}`, 응답 `text/csv`(BOM) 첨부 파일 + `X-Row-Count`. 기간 필수·1년·2만 건 초과 400, 기타 사유 비면 400 `reason.text`, 감사 로그 `DOWNLOAD` (실패 시 파일 없음) — T09-04 (M05 4.7, M09 1.4) | 200 | 로그인 (CSRF) |
 
 | GET | `/customers/{customerId}/last-sale-prices?skuIds=` | 지난번 판매 단가 `[{skuId, unitPrice, orderDate, orderNo}]` — 그 거래처의 확정 판매 중 옵션별 최신 1건(같은 날이면 늦게 확정), 기록 없는 옵션은 빠짐. `skuIds` 반복 1~100개(없거나 초과 400), 거래처 없음·삭제 404 `CUSTOMER_NOT_FOUND` — T09-07 (판매 등록 화면 "지난번 n원") | 200 | 로그인 |
 

@@ -7,6 +7,8 @@
  * - 주소에 ?status=DRAFT 등이 있으면 그 상태만, 기간은 비워 전체 날짜 — 대시보드 "미확정 판매" 카드(날짜 무관 건수)와 같은 목록 (T07-02).
  *   [초기화] 하면 주소의 ?status= 도 지운다
  * - 줄을 누르거나 판매번호 링크로 상세 화면(/sales-orders/{id})에 간다
+ * - [CSV 다운로드] (T09-04): 지금 조회된 조건(state — 검색 칸만 바꾸고 [조회] 안 한 값은 쓰지 않음)으로
+ *   POST /api/v1/sales-order-exports — 사유 대화상자는 common/download.js. 기간이 비어 있으면 서버가 400 (대화상자에 안내)
  *
  * 보안: 문구는 모두 textContent / createElement (innerHTML 금지).
  */
@@ -171,7 +173,33 @@
         window.history.replaceState(null, '', window.location.pathname + (query ? '?' + query : ''));
     }
 
+    // ===== CSV 다운로드 (T09-04) =====
+
+    /** 지금 조회된 조건 → 다운로드 요청 본문 (빈 값은 null) */
+    function exportBody() {
+        return {
+            keyword: state.keyword || null,
+            customerId: state.customerId ? Number(state.customerId) : null,
+            status: state.status || null,
+            from: state.from || null,
+            to: state.to || null,
+            sort: state.sort
+        };
+    }
+
+    function openExport() {
+        const period = state.from && state.to ? `판매일 ${state.from} ~ ${state.to}` : '판매일 기간이 비어 있습니다 — 기간을 넣고 [조회] 한 뒤 내려받으세요';
+        window.exporter.open({
+            title: '판매 목록 CSV 다운로드',
+            description: `지금 조회된 조건으로 판매 1건을 1줄로 내려받습니다 (${period}, 최대 1년·2만 건). 메모는 포함하지 않습니다.`,
+            url: '/api/v1/sales-order-exports',
+            body: exportBody
+        });
+    }
+
     // ===== 이벤트 연결 =====
+
+    $('order-export').addEventListener('click', openExport);
 
     $('order-search').addEventListener('submit', (event) => {
         event.preventDefault();

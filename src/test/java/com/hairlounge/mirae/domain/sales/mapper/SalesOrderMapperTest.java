@@ -433,6 +433,52 @@ class SalesOrderMapperTest {
 
     // ===== 도우미 =====
 
+    @Test
+    @DisplayName("CSV 줄(T09-04): 목록과 같은 조건·같은 정렬(같은 값이면 최근 등록 먼저), 사업자번호(숫자)·품목 수·공급가액·세액·합계·확정/취소 일시, 한도만큼만")
+    void exportRows() {
+        long customer = newCustomer();
+        jdbc.update("UPDATE customer SET business_no = '1234567890' WHERE customer_id = ?", customer);
+        long other = newCustomer();
+        long draft = insertOrder(customer, "2026-12-01", SalesOrderStatus.DRAFT, 11000, null);
+        insertOrder(customer, "2026-12-05", SalesOrderStatus.CONFIRMED, 22000, null);
+        insertOrder(customer, "2026-12-05", SalesOrderStatus.CANCELED, 33000, null);
+        insertOrder(customer, "2026-11-30", SalesOrderStatus.CONFIRMED, 11000, null);   // 기간 밖
+        insertOrder(other, "2026-12-03", SalesOrderStatus.CONFIRMED, 11000, null);      // 다른 거래처
+        insertItem(draft, 1, newSku("6N", 9000, false, false, SkuStatus.ON_SALE));
+        insertItem(draft, 2, newSku("7N", 9000, false, false, SkuStatus.ON_SALE));
+        SalesOrderSearchCondition cond = condition(null, customer, null, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31));
+
+        List<SalesOrderExportRow> rows = orderMapper.exportRows(cond, sort(SalesOrderSortColumn.ORDER_DATE, SortDirection.DESC), 100);
+
+        // 목록 검색과 같은 줄·같은 순서
+        assertThat(rows).extracting(SalesOrderExportRow::orderNo)
+                .containsExactlyElementsOf(orderMapper.search(cond, sort(SalesOrderSortColumn.ORDER_DATE, SortDirection.DESC), 100, 0)
+                        .stream().map(SalesOrderSummaryResponse::orderNo).toList());
+        assertThat(rows).extracting(SalesOrderExportRow::status)
+                .containsExactly(SalesOrderStatus.CANCELED, SalesOrderStatus.CONFIRMED, SalesOrderStatus.DRAFT);
+        SalesOrderExportRow c = rows.get(1);
+        assertThat(c.orderDate()).isEqualTo(LocalDate.of(2026, 12, 5));
+        assertThat(c.customerCode()).startsWith("C-");
+        assertThat(c.salonName()).isEqualTo("판매매퍼 미용실");
+        assertThat(c.businessNo()).isEqualTo("1234567890");
+        assertThat(c.supplyAmount()).isEqualByComparingTo("20000");
+        assertThat(c.vatAmount()).isEqualByComparingTo("2000");
+        assertThat(c.totalAmount()).isEqualByComparingTo("22000");
+        assertThat(c.confirmedAt()).isNotNull();
+        assertThat(c.canceledAt()).isNull();
+        assertThat(rows.get(0).canceledAt()).isNotNull();
+        assertThat(rows.get(2).itemCount()).isEqualTo(2);
+        assertThat(rows.get(2).confirmedAt()).isNull();
+        // 다른 정렬·상태 조건·한도
+        assertThat(orderMapper.exportRows(cond, sort(SalesOrderSortColumn.TOTAL_AMOUNT, SortDirection.ASC), 100))
+                .extracting(SalesOrderExportRow::totalAmount).extracting(BigDecimal::intValue).containsExactly(11000, 22000, 33000);
+        assertThat(orderMapper.exportRows(condition(null, customer, SalesOrderStatus.CONFIRMED, LocalDate.of(2026, 12, 1),
+                LocalDate.of(2026, 12, 31)), sort(SalesOrderSortColumn.ORDER_DATE, SortDirection.DESC), 100))
+                .extracting(SalesOrderExportRow::orderNo).hasSize(1);
+        assertThat(orderMapper.exportRows(cond, sort(SalesOrderSortColumn.ORDER_DATE, SortDirection.DESC), 2)).hasSize(2);
+        assertThat(rows).extracting(SalesOrderExportRow::orderNo).doesNotContainNull();
+    }
+
     private List<Long> ids(SalesOrderSearchCondition cond, SalesOrderSortColumn column, SortDirection direction) {
         return orderMapper.search(cond, sort(column, direction), 100, 0).stream().map(SalesOrderSummaryResponse::orderId).toList();
     }

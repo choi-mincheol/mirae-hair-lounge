@@ -41,7 +41,10 @@
         quantity: '재고', txnType: '유형', changeQuantity: '수량', reasonCode: '사유', supplierName: '매입처',
         txnId: '재고 이력 번호', hasMemo: '메모 있음',
         // T09-01 — 수금
-        receiptDate: '수금일', amount: '금액', method: '방법'
+        receiptDate: '수금일', amount: '금액', method: '방법',
+        // T09-04 — CSV 다운로드 (conditions 안의 조건 이름 포함)
+        format: '형식', reason: '다운로드 사유', conditions: '조건', rowCount: '건수', from: '시작일', to: '종료일',
+        keyword: '검색어', customerId: '거래처 ID', categoryId: '카테고리 ID'
     };
     /** 상세 값(코드) → 한글 */
     const VALUE_LABEL = {
@@ -153,6 +156,10 @@
         // 수금 등록·삭제 (T09-01): 바뀐 항목이 없으므로 수금일·금액·방법을 보여 준다
         if (detail.receiptDate && detail.amount != null) {
             parts.push(`${detail.receiptDate} ${formatValue('amount', detail.amount)}원 ${formatValue('method', detail.method)}`);
+        }
+        // CSV 다운로드 (T09-04): "CSV 12건 · 사유: 세무 신고"
+        if (detail.format && detail.rowCount != null) {
+            parts.push(`${detail.format} ${formatValue('rowCount', detail.rowCount)}건 · 사유: ${detail.reason}`);
         }
         return parts.length ? parts.join(' · ') : '-';
     }

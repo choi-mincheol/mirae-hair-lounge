@@ -56,6 +56,14 @@
 - 접속기록 조회(T08-02b): `LoginHistoryQueryService` — 관리자 전용, 기본 최근 30일·최대 3개월, 없는 아이디 시도의 아이디는 `Masking.loginId`, 반복 실패 기준은 잠금 기준 `mirae.auth.max-failed-attempts`(`AuthProperties`, 따로 두지 않음). 새 이벤트(`LoginEventType`)를 추가하면 화면 선택지·`EVENT_LABEL`(`login-histories.html`·`.js`)도 함께 (`SystemPageControllerTest#loginEventOptionsMatchEnum`)
 - 기존 애플리케이션 로그(`log.info`)는 지우지 않는다 (감사 로그와 별개)
 
+## 4.2 CSV 다운로드 (T09-04 — 규칙 `docs/menus/M09-system.md` 1.4)
+- 새 목록에 CSV 가 필요하면 **이 부품을 쓰고 다시 만들지 않는다** (본보기: `SalesOrderExportService`·`SalesOrderExportApiController`, 화면 `orders.html`·`orders.js` `openExport`)
+- 서버: 요청 record 에 목록 조건 + `@NotNull @Valid ExportReasonRequest reason` → 서비스에서 `reason.check()`(기타 사유) → 목록과 **같은 SQL 조각**으로 한도 + 1 줄 조회(넘으면 400) → `auditLogger.recordSeparately(actorId, DOWNLOAD, 대상 종류, null, reason.auditDetail(조건 맵, 줄 수))` (**파일을 만들기 전에**, 예외를 잡지 않음 → 기록 실패 시 파일 없음) → `CsvWriter.withHeader(…).row(Arrays.asList(…))` → `new CsvFile(파일 이름, csv.toBytes(), csv.rowCount())` → 컨트롤러 `toResponse()` (text/csv·한글 파일 이름·no-store·`X-Row-Count`)
+- CSV 칸: 표시 형식(상태 한글, 날짜·일시 한국 시각, 사업자번호·전화 하이픈)은 서비스가 글자로 바꿔 넣고, 금액·수량은 숫자 그대로(엑셀 합계). 개인정보는 `Masking` 한 값만, 자유 입력 메모는 넣지 않는다. 수식 주입 방지·BOM·따옴표는 `CsvWriter` 가 한다
+- 요청은 **POST** (기록이 남는 요청·CSRF 보호). URL 은 `/api/v1/{목록}-exports`
+- 화면: 템플릿에 `<th:block th:replace="~{fragments/export-dialog :: dialog}">` + `scripts` 조각 뒤·화면 스크립트 앞에 `static/js/common/download.js`, 버튼에서 `window.exporter.open({ title, description, url, body: () => 지금 조회된 조건 })`. 파일 받기만 필요하면 `window.api.download(url, body)` → `{fileName, size, rowCount}`
+- 감사 로그 상세에 새 조건 이름을 쓰면 `audit-logs.js` `FIELD_LABEL` 에 한글을 더한다
+
 ## 5. MyBatis
 - SQL 은 `src/main/resources/mapper/{도메인}/*.xml`, 바인딩 `#{}` 만
 - record DTO 로 바로 조회 가능 (생성자 인자명 = 컬럼 camelCase). 목록은 필요한 칼럼만 담은 응답 record 로 (해시 등 민감 칼럼은 읽지도 않기)
@@ -87,7 +95,7 @@
   - 대화상자가 모두에게 필요한 화면(등록·수정은 모두, 일부 동작만 관리자)은 관리자에게만 그리는 표시 요소 `<span id="…-admin-mode" hidden sec:authorize="hasRole('ADMIN')">` 로 판단 (본보기: `customers.html`, `customers.js`)
 - **개인정보 원문을 다루는 화면**: 목록·상세는 API 의 마스킹 값을 그대로 보여 주고, 원문은 [보기] 버튼·수정 대화상자를 열 때만 `?unmask=true` 로 요청(서버 기록). 대화상자 `close` 이벤트에서 화면에 남은 원문을 지운다 (본보기: `customers.js` `clearDetail`·`clearForm`)
 - 사이드바 메뉴 활성화: `layout.html` 의 "준비 중" `<span>` 을 `<a class="nav-link" th:classappend="${active == '키'} ? 'is-active'" …>` 로 교체
-- 데이터: `static/js/{도메인}/*.js` 에서 `window.api.get/post/put/patch/delete(url, body, { query, silent })`
+- 데이터: `static/js/{도메인}/*.js` 에서 `window.api.get/post/put/patch/delete(url, body, { query, silent })`, 파일 받기는 `window.api.download(url, body)` (T09-04 — 4.2)
   - CSRF 헤더 자동, 401 → 로그인 화면, 403 `PASSWORD_CHANGE_REQUIRED` → 비밀번호 변경 화면, 그 외 오류는 공통 알림 (`silent: true` 면 화면에서 직접 표시)
   - 오류 객체: `e.status`, `e.code`, `e.detail`, `e.errors[{field, reason}]`
 - 알림: `window.notify.success|info|error(message, title?)`

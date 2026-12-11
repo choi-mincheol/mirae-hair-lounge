@@ -45,6 +45,13 @@ public interface SalesOrderMapper {
                                            @Param("sort") Sort<SalesOrderSortColumn> sort,
                                            @Param("limit") int limit, @Param("offset") long offset);
 
+    /**
+     * 판매 목록 CSV 줄 (T09-04) — 목록과 같은 조건·같은 정렬로 최대 {@code limit} 줄.
+     * 부르는 쪽은 한도 + 1 을 넘겨 한도 초과를 알아낸다.
+     */
+    List<SalesOrderExportRow> exportRows(@Param("cond") SalesOrderSearchCondition condition,
+                                         @Param("sort") Sort<SalesOrderSortColumn> sort, @Param("limit") int limit);
+
     /** 검색 조건에 맞는 판매 수 */
     long count(@Param("cond") SalesOrderSearchCondition condition);
 

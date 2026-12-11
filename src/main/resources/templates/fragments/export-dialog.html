@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/*
+    CSV 다운로드 사유 대화상자 — T09-04 공통 (설계: docs/menus/M09-system.md 1.2, ISMS P-3)
+    목록 화면에 th:replace 로 넣고 /js/common/download.js 를 화면 스크립트보다 앞에 둔다.
+    동작은 download.js 의 window.exporter.open({ title, url, body }) — 사유를 고르면 지금 조건으로 내려받는다.
+*/-->
+<dialog th:fragment="dialog" id="export-dialog" class="dialog" aria-labelledby="export-title">
+    <form id="export-form" class="form" method="dialog" novalidate>
+        <h2 id="export-title" class="dialog-title">CSV 다운로드</h2>
+        <p class="form-hint" id="export-desc">지금 목록의 조회 조건으로 내려받습니다.</p>
+        <p class="form-hint">내려받은 사람·일시·사유·건수가 감사 로그에 남습니다. 엑셀에서 바로 열 수 있습니다.</p>
+        <fieldset class="form-section">
+            <legend>다운로드 사유</legend>
+            <label class="form-check"><input type="radio" name="export-reason" value="TAX_REPORT"> 세무 신고</label>
+            <label class="form-check"><input type="radio" name="export-reason" value="BOOKKEEPING"> 장부 정리·분석</label>
+            <label class="form-check"><input type="radio" name="export-reason" value="BACKUP"> 백업</label>
+            <label class="form-check"><input type="radio" name="export-reason" value="OTHER"> 기타 (직접 입력)</label>
+        </fieldset>
+        <div class="form-field" id="export-text-field" hidden>
+            <label for="export-text">기타 사유</label>
+            <input id="export-text" class="input" type="text" maxlength="50" placeholder="예: 거래처 요청 자료">
+        </div>
+        <div id="export-error" class="form-error" role="alert" hidden></div>
+        <div class="dialog-actions">
+            <button type="button" class="btn btn-ghost" data-dialog-close>닫기</button>
+            <button type="submit" class="btn btn-primary" id="export-submit">내려받기</button>
+        </div>
+    </form>
+</dialog>
+</body>
+</html>

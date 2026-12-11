@@ -7,14 +7,14 @@
 ```
 com.hairlounge.mirae
 ├─ global/
-│  ├─ common/    PageRequest · PageResponse · Sort · SortColumn · SortDirection   (목록 API 공통, T02-01) · LikePattern (검색어 이스케이프, T03-02) · BusinessTime (한국 날짜·시간대, T06-01)
+│  ├─ common/    PageRequest · PageResponse · Sort · SortColumn · SortDirection   (목록 API 공통, T02-01) · LikePattern (검색어 이스케이프, T03-02) · BusinessTime (한국 날짜·시간대, T06-01) · DownloadReason · ExportReasonRequest(사유 검사·다운로드 감사 상세) · CsvFile(CSV 응답 헤더 — T09-04)
 │  ├─ config/    SecurityConfig(필터 체인·권한·CSRF·헤더, PRODUCT_MENU_APIS 변경=ADMIN, CUSTOMER_MENU_APIS 비활성·삭제=ADMIN, RECEIPT_MENU_APIS 수금 삭제=ADMIN, SYSTEM_MENU_APIS 전부 ADMIN) · AuthConfig(@ConfigurationProperties 등록) · CompanyConfig(회사 정보 mirae.company.* 등록)
 │  │             ClockConfig(Clock 빈) · JwtConfig · RedisConfig · RedisConnectionChecker
 │  │             devdb/ LocalDevDatabaseConfig·Starter·MiraeDatabaseBootstrap (local 전용 embedded DB)
 │  ├─ audit/     AuditLogger(감사 로그 기록 — record 같은 트랜잭션 MANDATORY · recordSeparately 별도 트랜잭션) · AuditChanges(상세 만들기, 비밀 값 이름 차단)
 │  │             AuditAction · AuditTargetType (DB CHECK 와 같은 값) · AuditLogMapper(insert · search · count) · AuditLogInsertParam   (T08-01, mapper/audit/AuditLogMapper.xml)
 │  │             조회(T08-02): AuditLogQueryService(기간 기본 7일·최대 3개월) · AuditLogSearchCondition · AuditLogRow · AuditLogResponse(상세 JSON 객체)
-│  ├─ util/      Masking (개인정보 마스킹 이름·휴대폰, 전화·사업자번호 하이픈 표시 — T04-01, 로그인 시도 아이디 loginId — T08-02b)
+│  ├─ util/      Masking (개인정보 마스킹 이름·휴대폰, 전화·사업자번호 하이픈 표시 — T04-01, 로그인 시도 아이디 loginId — T08-02b) · CsvWriter (BOM·RFC 4180·수식 주입 방지 — T09-04)
 │  ├─ error/     ErrorCode · BusinessException · FieldErrorDetail · ProblemDetailFactory
 │  │             GlobalExceptionHandler(API 예외 → ProblemDetail) · GlobalErrorController(/error)
 │  └─ security/  JwtAuthenticationFilter · PasswordChangeRequiredFilter · SecurityErrorHandler(401/403)
@@ -57,18 +57,20 @@ com.hairlounge.mirae
    │   api/ SalesOrderApiController(/api/v1/sales-orders — 등록 T06-01, 목록·상세·수정·삭제 T06-02, 확정·취소 PATCH T06-03, 모두 로그인 사용자)
    │        SalesStatisticsApiController(/api/v1/sales-statistics — T07-01 매출 통계, 로그인 사용자)
    │        LastSalePriceApiController(/api/v1/customers/{id}/last-sale-prices — T09-07 지난번 판매 단가, 로그인 사용자 — 주소는 거래처 아래지만 판매 기록이라 판매 도메인)
+   │        SalesOrderExportApiController(POST /api/v1/sales-order-exports — T09-04 판매 목록 CSV, 로그인 사용자·CSRF)
    │        RepurchaseReminderApiController(/api/v1/repurchase-reminders — T09-03 재구매 알림, 로그인 사용자 — 대시보드 카드지만 판매 기록 계산이라 판매 도메인)
    │   service/ SalesOrderCommandService(등록·수정 공통 prepare: 판매일 범위·거래처/옵션 상태·같은 옵션 줄 합산·금액 서버 계산 / 판매번호 / 수정·삭제는 행 잠금 후 DRAFT 확인
    │            / changeStatus 확정·취소: 판매 행 잠금 → 전이·재검사·취소 권한 → InventoryCommandService.saleOut·saleCancelIn)
    │            SalesOrderQueryService(목록 + 확정·임시 저장 합계, 상세, existsByCustomer — 거래처 삭제 전 확인용, lastPrices — T09-07 지난번 판매 단가·옵션 1~100개·거래처 확인)
    │            SalesStatisticsQueryService(T07-01 매출 집계 — 대시보드 요약 summary, 통계 statistics: 일별 0 채움·상품/거래처 상위 N, 확정 판매·판매일 기준 / T09-03 repurchaseReminders: 6개월·+7일·10곳 + 전체 수)
+   │            SalesOrderExportService(T09-04 CSV: 사유·기간 필수·2만 줄 → 감사 로그 recordSeparately → CsvWriter)
    │            CompanyProperties(mirae.company.* — 거래명세서 공급자, 값은 application.yml 평문(공개 사업자 정보), 빈 값 null)
-   │   mapper/ SalesOrderMapper(등록·검색·합계·상세·품목·잠금 lockById·머리 수정·품목 교체·임시 저장 삭제·확정·취소·findLastPrices 확정 판매 옵션별 최신 단가 DISTINCT ON) · DocSequenceMapper(일자별 번호 upsert)
-   │           SalesOrderInsertParam · SalesOrderItemValues(정리된 품목 한 줄) · SalesOrderSearchCondition · SalesOrderTotals · SalesOrderDetailRow · SalesOrderLockRow
+   │   mapper/ SalesOrderMapper(등록·검색·합계·상세·품목·잠금 lockById·머리 수정·품목 교체·임시 저장 삭제·확정·취소·findLastPrices 확정 판매 옵션별 최신 단가 DISTINCT ON·exportRows 목록 조건·정렬 공유 searchFrom/searchOrder) · DocSequenceMapper(일자별 번호 upsert)
+   │           SalesOrderInsertParam · SalesOrderItemValues(정리된 품목 한 줄) · SalesOrderSearchCondition · SalesOrderTotals · SalesOrderDetailRow · SalesOrderLockRow · SalesOrderExportRow
    │           SalesStatisticsMapper(T07-01 요약·일별 generate_series·상품별·거래처별, T09-03 repurchaseCandidates 구매일·평균 간격·주 구매 LATERAL) · SalesSummaryRow(요약 집계 행) · RepurchaseReminderRow
    │   domain/ SalesOrderStatus · DocSequenceType · SalesOrderSortColumn · SalesStatisticsGroup(groupBy day|product|customer)
    │   dto/ SalesOrderInput(등록·수정 공통) · SalesOrderCreateRequest · SalesOrderUpdateRequest · SalesOrderStatusRequest · SalesOrderItemRequest · SalesOrderResponse(상세)
-   │        SalesOrderItemResponse · SalesOrderSummaryResponse(목록 한 줄) · SalesOrderPageResponse(페이지 + 합계) · SalesStatisticsResponse(통계 한 줄) · LastSalePriceResponse(지난번 판매 단가) · RepurchaseReminderResponse/Item(재구매 알림, 매장 전화 하이픈)
+   │        SalesOrderItemResponse · SalesOrderSummaryResponse(목록 한 줄) · SalesOrderPageResponse(페이지 + 합계) · SalesStatisticsResponse(통계 한 줄) · LastSalePriceResponse(지난번 판매 단가) · SalesOrderExportRequest(CSV 조건 + 사유) · RepurchaseReminderResponse/Item(재구매 알림, 매장 전화 하이픈)
    │   (다른 도메인 정보는 그 서비스로: CustomerQueryService.findForSale → CustomerSaleInfo, findForStatement → CustomerStatementInfo(명세서용, 대표자명 원문·조회 기록), ProductQueryService.findSaleInfo → SkuSaleInfo.
    │    반대로 거래처 삭제는 SalesOrderQueryService.existsByCustomer 로 판매 이력 확인. 지난번 판매 단가의 거래처 확인도 findForSale)
    ├─ dashboard/ web/DashboardController(/dashboard 골격만 — 숫자·차트는 JS, 관리자 칸은 sec:authorize) · api/DashboardApiController(/api/v1/dashboard-summaries/current)
@@ -89,8 +91,8 @@ src/main/resources
 ├─ application.yml (공통·mirae.* 정책값) / application-local.yml / application-prod.yml
 ├─ db/migration/  V1__create_schema.sql · V2__create_app_user_and_login_history.sql · V3__create_product_and_category.sql · V4__create_customer.sql · V5__create_inventory.sql · V6__create_sales_order.sql · V7__create_audit_log.sql · V8__create_receipt.sql
 ├─ mapper/{auth,user,product,customer,inventory,sales,audit,receivable}/*.xml
-├─ templates/ fragments/layout.html · auth/login · dashboard/index · user/password · user/admin-users · product/products·categories · customer/customers · inventory/inventories·transactions · system/audit-logs·login-histories · receivable/receivables(수금 등록 대화상자)·receipts · sales/orders·order-form(등록·수정 공용)·order-detail·statement(인쇄용, 사이드바 없음) · error/4xx·5xx
-└─ static/ css/app.css(섹션 번호로 구분, 21절 대시보드 막대 단계, 22절 감사 로그, 23절 접속 기록, 24절 미수금·수금) · js/common/{api,notify,ui,autocomplete}.js · js/{auth,dashboard,user,product,customer,inventory,sales,system,receivable}/*.js
+├─ templates/ fragments/layout.html · fragments/export-dialog.html(CSV 사유 대화상자 — T09-04) · auth/login · dashboard/index · user/password · user/admin-users · product/products·categories · customer/customers · inventory/inventories·transactions · system/audit-logs·login-histories · receivable/receivables(수금 등록 대화상자)·receipts · sales/orders·order-form(등록·수정 공용)·order-detail·statement(인쇄용, 사이드바 없음) · error/4xx·5xx
+└─ static/ css/app.css(섹션 번호로 구분, 21절 대시보드 막대 단계, 22절 감사 로그, 23절 접속 기록, 24절 미수금·수금) · js/common/{api,notify,ui,autocomplete,download}.js · js/{auth,dashboard,user,product,customer,inventory,sales,system,receivable}/*.js
            (dashboard/index.js — 요약·일별 30일·TOP5·재고 부족·서버 상태를 칸마다 따로 조회)
 ```
 

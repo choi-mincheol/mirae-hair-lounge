@@ -108,6 +108,25 @@ class SalesOrderPageControllerTest {
 
     @Test
     @WithMockUser(roles = "USER")
+    @DisplayName("목록 CSV 다운로드(T09-04): 일반 사용자에게도 [CSV 다운로드] 버튼·사유 대화상자(사유 4가지·기타 입력 50자·오류 칸), 스크립트 순서 ui.js → download.js → orders.js")
+    void listPageExport() throws Exception {
+        mockMvc.perform(get("/sales-orders"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(allOf(
+                        containsString("id=\"order-export\""),
+                        containsString("<dialog id=\"export-dialog\""),
+                        containsString("value=\"TAX_REPORT\""),
+                        containsString("value=\"BOOKKEEPING\""),
+                        containsString("value=\"BACKUP\""),
+                        containsString("value=\"OTHER\""),
+                        matchesPattern("(?s).*<input id=\"export-text\"[^>]*maxlength=\"50\".*"),
+                        containsString("id=\"export-error\""),
+                        containsString("감사 로그에 남습니다"),
+                        matchesPattern("(?s).*src=\"/js/common/ui\\.js\".*src=\"/js/common/download\\.js\".*src=\"/js/sales/orders\\.js\".*"))));
+    }
+
+    @Test
+    @WithMockUser(roles = "USER")
     @DisplayName("등록: 200 + 거래처·상품 자동완성(combobox)·판매일·품목 표·합계·메모·[임시 저장]·[저장 후 확정]·지난번 판매 단가 안내(T09-07), 자동완성 → 화면 스크립트 순서 — 판매 ID 없음")
     void newPage() throws Exception {
         mockMvc.perform(get("/sales-orders/new"))

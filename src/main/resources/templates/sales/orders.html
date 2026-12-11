@@ -19,6 +19,8 @@
                 <p class="page-desc">판매를 임시 저장한 뒤 출고할 때 확정합니다. 확정하면 재고가 줄고, 취소하면 다시 늘어납니다.</p>
             </div>
             <div class="page-header-actions">
+                <!--/* T09-04: 지금 조회된 조건(기간 필수)으로 판매 목록 CSV — 사유를 고르면 내려받고 감사 로그에 남는다 */-->
+                <button type="button" class="btn btn-secondary" id="order-export">CSV 다운로드</button>
                 <a class="btn btn-primary" th:href="@{/sales-orders/new}" href="/sales-orders/new">판매 등록</a>
             </div>
         </div>
@@ -100,7 +102,10 @@
     </main>
 </div>
 
+<th:block th:replace="~{fragments/export-dialog :: dialog}"></th:block>
+
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:src="@{/js/common/download.js}" src="/js/common/download.js" defer></script>
 <script th:src="@{/js/sales/orders.js}" src="/js/sales/orders.js" defer></script>
 </body>
 </html>

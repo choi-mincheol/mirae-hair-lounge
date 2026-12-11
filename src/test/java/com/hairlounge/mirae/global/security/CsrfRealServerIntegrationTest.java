@@ -49,6 +49,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class CsrfRealServerIntegrationTest {
 
     private static final Pattern META_TOKEN = Pattern.compile("<meta name=\"_csrf\" content=\"([^\"]+)\">");
+    /** 화면 JS 의 파일 받기(api.download)가 보내는 Accept (T09-04) */
+    private static final String CSV_ACCEPT = "text/csv, application/problem+json, application/json";
     private static final Pattern META_HEADER = Pattern.compile("<meta name=\"_csrf_header\" content=\"([^\"]+)\">");
     private static final String LOGIN_BODY = "{\"loginId\":\"nosuchuser\",\"password\":\"Wrong#pass1\"}";
 
@@ -430,7 +432,8 @@ class CsrfRealServerIntegrationTest {
 
     @Test
     @DisplayName("판매 화면 흐름(T06-04·05): 등록 화면 → 거래처·상품 검색 → 등록 201 → 상세 화면 → 수정 200 → 확정 200(재고 차감) → 명세서 화면 → 취소 200 (각 화면의 토큰 하나로) "
-            + "/ 지난번 판매 단가(T09-07): 확정 전 없음 → 확정 후 그 단가·판매번호 → 취소 후 다시 없음")
+            + "/ 지난번 판매 단가(T09-07): 확정 전 없음 → 확정 후 그 단가·판매번호 → 취소 후 다시 없음 "
+            + "/ CSV 다운로드(T09-04): 목록 화면 토큰으로 200 text/csv(BOM·그 판매 줄) + 감사 로그 DOWNLOAD 1건, CSRF 없으면 403·기록 없음")
     void salesPageFlow() throws Exception {
         // 판매·재고 이력은 지울 수 없어(재고 원장 권한) 거래처·옵션도 지울 수 없다 → 뒷정리 목록에 넣지 않는 전용 데이터로 격리
         String code = randomCategoryCode();
@@ -485,6 +488,24 @@ class CsrfRealServerIntegrationTest {
         assertThat(canceled.statusCode()).as(canceled.body()).isEqualTo(200);
         assertThat(jdbc.queryForObject("SELECT quantity FROM inventory WHERE sku_id = ?", Integer.class, skuId)).isEqualTo(10);
         assertThat(user.get(lastPrices).body()).isEqualTo("[]"); // 취소한 판매는 기준에서 빠진다
+
+        // CSV 다운로드 (T09-04) — 목록 화면을 연 토큰으로, 화면 JS(api.download)와 같은 Accept
+        String listToken = find(META_TOKEN, user.get("/sales-orders").body());
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul"));
+        String exportBody = "{\"customerId\":%d,\"from\":\"%s\",\"to\":\"%s\",\"reason\":{\"type\":\"TAX_REPORT\"}}"
+                .formatted(customerId, today.minusDays(1), today.plusDays(1));
+        String countSql = "SELECT count(*) FROM audit_log WHERE action = 'DOWNLOAD' AND target_type = 'SALES_ORDER' "
+                + "AND detail -> 'conditions' ->> 'customerId' = ?";
+        HttpResponse<String> noCsrf = user.send("POST", "/api/v1/sales-order-exports", "application/json", exportBody, null, CSV_ACCEPT);
+        assertThat(noCsrf.statusCode()).isEqualTo(403);
+        assertThat(jdbc.queryForObject(countSql, Integer.class, String.valueOf(customerId))).isZero();
+        HttpResponse<String> csv = user.send("POST", "/api/v1/sales-order-exports", "application/json", exportBody, listToken, CSV_ACCEPT);
+        assertThat(csv.statusCode()).as(csv.body()).isEqualTo(200);
+        assertThat(csv.headers().firstValue("Content-Type")).hasValue("text/csv;charset=UTF-8");
+        assertThat(csv.headers().firstValue("Content-Disposition").orElseThrow()).contains("attachment").contains("filename*=UTF-8''");
+        assertThat(csv.headers().firstValue("X-Row-Count")).hasValue("1");
+        assertThat(csv.body()).startsWith("\uFEFF판매일,판매번호,상태").contains(orderNo).contains(salon).contains(",취소,").contains(",27000,");
+        assertThat(jdbc.queryForObject(countSql, Integer.class, String.valueOf(customerId))).isEqualTo(1);
     }
 
     @Test
@@ -642,9 +663,15 @@ class CsrfRealServerIntegrationTest {
 
         HttpResponse<String> send(String method, String path, String contentType, String body, String csrfToken)
                 throws IOException, InterruptedException {
+            return send(method, path, contentType, body, csrfToken, "application/json");
+        }
+
+        /** Accept 를 정해 보낸다 (CSV 다운로드는 화면 JS 와 같은 CSV_ACCEPT) */
+        HttpResponse<String> send(String method, String path, String contentType, String body, String csrfToken, String accept)
+                throws IOException, InterruptedException {
             HttpRequest.Builder builder = HttpRequest.newBuilder(uri(path))
                     .header("Content-Type", contentType)
-                    .header("Accept", "application/json")
+                    .header("Accept", accept)
                     .method(method, HttpRequest.BodyPublishers.ofString(body));
             if (csrfToken != null) {
                 builder.header("X-XSRF-TOKEN", csrfToken);

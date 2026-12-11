@@ -7,6 +7,7 @@
  *   const page = await api.get('/api/v1/products', { query: { page: 0, size: 20, keyword } });
  *   const created = await api.post('/api/v1/products', { productCode: 'PRM-001', ... });
  *   await api.delete(`/api/v1/products/${id}`);
+ *   const file = await api.download('/api/v1/sales-order-exports', { from, to, reason });   // T09-04 CSV 파일 받기 (POST + CSRF)
  *
  *   try {
  *     await api.post('/api/v1/products', form, { silent: true });   // silent: 공통 알림을 띄우지 않고 화면에서 직접 처리
@@ -138,10 +139,12 @@
      * @param {object}  [options.query]   쿼리 파라미터 객체
      * @param {boolean} [options.silent]  true 면 오류 시 공통 알림을 띄우지 않는다 (화면에서 직접 처리할 때)
      * @param {number}  [options.timeout] 대기 시간(ms), 기본 15초
+     * @param {string}  [options.accept]  Accept 헤더 (기본 application/json — 파일 받기는 download 가 바꾼다)
+     * @param {boolean} [options.raw]     true 면 성공 응답을 읽지 않고 Response 그대로 돌려준다 (download 용)
      */
     async function request(method, url, options = {}) {
-        const { body, query, silent = false, timeout = TIMEOUT_MS } = options;
-        const headers = { Accept: 'application/json' };
+        const { body, query, silent = false, timeout = TIMEOUT_MS, accept = 'application/json', raw = false } = options;
+        const headers = { Accept: accept };
         const init = { method, headers, credentials: 'same-origin' };
 
         if (body !== undefined) {
@@ -177,6 +180,9 @@
             window.clearTimeout(timer);
         }
 
+        if (response.ok && raw) {
+            return response;
+        }
         const data = await readBody(response);
         if (response.ok) {
             return data;
@@ -194,12 +200,56 @@
         throw error;
     }
 
+    /** 응답 헤더 Content-Disposition 에서 파일 이름 — RFC 5987 filename*=UTF-8''… 를 먼저, 없으면 filename="…" */
+    function fileNameOf(disposition) {
+        if (!disposition) {
+            return null;
+        }
+        const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition);
+        if (encoded) {
+            try {
+                return decodeURIComponent(encoded[1].trim());
+            } catch (ignored) {
+                // 잘못된 인코딩이면 아래 일반 이름으로
+            }
+        }
+        const plain = /filename="?([^";]+)"?/i.exec(disposition);
+        return plain ? plain[1].trim() : null;
+    }
+
+    /**
+     * 파일 받기 (T09-04 CSV 다운로드) — POST(CSRF 헤더 포함)로 요청하고, 받은 파일을 브라우저 다운로드로 저장한다.
+     * 실패하면 request 와 같이 ApiError 를 던진다 (오류 본문은 ProblemDetail — Accept 에 problem+json 포함).
+     *
+     * @returns {Promise<{fileName: string, size: number, rowCount: number|null}>} 저장한 파일 이름·크기·줄 수(X-Row-Count)
+     */
+    async function download(url, body, options = {}) {
+        const response = await request('POST', url, {
+            timeout: 60000, ...options, body, raw: true, accept: 'text/csv, application/problem+json, application/json'
+        });
+        const blob = await response.blob();
+        const fileName = fileNameOf(response.headers.get('Content-Disposition')) || 'download.csv';
+        const rowHeader = response.headers.get('X-Row-Count');
+        const href = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = href;
+        link.download = fileName;
+        link.hidden = true;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        // 브라우저가 저장을 시작한 뒤 임시 주소를 풀어 메모리를 돌려준다
+        window.setTimeout(() => window.URL.revokeObjectURL(href), 1000);
+        return { fileName, size: blob.size, rowCount: rowHeader === null ? null : Number(rowHeader) };
+    }
+
     window.api = Object.freeze({
         get: (url, options) => request('GET', url, options),
         post: (url, body, options) => request('POST', url, { ...options, body }),
         put: (url, body, options) => request('PUT', url, { ...options, body }),
         patch: (url, body, options) => request('PATCH', url, { ...options, body }),
         delete: (url, options) => request('DELETE', url, options),
+        download,
         request,
         ApiError
     });
