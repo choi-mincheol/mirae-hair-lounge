@@ -233,4 +233,4 @@ erDiagram
 | V6 | `V6__create_sales_order.sql` (doc_sequence 포함) | T06-01 |
 | V7 | `V7__create_audit_log.sql` | T08-01 |
 | V8 | `V8__create_receipt.sql` (수금 + 감사 로그 대상 종류 `RECEIPT`) | T09-01 |
-| V9~ | 추천 기능 (LOT·방문 일지 등) — 거래처별 특별 단가는 취소(2026-12-09, 테이블 만들지 않음) | Phase 9 |
+| V9~ | 예정 없음 — 거래처별 특별 단가는 취소(2026-12-09, 테이블 만들지 않음) | - |
