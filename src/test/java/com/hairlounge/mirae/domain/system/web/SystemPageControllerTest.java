@@ -105,6 +105,8 @@ class SystemPageControllerTest {
                         matchesPattern("(?s).*<div id=\"token-reuse-warning\"[^>]*role=\"alert\"[^>]*hidden>.*"),
                         containsString("id=\"repeated-rows\""),
                         containsString("id=\"login-search\""),
+                        // 순서: 경고(급한 알림) → 검색 줄 → 반복 실패 카드 → 목록 — 다른 화면과 같게 검색 줄이 머리말 바로 아래 (2026-12-11 사용자 지시)
+                        matchesPattern("(?s).*id=\"token-reuse-warning\".*id=\"login-search\".*id=\"repeated-rows\".*id=\"login-rows\".*"),
                         containsString("id=\"search-from\""),
                         containsString("id=\"search-login-id\""),
                         containsString("id=\"search-event\""),

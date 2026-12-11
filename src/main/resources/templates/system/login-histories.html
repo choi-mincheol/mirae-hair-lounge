@@ -27,26 +27,6 @@
             <button type="button" class="btn btn-secondary btn-sm" id="token-reuse-filter">해당 기록 보기</button>
         </div>
 
-        <section class="card login-repeated" aria-labelledby="repeated-title">
-            <h2 id="repeated-title" class="card-title">반복 실패 계정 <span class="card-title-sub" id="repeated-period"></span></h2>
-            <p class="form-hint">조회 기간 안에 로그인 실패가 계정 잠금 기준 이상인 아이디입니다 (실패 많은 순, 최대 20개). 등록된 계정은 아이디를 누르면 그 기록만 봅니다.</p>
-            <table class="table" aria-describedby="repeated-title">
-                <thead>
-                <tr>
-                    <th scope="col">아이디</th>
-                    <th scope="col" class="col-num">실패</th>
-                    <th scope="col" class="col-num">IP 수</th>
-                    <th scope="col">처음 실패</th>
-                    <th scope="col">마지막 실패</th>
-                    <th scope="col">잠금</th>
-                </tr>
-                </thead>
-                <tbody id="repeated-rows">
-                <tr><td colspan="6" class="table-empty">불러오는 중…</td></tr>
-                </tbody>
-            </table>
-        </section>
-
         <form id="login-search" class="toolbar card" novalidate>
             <div class="form-field">
                 <label for="search-from">시작일</label>
@@ -83,6 +63,30 @@
             </div>
         </form>
         <p class="form-hint audit-hint">기간은 최대 3개월까지 조회할 수 있습니다. 없는 아이디로 시도한 기록은 아이디를 가려서 보여 줍니다.</p>
+
+        <!--/*
+          반복 실패 계정 — 다른 화면과 같은 순서(머리말 → 검색 줄 → 요약 → 표)로 검색 줄 아래 (2026-12-11 사용자 지시).
+          조회 기간(검색 줄의 시작일·종료일)으로 계산하므로 검색 줄 바로 아래가 자연스럽다. 토큰 재사용 경고는 급한 알림이라 맨 위 그대로.
+        */-->
+        <section class="card login-repeated" aria-labelledby="repeated-title">
+            <h2 id="repeated-title" class="card-title">반복 실패 계정 <span class="card-title-sub" id="repeated-period"></span></h2>
+            <p class="form-hint">조회 기간 안에 로그인 실패가 계정 잠금 기준 이상인 아이디입니다 (실패 많은 순, 최대 20개). 등록된 계정은 아이디를 누르면 그 기록만 봅니다.</p>
+            <table class="table" aria-describedby="repeated-title">
+                <thead>
+                <tr>
+                    <th scope="col">아이디</th>
+                    <th scope="col" class="col-num">실패</th>
+                    <th scope="col" class="col-num">IP 수</th>
+                    <th scope="col">처음 실패</th>
+                    <th scope="col">마지막 실패</th>
+                    <th scope="col">잠금</th>
+                </tr>
+                </thead>
+                <tbody id="repeated-rows">
+                <tr><td colspan="6" class="table-empty">불러오는 중…</td></tr>
+                </tbody>
+            </table>
+        </section>
 
         <section class="card table-card">
             <table class="table login-table" aria-describedby="login-page-info">
