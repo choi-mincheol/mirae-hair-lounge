@@ -106,6 +106,26 @@ class HelpPageControllerTest {
     }
 
     @Test
+    @WithMockUser(roles = "USER")
+    @DisplayName("화면 그림의 검색 줄은 실제 화면 조각 — [조회]·[초기화]·체크박스까지 화면과 같고 눌리지 않음(inert), 재고 금액 카드는 일반 사용자에게 없음")
+    void mockSearchBarsComeFromScreens() throws Exception {
+        String html = mockMvc.perform(get("/help")).andReturn().getResponse().getContentAsString();
+        assertThat(section(html, "inventory")).contains("<div class=\"mock-screen\" inert>", "id=\"inventory-search\"",
+                "id=\"search-below-safety\"", "id=\"search-reset\"").doesNotContain("valuation-card");
+        assertThat(section(html, "products")).contains("id=\"product-search\"", "id=\"search-reset\"");
+        assertThat(section(html, "customers")).contains("id=\"customer-search\"", "id=\"search-region\"");
+        assertThat(section(html, "receivables")).contains("id=\"receivable-search\"", "id=\"search-only-outstanding\"");
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    @DisplayName("관리자: 재고 그림에 화면의 '전체 재고 금액' 카드도 함께 (화면과 같은 권한 규칙)")
+    void adminSeesValuationInInventoryMock() throws Exception {
+        String html = mockMvc.perform(get("/help")).andReturn().getResponse().getContentAsString();
+        assertThat(section(html, "inventory")).contains("id=\"valuation-card\"", "전체 재고 금액");
+    }
+
+    @Test
     @DisplayName("비로그인: 로그인 화면으로 이동")
     void anonymousRedirectsToLogin() throws Exception {
         mockMvc.perform(get("/help"))
@@ -113,11 +133,11 @@ class HelpPageControllerTest {
                 .andExpect(redirectedUrl("/login"));
     }
 
-    /** 절 하나의 HTML — id 부터 다음 절 시작 전까지 */
+    /** 절 하나의 HTML — id 부터 다음 설명서 절(help-section) 시작 전까지 (그림 안에 불러온 화면 조각의 section 에서 끊지 않게) */
     private static String section(String html, String id) {
         int start = html.indexOf("id=\"" + id + "\"");
         assertThat(start).as(id + " 절").isPositive();
-        int next = html.indexOf("<section", start);
+        int next = html.indexOf("<section class=\"help-section", start);
         return html.substring(start, next < 0 ? html.length() : next);
     }
 }

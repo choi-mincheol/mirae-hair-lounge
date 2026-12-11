@@ -30,7 +30,8 @@
             </div>
         </div>
 
-        <form id="customer-search" class="toolbar card" novalidate>
+        <!--/* th:fragment="search" — 사용 설명서(help/index.html) 화면 그림이 이 검색 줄을 그대로 불러온다. 이름을 바꾸면 설명서도 함께 (HelpPageControllerTest) */-->
+        <form id="customer-search" class="toolbar card" th:fragment="search" novalidate>
             <div class="form-field">
                 <label for="search-keyword">검색</label>
                 <input id="search-keyword" class="input" type="search" maxlength="50" placeholder="상호·대표자·코드">

@@ -28,6 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  *   <tr><td>모든 절에 찾기용 핵심어({@code data-keywords}, 비어 있지 않음)</td><td>찾기에 걸리지 않는 절 (찾기는 제목·핵심어가 맞는 절만 보인다)</td></tr>
  *   <tr><td>설명서가 가리키는 흐름도(SVG)가 실제로 있음, 그림 폴더의 SVG 는 모두 쓰임</td><td>깨진 그림, 버려진 파일</td></tr>
  *   <tr><td>설명서 그림은 흐름도 SVG 만 (화면 그림은 HTML·CSS 모형 — 캡처 기능은 2026-12-11 사용자 결정으로 삭제)</td><td>없는 캡처 파일을 가리키는 깨진 그림</td></tr>
+ *   <tr><td>목록 화면 그림의 검색 줄은 손으로 그리지 않고 그 화면의 검색 줄 조각({@code th:fragment="search"})을 불러옴</td><td>공통 검색 줄·화면이 바뀌었는데 설명서 그림은 예전 모양 (2026-12-11 사용자 지시)</td></tr>
  *   <tr><td>관리자 메뉴(admin-*) 절은 관리자 전용 블록 안</td><td>일반 사용자에게 관리자 설명 노출</td></tr>
  * </table>
  * 이 테스트를 끄거나 약하게 바꾸지 않는다 (하네스 원칙 10).
@@ -103,6 +104,23 @@ class HelpCoverageTest {
         }
         assertThat(referencedSvg).as("설명서에 흐름도가 하나도 없음").isNotEmpty();
         assertThat(svgFiles).as("쓰이지 않는 그림 파일 — 지우거나 설명서에 넣으세요").isEqualTo(referencedSvg);
+    }
+
+    @Test
+    @DisplayName("목록 화면 그림의 검색 줄은 그 화면의 검색 줄 조각을 불러온다 — 손으로 그린 검색 줄(mock-search) 없음")
+    void listMocksReuseScreenSearchBars() throws IOException {
+        assertThat(help).as("손으로 그린 검색 줄 — <div class=\"mock-screen\" inert><form th:replace=\"~{화면 :: search}\"></form></div> 로 바꾸세요")
+                .doesNotContain("mock-search");
+        Matcher m = Pattern.compile("th:replace=\"~\\{([a-z/-]+) :: search}\"").matcher(help);
+        Set<String> screens = new TreeSet<>();
+        while (m.find()) {
+            screens.add(m.group(1));
+            String screen = Files.readString(TEMPLATES.resolve(m.group(1) + ".html"), StandardCharsets.UTF_8);
+            assertThat(screen).as(m.group(1) + ".html 검색 줄에 th:fragment=\"search\" 가 있어야 설명서가 불러온다")
+                    .containsPattern("<form\\b[^>]*\\bclass=\"toolbar[^\"]*\"[^>]*th:fragment=\"search\"");
+        }
+        assertThat(screens).as("설명서가 불러오는 검색 줄").containsExactlyInAnyOrder(
+                "inventory/inventories", "product/products", "customer/customers", "receivable/receivables");
     }
 
     @Test

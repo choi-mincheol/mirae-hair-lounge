@@ -9,6 +9,8 @@
     절을 새로 쓰면 그 화면에서 사람들이 찾을 말(버튼 이름·업무 용어)을 핵심어로 넣는다 — HelpCoverageTest 가 빈 핵심어를 잡는다.
     새 메뉴를 만들면 같은 id 의 절과 목차 항목을 더한다 — HelpCoverageTest 가 빠진 절·목차·그림 파일을 빌드에서 잡는다.
   - 화면 그림: HTML·CSS 로 단순하게 그린 모형(.mock) — 버튼 이름이 바뀌면 글자만 고치면 된다.
+  - 목록 화면의 검색 줄(·재고 금액 카드)은 그리지 않고 그 화면의 조각을 그대로 불러온다 — th:replace="~{화면 :: search}" (.mock-screen, inert 로 눌리지 않게).
+    공통 검색 줄 규칙·화면의 칸이 바뀌면 설명서 그림도 저절로 같이 바뀐다. 손으로 그린 검색 줄(mock-search)은 HelpCoverageTest 가 막는다.
     모형 안 동그라미 번호(.mock-no)는 바로 아래 표의 번호와 맞춘다.
   - 흐름도·그래프는 static/images/help/*.svg (표현 속성만 — CSP).
   - 관리자 메뉴 절·목차는 sec:authorize 로 관리자에게만 그린다 (실제 권한은 서버가 통제).
@@ -195,11 +197,11 @@
                     <figure class="help-figure">
                         <div class="mock" role="img" aria-label="판매 등록 화면 그림 — 거래처, 판매일, 상품 검색, 품목 표, 임시 저장과 저장 후 확정 버튼">
                             <div class="mock-top"><span class="mock-title">판매 등록</span><span class="mock-btn">돌아가기</span></div>
-                            <div class="mock-search">
+                            <div class="mock-inputs">
                                 <span class="mock-field is-wide"><b class="mock-no">1</b>거래처: 헤어살롱 봄</span>
                                 <span class="mock-field"><b class="mock-no">2</b>판매일 2026-12-11</span>
                             </div>
-                            <div class="mock-search"><span class="mock-field is-wide is-focus"><b class="mock-no">3</b>상품 검색: 염모 → Enter</span></div>
+                            <div class="mock-inputs"><span class="mock-field is-wide is-focus"><b class="mock-no">3</b>상품 검색: 염모 → Enter</span></div>
                             <div class="mock-table">
                                 <div class="mock-row is-head"><span>상품 · 옵션</span><span>현재고</span><span>수량</span><span>단가</span><span>금액</span></div>
                                 <div class="mock-row"><span>염모제 · 7N</span><span>24</span><span><b class="mock-no">4</b>10</span><span>9,000<small class="mock-hint"><b class="mock-no">5</b>지난번 8,500원</small></span><span>90,000</span></div>
@@ -243,7 +245,7 @@
                     <figure class="help-figure">
                         <div class="mock" role="img" aria-label="재고 관리 화면 그림 — 재고 이력 보기 버튼, 검색, 옵션별 현재고 표와 입고·조정·이력 버튼">
                             <div class="mock-top"><span class="mock-title">재고 관리</span><span class="mock-btn"><b class="mock-no">1</b>재고 이력 보기</span></div>
-                            <div class="mock-search"><span class="mock-field is-wide">검색</span><span class="mock-field">카테고리</span><span class="mock-field">정렬: 현재고 적은순</span><span class="mock-btn is-primary">조회</span></div>
+                            <div class="mock-screen" inert><form th:replace="~{inventory/inventories :: search}"></form><section th:replace="~{inventory/inventories :: valuation}"></section></div>
                             <div class="mock-table">
                                 <div class="mock-row is-head"><span>옵션코드</span><span>상품명 / 옵션</span><span>현재고</span><span>안전재고</span><span>작업</span></div>
                                 <div class="mock-row is-low"><span>CLR-0001-07</span><span>염모제 / 7N</span><span><b class="mock-no">2</b>1</span><span>5</span><span><span class="mock-btn is-primary"><b class="mock-no">3</b>입고</span><span class="mock-btn"><b class="mock-no">4</b>조정</span><span class="mock-btn">이력</span></span></div>
@@ -271,7 +273,7 @@
                     <figure class="help-figure">
                         <div class="mock" role="img" aria-label="상품 관리 화면 그림 — CSV 다운로드, 카테고리 관리, 상품 등록 버튼, 상품을 펼치면 옵션 행">
                             <div class="mock-top"><span class="mock-title">상품 관리</span><span class="mock-actions"><span class="mock-btn">CSV 다운로드</span><span class="mock-btn"><b class="mock-no">1</b>카테고리 관리</span><span class="mock-btn is-primary"><b class="mock-no">2</b>+ 상품 등록</span></span></div>
-                            <div class="mock-search"><span class="mock-field is-wide">검색 (상품명·코드·브랜드·옵션)</span><span class="mock-field">카테고리</span><span class="mock-field">상태</span><span class="mock-btn is-primary">조회</span></div>
+                            <div class="mock-screen" inert><form th:replace="~{product/products :: search}"></form></div>
                             <div class="mock-table">
                                 <div class="mock-row is-head"><span>상품코드</span><span>상품명 / 옵션</span><span>판매가</span><span>상태</span><span>관리</span></div>
                                 <div class="mock-row"><span>CLR-0001</span><span><b class="mock-no">3</b>▼ 염모제 (옵션 3)</span><span>9,000</span><span><span class="mock-tag is-green">판매중</span></span><span><span class="mock-btn">수정</span><span class="mock-btn">옵션 추가</span></span></div>
@@ -303,7 +305,7 @@
                     <figure class="help-figure">
                         <div class="mock" role="img" aria-label="거래처 관리 화면 그림 — 거래처 등록 버튼, 검색, 가려진 대표자·휴대폰이 있는 목록">
                             <div class="mock-top"><span class="mock-title">거래처 관리</span><span class="mock-actions"><span class="mock-btn">CSV 다운로드</span><span class="mock-btn is-primary"><b class="mock-no">1</b>+ 거래처 등록</span></span></div>
-                            <div class="mock-search"><span class="mock-field is-wide">검색 (상호·대표자·코드)</span><span class="mock-field">지역</span><span class="mock-field">상태: 거래중</span><span class="mock-btn is-primary">조회</span></div>
+                            <div class="mock-screen" inert><form th:replace="~{customer/customers :: search}"></form></div>
                             <div class="mock-table">
                                 <div class="mock-row is-head"><span>코드</span><span>상호</span><span>대표자</span><span>대표자 휴대폰</span><span>상태</span><span>관리</span></div>
                                 <div class="mock-row"><span>C-0007</span><span>헤어살롱 봄</span><span><b class="mock-no">2</b>김*영</span><span>010-****-5678</span><span><span class="mock-tag is-green">거래중</span></span><span><span class="mock-btn"><b class="mock-no">3</b>상세</span><span class="mock-btn">수정</span></span></div>
@@ -334,7 +336,7 @@
                     <figure class="help-figure">
                         <div class="mock" role="img" aria-label="미수금 관리 화면 그림 — 수금 내역, 수금 등록 버튼, 거래처별 잔액 표와 수금 버튼">
                             <div class="mock-top"><span class="mock-title">미수금 관리</span><span class="mock-actions"><span class="mock-btn"><b class="mock-no">1</b>수금 내역</span><span class="mock-btn is-primary"><b class="mock-no">2</b>+ 수금 등록</span></span></div>
-                            <div class="mock-search"><span class="mock-field">기준일 2026-12-11</span><span class="mock-field is-wide">검색</span><span class="mock-field">정렬: 미수금 큰순</span><span class="mock-btn is-primary">조회</span></div>
+                            <div class="mock-screen" inert><form th:replace="~{receivable/receivables :: search}"></form></div>
                             <div class="mock-table">
                                 <div class="mock-row is-head"><span>거래처</span><span>판매 합계</span><span>수금 합계</span><span>잔액</span><span>관리</span></div>
                                 <div class="mock-row"><span>헤어살롱 봄</span><span>1,300,000</span><span>800,000</span><span class="mock-red"><b class="mock-no">3</b>500,000</span><span><span class="mock-btn is-primary"><b class="mock-no">4</b>수금</span></span></div>

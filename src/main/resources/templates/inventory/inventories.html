@@ -24,7 +24,8 @@
             </div>
         </div>
 
-        <form id="inventory-search" class="toolbar card" novalidate>
+        <!--/* th:fragment="search" — 사용 설명서(help/index.html) 화면 그림이 이 검색 줄을 그대로 불러온다. 이름을 바꾸면 설명서도 함께 (HelpPageControllerTest) */-->
+        <form id="inventory-search" class="toolbar card" th:fragment="search" novalidate>
             <div class="form-field">
                 <label for="search-keyword">검색</label>
                 <input id="search-keyword" class="input" type="search" maxlength="50" placeholder="상품명·옵션명·코드">
@@ -58,7 +59,7 @@
           다른 화면과 같은 순서(머리말 → 검색 줄 → 요약 → 표)로 검색 줄 아래에 둔다 (2026-12-11 사용자 지시 — 검색 줄이 다른 화면보다 아래에 있었음).
           검색 조건과 관계없는 전체 재고 합계라 "전체" 를 붙여 검색 결과 합계로 오해하지 않게 한다.
         */-->
-        <section class="card summary-card" sec:authorize="hasRole('ADMIN')" id="valuation-card" aria-live="polite">
+        <section class="card summary-card" sec:authorize="hasRole('ADMIN')" id="valuation-card" aria-live="polite" th:fragment="valuation">
             <span class="summary-label">전체 재고 금액 (매입가 기준)</span>
             <strong class="summary-value" id="valuation-total">-</strong>
             <span class="summary-sub" id="valuation-count"></span>

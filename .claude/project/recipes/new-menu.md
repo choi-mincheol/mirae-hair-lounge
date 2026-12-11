@@ -19,7 +19,7 @@
 | 7 | REST 컨트롤러 — 201+Location / 200 / 204, `@Valid`, `@PreAuthorize` | `domain/{d}/api/` | `UserAdminApiController` |
 | 8 | (권한 규칙이 새로 필요하면 · **승인 필요**) URL 규칙 — 조회는 모두·변경만 ADMIN 이면 HttpMethod 별 규칙 필수 (S-042) | `global/config/SecurityConfig` | `PRODUCT_MENU_APIS`(변경 전부 ADMIN), `CUSTOMER_MENU_APIS`(PATCH·DELETE 만 ADMIN), `SYSTEM_MENU_APIS`(관리자 전용 조회 — 입력값 있는 GET 도 403 이 먼저) |
 | 9 | 화면 컨트롤러 + 템플릿 + JS + 메뉴 링크 + CSS | `domain/{d}/web/`, `templates/{d}/`, `static/js/{d}/`, `layout.html`, `app.css` | `ProductPageController`, `products.html`, `products.js` (공통 도우미 `ui.js`, 역할별 노출) · 관리자 전용 화면은 `UserAdminPageController`, `admin-users.html` · 등록·수정은 모두·일부만 관리자 + 개인정보 원문은 `CustomerPageController`, `customers.html`, `customers.js` |
-| 9b | **사용 설명서 절** (T10-01 — 2026-12-11 사용자 지시 "신규 기능이 개발되면 메뉴얼에도 설명·사용법을 같이") — 새 메뉴 키면 같은 id 의 절 + 목차 링크 + 찾기용 핵심어(`data-keywords`), 기존 화면이 바뀌면 그 절의 화면 모형(.mock)·번호 표·자주 묻는 질문·권한 표 | `templates/help/index.html`, (흐름도가 필요하면) `static/images/help/*.svg`, `docs/menus/M10-help.md` | `templates/help/index.html` 의 `sales` 절 · 규칙 `docs/menus/M10-help.md` 3장 |
+| 9b | **사용 설명서 절** (T10-01 — 2026-12-11 사용자 지시 "신규 기능이 개발되면 메뉴얼에도 설명·사용법을 같이") — 새 메뉴 키면 같은 id 의 절 + 목차 링크 + 찾기용 핵심어(`data-keywords`) + 목록 화면이면 검색 줄은 화면 조각 불러오기(`th:fragment="search"` → `th:replace`, 손으로 그리지 않음), 기존 화면이 바뀌면 그 절의 화면 모형(.mock)·번호 표·자주 묻는 질문·권한 표 | `templates/help/index.html`, (흐름도가 필요하면) `static/images/help/*.svg`, `docs/menus/M10-help.md` | `templates/help/index.html` 의 `sales` 절 · 규칙 `docs/menus/M10-help.md` 3장 |
 | 10 | 테스트 (`../04-testing.md` 표대로) | `src/test/...` | 같은 이름의 `*Test` |
 | 11 | 문서: 메뉴 문서(구현 규칙), `04-api-spec`, `05`(해당 ISMS 항목), 로드맵, 작업 기록, 테스트 기록 | `docs/...` | `docs/tasks/T02-02.md` |
 

@@ -971,7 +971,10 @@ kbd { padding: 0 var(--space-1); border: 1px solid var(--color-border); border-b
     background: #fff; font-size: 12px; white-space: nowrap; }
 .mock-btn.is-primary { border-color: var(--color-primary); background: var(--color-primary); color: #fff; }
 .mock-btn + .mock-btn { margin-left: 2px; }
-.mock-search { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.mock-inputs { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+/* 화면 그림 안에 실제 화면 조각(검색 줄·재고 금액 카드)을 불러온 자리 — 그림 크기에 맞게 80% 로 줄이고 눌리지 않게 (템플릿에 inert) */
+.mock-screen { zoom: 0.8; pointer-events: none; }
+.mock-screen .toolbar, .mock-screen .summary-card { margin-bottom: var(--space-2); box-shadow: none; }
 .mock-field { display: inline-flex; align-items: center; gap: 4px; min-width: 90px; padding: 2px var(--space-2); border: 1px solid var(--color-border);
     border-radius: var(--radius-sm); background: #fff; color: var(--color-text-muted); }
 .mock-field.is-wide { flex: 1 1 180px; }
