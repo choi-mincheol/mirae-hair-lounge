@@ -148,6 +148,19 @@ class DashboardControllerTest {
 
     @Test
     @WithMockUser(roles = "USER")
+    @DisplayName("재구매 알림 칸(T09-03): 일반 사용자 대시보드에도 \"이번 주 연락할 미용실\" 목록·개수 자리와 계산 기준 안내가 있다")
+    void repurchaseCard() throws Exception {
+        mockMvc.perform(get("/dashboard"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(allOf(
+                        containsString("이번 주 연락할 미용실"),
+                        containsString("id=\"repurchase-list\""),
+                        containsString("id=\"repurchase-count\""),
+                        containsString("최근 6개월 동안 두 번 이상 산 거래처"))));
+    }
+
+    @Test
+    @WithMockUser(roles = "USER")
     @DisplayName("일반 사용자 대시보드에는 계정 점검 칸(잠긴·90일 미접속)과 사용자 관리 링크가 아예 없다")
     void adminTodoHiddenForUser() throws Exception {
         mockMvc.perform(get("/dashboard"))

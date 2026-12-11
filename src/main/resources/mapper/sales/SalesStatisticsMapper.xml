@@ -77,4 +77,58 @@
          ORDER BY amount DESC, c.customer_code
          LIMIT #{limit}
     </select>
+
+    <!--
+        재구매 알림 (T09-03 — "이번 주 연락할 미용실", 설계: docs/menus/M07-dashboard.md 3.3)
+        1) days   : 기간(from ~ today) 안 확정 판매의 거래처별 구매일 — 같은 날 여러 판매는 하루로. 거래중·삭제 안 된 거래처만
+        2) cycles : 구매일 2일 이상 → 평균 간격 = (마지막 - 처음) ÷ (횟수 - 1) 반올림(최소 1일), 예상일 = 마지막 + 평균 간격
+        3) 예상일 ≤ until(기준일 + 7일) 만. 마지막 구매일 뒤에 임시 저장·확정 판매가 이미 있으면(주문이 들어옴) 제외
+        4) 주 구매 상품: 기간 중 그 상품이 들어간 판매 수가 가장 많은 상품, 같으면 금액 합 큰 것 → 상품코드 순 (지금 상품명)
+        거래처 조건은 idx_sales_order_customer_date, 기간 조건은 idx_sales_order_date_status 를 탄다
+    -->
+    <select id="repurchaseCandidates" resultType="com.hairlounge.mirae.domain.sales.mapper.RepurchaseReminderRow">
+        WITH days AS (
+            SELECT o.customer_id, o.order_date
+              FROM sales_order o
+              JOIN customer c ON c.customer_id = o.customer_id
+             WHERE o.status = 'CONFIRMED'
+               AND o.order_date BETWEEN #{from} AND #{today}
+               AND c.status = 'ACTIVE'
+               AND c.is_deleted = FALSE
+             GROUP BY o.customer_id, o.order_date
+        ), cycles AS (
+            SELECT customer_id,
+                   count(*)                                                              AS purchase_count,
+                   max(order_date)                                                       AS last_order_date,
+                   CAST(round(CAST(max(order_date) - min(order_date) AS NUMERIC) / (count(*) - 1)) AS INTEGER) AS avg_interval_days
+              FROM days
+             GROUP BY customer_id
+            HAVING count(*) >= 2
+        )
+        SELECT c.customer_id, c.customer_code, c.salon_name, c.salon_tel,
+               cy.purchase_count, cy.avg_interval_days, cy.last_order_date,
+               cy.last_order_date + cy.avg_interval_days AS expected_date,
+               mp.product_name                           AS main_product_name
+          FROM cycles cy
+          JOIN customer c ON c.customer_id = cy.customer_id
+          LEFT JOIN LATERAL (
+                SELECT p.product_name
+                  FROM sales_order o
+                  JOIN sales_order_item i ON i.order_id = o.order_id
+                  JOIN product_sku s ON s.sku_id = i.sku_id
+                  JOIN product p ON p.product_id = s.product_id
+                 WHERE o.customer_id = cy.customer_id
+                   AND o.status = 'CONFIRMED'
+                   AND o.order_date BETWEEN #{from} AND #{today}
+                 GROUP BY p.product_id, p.product_code, p.product_name
+                 ORDER BY count(DISTINCT o.order_id) DESC, sum(i.amount) DESC, p.product_code
+                 LIMIT 1) mp ON TRUE
+         WHERE cy.last_order_date + cy.avg_interval_days &lt;= #{until}
+           AND NOT EXISTS (SELECT 1
+                             FROM sales_order n
+                            WHERE n.customer_id = cy.customer_id
+                              AND n.status IN ('DRAFT', 'CONFIRMED')
+                              AND n.order_date &gt; cy.last_order_date)
+         ORDER BY expected_date, c.customer_code
+    </select>
 </mapper>

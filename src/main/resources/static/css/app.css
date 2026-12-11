@@ -862,3 +862,16 @@ a.kpi-link.is-attention .kpi-value { color: var(--color-danger); }
     color: var(--color-primary); text-decoration: underline dotted; cursor: pointer; white-space: nowrap; }
 .item-last-price:hover { text-decoration: underline; }
 .item-last-price:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+
+/* ---------- 26. 대시보드: 이번 주 연락할 미용실 (재구매 알림) — T09-03 ---------- */
+.dash-full { margin-bottom: var(--space-4); }
+.repurchase-item { padding: var(--space-2) 0; }
+.repurchase-head { display: flex; align-items: baseline; gap: var(--space-2); font-size: 14px; }
+.repurchase-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.repurchase-tel { flex: none; color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+/* 예상일까지 남은 날 — 지남(overdue)·오늘(today)·곧(soon). 색만으로 구분하지 않도록 "n일 지남 / 오늘 / n일 후" 글자를 함께 쓴다 */
+.repurchase-due { flex: none; padding: 1px var(--space-2); border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: var(--color-bg); color: var(--color-text-muted); }
+.repurchase-due[data-due="overdue"] { background: var(--color-warning-soft); color: var(--color-warning); }
+.repurchase-due[data-due="today"] { background: var(--color-success-soft); color: var(--color-success); }
+.repurchase-meta { margin-top: 2px; font-size: 12px; color: var(--color-text-muted); }

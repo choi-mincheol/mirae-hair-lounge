@@ -1,6 +1,6 @@
 # 02. 현재 코드 구조
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-09, T09-07 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-11, T09-03 완료 시점)
 > **언제 읽나**: 작업 시작 시 — 어디에 무엇이 있는지, 새 파일을 어디에 둘지
 > **언제 고치나**: 새 패키지·주요 파일이 생기거나 옮겨질 때 — 코드와 같은 커밋에서. 목차: [README.md](README.md) · 갱신 규칙: [../harness/maintenance.md](../harness/maintenance.md)
 
@@ -57,17 +57,18 @@ com.hairlounge.mirae
    │   api/ SalesOrderApiController(/api/v1/sales-orders — 등록 T06-01, 목록·상세·수정·삭제 T06-02, 확정·취소 PATCH T06-03, 모두 로그인 사용자)
    │        SalesStatisticsApiController(/api/v1/sales-statistics — T07-01 매출 통계, 로그인 사용자)
    │        LastSalePriceApiController(/api/v1/customers/{id}/last-sale-prices — T09-07 지난번 판매 단가, 로그인 사용자 — 주소는 거래처 아래지만 판매 기록이라 판매 도메인)
+   │        RepurchaseReminderApiController(/api/v1/repurchase-reminders — T09-03 재구매 알림, 로그인 사용자 — 대시보드 카드지만 판매 기록 계산이라 판매 도메인)
    │   service/ SalesOrderCommandService(등록·수정 공통 prepare: 판매일 범위·거래처/옵션 상태·같은 옵션 줄 합산·금액 서버 계산 / 판매번호 / 수정·삭제는 행 잠금 후 DRAFT 확인
    │            / changeStatus 확정·취소: 판매 행 잠금 → 전이·재검사·취소 권한 → InventoryCommandService.saleOut·saleCancelIn)
    │            SalesOrderQueryService(목록 + 확정·임시 저장 합계, 상세, existsByCustomer — 거래처 삭제 전 확인용, lastPrices — T09-07 지난번 판매 단가·옵션 1~100개·거래처 확인)
-   │            SalesStatisticsQueryService(T07-01 매출 집계 — 대시보드 요약 summary, 통계 statistics: 일별 0 채움·상품/거래처 상위 N, 확정 판매·판매일 기준)
+   │            SalesStatisticsQueryService(T07-01 매출 집계 — 대시보드 요약 summary, 통계 statistics: 일별 0 채움·상품/거래처 상위 N, 확정 판매·판매일 기준 / T09-03 repurchaseReminders: 6개월·+7일·10곳 + 전체 수)
    │            CompanyProperties(mirae.company.* — 거래명세서 공급자, 값은 application.yml 평문(공개 사업자 정보), 빈 값 null)
    │   mapper/ SalesOrderMapper(등록·검색·합계·상세·품목·잠금 lockById·머리 수정·품목 교체·임시 저장 삭제·확정·취소·findLastPrices 확정 판매 옵션별 최신 단가 DISTINCT ON) · DocSequenceMapper(일자별 번호 upsert)
    │           SalesOrderInsertParam · SalesOrderItemValues(정리된 품목 한 줄) · SalesOrderSearchCondition · SalesOrderTotals · SalesOrderDetailRow · SalesOrderLockRow
-   │           SalesStatisticsMapper(T07-01 요약·일별 generate_series·상품별·거래처별) · SalesSummaryRow(요약 집계 행)
+   │           SalesStatisticsMapper(T07-01 요약·일별 generate_series·상품별·거래처별, T09-03 repurchaseCandidates 구매일·평균 간격·주 구매 LATERAL) · SalesSummaryRow(요약 집계 행) · RepurchaseReminderRow
    │   domain/ SalesOrderStatus · DocSequenceType · SalesOrderSortColumn · SalesStatisticsGroup(groupBy day|product|customer)
    │   dto/ SalesOrderInput(등록·수정 공통) · SalesOrderCreateRequest · SalesOrderUpdateRequest · SalesOrderStatusRequest · SalesOrderItemRequest · SalesOrderResponse(상세)
-   │        SalesOrderItemResponse · SalesOrderSummaryResponse(목록 한 줄) · SalesOrderPageResponse(페이지 + 합계) · SalesStatisticsResponse(통계 한 줄) · LastSalePriceResponse(지난번 판매 단가)
+   │        SalesOrderItemResponse · SalesOrderSummaryResponse(목록 한 줄) · SalesOrderPageResponse(페이지 + 합계) · SalesStatisticsResponse(통계 한 줄) · LastSalePriceResponse(지난번 판매 단가) · RepurchaseReminderResponse/Item(재구매 알림, 매장 전화 하이픈)
    │   (다른 도메인 정보는 그 서비스로: CustomerQueryService.findForSale → CustomerSaleInfo, findForStatement → CustomerStatementInfo(명세서용, 대표자명 원문·조회 기록), ProductQueryService.findSaleInfo → SkuSaleInfo.
    │    반대로 거래처 삭제는 SalesOrderQueryService.existsByCustomer 로 판매 이력 확인. 지난번 판매 단가의 거래처 확인도 findForSale)
    ├─ dashboard/ web/DashboardController(/dashboard 골격만 — 숫자·차트는 JS, 관리자 칸은 sec:authorize) · api/DashboardApiController(/api/v1/dashboard-summaries/current)

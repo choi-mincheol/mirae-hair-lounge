@@ -95,6 +95,19 @@
             </article>
         </div>
 
+        <!--/* 재구매 알림 (T09-03) — 최근 6개월 확정 판매의 평균 구매 간격으로 다음 예상일이 이번 주(오늘 + 7일) 안이거나 지난 미용실.
+                 예상일 이른(오래 지난) 순 10곳, 상호를 누르면 그 거래처 판매 목록. 연락처는 매장 전화만 */-->
+        <article class="card dash-card dash-full" aria-labelledby="repurchase-title">
+            <div class="dash-card-head">
+                <h2 class="card-title" id="repurchase-title">이번 주 연락할 미용실 <span class="card-title-sub">재구매 예상일 도래</span></h2>
+                <span class="dash-caption" id="repurchase-count"></span>
+            </div>
+            <p class="dash-caption">최근 6개월 동안 두 번 이상 산 거래처의 평균 구매 간격으로 다음 구매일을 예상합니다. 그 뒤로 주문이 들어오면 목록에서 빠집니다.</p>
+            <ul class="rank-list" id="repurchase-list">
+                <li class="rank-empty">불러오는 중…</li>
+            </ul>
+        </article>
+
         <div class="dash-grid dash-grid-even">
             <!--/* 관리자 할 일 — 관리자에게만 그린다 (ISMS A-4 잠금, A-12 장기 미접속 점검) */-->
             <article class="card dash-card" id="admin-todo" sec:authorize="hasRole('ADMIN')" aria-labelledby="admin-todo-title">

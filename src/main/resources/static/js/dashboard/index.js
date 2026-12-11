@@ -8,6 +8,8 @@
  *     기준일은 요약 응답의 baseDate (서버의 한국 날짜) — PC 시계가 틀려도 맞다. 요약이 실패하면 브라우저 날짜로
  * - 상위 상품·거래처: GET /api/v1/sales-statistics?groupBy=product|customer (기간을 비우면 서버가 이번 달 1일~오늘, 상위 5)
  * - 재고 부족: GET /api/v1/inventories?belowSafety=true&sort=quantity,asc&size=10 — 재고 화면과 같은 기준
+ * - 이번 주 연락할 미용실 (T09-03): GET /api/v1/repurchase-reminders — 서버가 예상일 순 10곳 + 전체 수를 준다.
+ *     남은 날(daysUntil) 음수 "n일 지남" / 0 "오늘" / 양수 "n일 후". 상호 → 그 거래처 판매 목록(/sales-orders?customerId=)
  * - 서버 상태: GET /actuator/health (정상 200 UP / 이상 503 DOWN / 연결 실패)
  * - 열 때 한 번 + [새로고침]. 자동 갱신은 하지 않는다 (2026-12-08 사용자 결정)
  *
@@ -231,6 +233,66 @@
         return li;
     }
 
+    // ===== 이번 주 연락할 미용실 (재구매 알림, T09-03) =====
+
+    async function loadRepurchase() {
+        const list = $('repurchase-list');
+        const count = $('repurchase-count');
+        try {
+            const res = await window.api.get('/api/v1/repurchase-reminders', { silent: true });
+            count.textContent = res.totalCount > res.content.length
+                ? `총 ${formatNumber(res.totalCount)}곳 중 ${formatNumber(res.content.length)}곳`
+                : `${formatNumber(res.totalCount)}곳`;
+            if (res.content.length === 0) {
+                showListMessage(list, '이번 주에 재구매 예상일이 다가온 미용실이 없습니다.');
+                return;
+            }
+            list.replaceChildren(...res.content.map(repurchaseItem));
+        } catch (e) {
+            count.textContent = '';
+            showListMessage(list, '재구매 알림을 불러오지 못했습니다.');
+        }
+    }
+
+    /** 남은 날 → [표시 글자, data-due] — 음수는 지남, 0 은 오늘, 양수는 n일 후 */
+    function dueLabel(daysUntil) {
+        const n = Number(daysUntil);
+        if (n < 0) {
+            return [`${formatNumber(-n)}일 지남`, 'overdue'];
+        }
+        if (n === 0) {
+            return ['오늘', 'today'];
+        }
+        return [`${formatNumber(n)}일 후`, 'soon'];
+    }
+
+    /** 한 줄: 상호(링크) · 남은 날 · 매장 전화 / 평균 주기 · 구매 횟수 · 마지막 구매 · 예상일 · 주 구매 상품 */
+    function repurchaseItem(r) {
+        const li = el('li', 'repurchase-item');
+        const head = el('div', 'repurchase-head');
+        const name = el('a', 'repurchase-name', r.salonName);
+        name.href = '/sales-orders?customerId=' + encodeURIComponent(r.customerId);
+        name.title = `${r.customerCode} — 이 거래처의 판매 목록 보기`;
+        const [dueText, due] = dueLabel(r.daysUntil);
+        const badge = el('span', 'repurchase-due', dueText);
+        badge.dataset.due = due;
+        head.append(name, badge);
+        if (r.salonTel) {
+            head.append(el('span', 'repurchase-tel', `☎ ${r.salonTel}`));
+        }
+        const meta = [
+            `평균 ${formatNumber(r.avgIntervalDays)}일 주기`,
+            `${formatNumber(r.purchaseCount)}회 구매`,
+            `마지막 ${monthDay(r.lastOrderDate)}`,
+            `예상 ${monthDay(r.expectedDate)}`
+        ];
+        if (r.mainProductName) {
+            meta.push(`주 구매: ${r.mainProductName}`);
+        }
+        li.append(head, el('div', 'repurchase-meta', meta.join(' · ')));
+        return li;
+    }
+
     // ===== 서버 상태 (T00-06) =====
 
     const statusElement = $('server-status');
@@ -270,6 +332,7 @@
                 loadTop('product', 'top-products', '이번 달 확정한 판매가 없습니다.'),
                 loadTop('customer', 'top-customers', '이번 달 확정한 판매가 없습니다.'),
                 loadLowStock(),
+                loadRepurchase(),
                 checkServer()
             ]);
         } finally {

@@ -1,6 +1,9 @@
 package com.hairlounge.mirae.domain.sales.service;
 
+import com.hairlounge.mirae.domain.sales.dto.RepurchaseReminderItem;
+import com.hairlounge.mirae.domain.sales.dto.RepurchaseReminderResponse;
 import com.hairlounge.mirae.domain.sales.dto.SalesStatisticsResponse;
+import com.hairlounge.mirae.domain.sales.mapper.RepurchaseReminderRow;
 import com.hairlounge.mirae.domain.sales.mapper.SalesStatisticsMapper;
 import com.hairlounge.mirae.domain.sales.mapper.SalesSummaryRow;
 import com.hairlounge.mirae.global.error.BusinessException;
@@ -14,10 +17,12 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.BDDMockito.given;
@@ -27,7 +32,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
- * {@link SalesStatisticsQueryService} 단위 테스트 — 요약 기간 계산(한국 날짜·전월 말일), 통계 기본값·묶음 기준·입력 검사. (T07-01)
+ * {@link SalesStatisticsQueryService} 단위 테스트 — 요약 기간 계산(한국 날짜·전월 말일), 통계 기본값·묶음 기준·입력 검사 (T07-01),
+ * 재구매 알림 기간·남은 날·10곳 자르기 (T09-03).
  */
 class SalesStatisticsQueryServiceTest {
 
@@ -118,6 +124,61 @@ class SalesStatisticsQueryServiceTest {
 
         verify(mapper).daily(d, d.plusDays(2));
         verify(mapper, never()).byProduct(any(), any(), anyInt());
+    }
+
+    // ===== 재구매 알림 (T09-03) =====
+
+    @Test
+    @DisplayName("재구매 알림: 한국 날짜 기준 6개월 전 ~ 오늘, 예상일 한도 = 오늘 + 7일을 SQL 에 넘기고, 남은 날(지남은 음수·오늘 0)·매장 전화 하이픈을 붙인다")
+    void repurchaseReminders() {
+        // UTC 12/10 15:30 = 한국 12/11 00:30 → 기준일 12/11
+        SalesStatisticsQueryService kst = serviceAt("2026-12-10T15:30:00Z");
+        LocalDate today = LocalDate.of(2026, 12, 11);
+        given(mapper.repurchaseCandidates(LocalDate.of(2026, 6, 11), today, LocalDate.of(2026, 12, 18))).willReturn(List.of(
+                reminderRow(1, LocalDate.of(2026, 12, 8), "0311234567"),
+                reminderRow(2, today, null),
+                reminderRow(3, LocalDate.of(2026, 12, 18), "0212345678")));
+
+        RepurchaseReminderResponse res = kst.repurchaseReminders();
+
+        assertThat(res.baseDate()).isEqualTo(today);
+        assertThat(res.fromDate()).isEqualTo(LocalDate.of(2026, 6, 11));
+        assertThat(res.totalCount()).isEqualTo(3);
+        assertThat(res.content()).extracting(RepurchaseReminderItem::customerId, RepurchaseReminderItem::daysUntil,
+                        RepurchaseReminderItem::salonTel)
+                .containsExactly(tuple(1L, -3L, "031-123-4567"), tuple(2L, 0L, null), tuple(3L, 7L, "02-1234-5678"));
+        RepurchaseReminderItem first = res.content().getFirst();
+        assertThat(first.purchaseCount()).isEqualTo(3);
+        assertThat(first.avgIntervalDays()).isEqualTo(14);
+        assertThat(first.lastOrderDate()).isEqualTo(LocalDate.of(2026, 11, 24));
+        assertThat(first.mainProductName()).isEqualTo("파마약 1제");
+    }
+
+    @Test
+    @DisplayName("재구매 알림: SQL 순서(예상일 순)대로 앞 10곳만 내려주고 전체 수는 따로 — 대상이 없으면 빈 목록·0")
+    void repurchaseRemindersLimit() {
+        List<RepurchaseReminderRow> rows = new ArrayList<>();
+        for (int i = 1; i <= 12; i++) {
+            rows.add(reminderRow(i, LocalDate.of(2026, 12, 1).plusDays(i), null));
+        }
+        given(mapper.repurchaseCandidates(any(), any(), any())).willReturn(rows);
+
+        RepurchaseReminderResponse res = service.repurchaseReminders();
+
+        assertThat(res.totalCount()).isEqualTo(12);
+        assertThat(res.content()).hasSize(SalesStatisticsQueryService.REPURCHASE_MAX_ITEMS)
+                .extracting(RepurchaseReminderItem::customerId).containsExactly(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L, 10L);
+
+        given(mapper.repurchaseCandidates(any(), any(), any())).willReturn(List.of());
+        RepurchaseReminderResponse empty = service.repurchaseReminders();
+        assertThat(empty.totalCount()).isZero();
+        assertThat(empty.content()).isEmpty();
+    }
+
+    /** 3회 구매·14일 주기·마지막 11/24 인 후보 한 줄 (예상일만 바꿔 쓴다) */
+    private static RepurchaseReminderRow reminderRow(long customerId, LocalDate expectedDate, String salonTel) {
+        return new RepurchaseReminderRow(customerId, "C-000" + customerId, "미용실" + customerId, salonTel,
+                3, 14, LocalDate.of(2026, 11, 24), expectedDate, "파마약 1제");
     }
 
     private static void assertInvalid(Runnable call, String field) {

@@ -33,4 +33,16 @@ public interface SalesStatisticsMapper {
 
     /** 거래처별 매출 상위 limit 개 */
     List<SalesStatisticsResponse> byCustomer(@Param("from") LocalDate from, @Param("to") LocalDate to, @Param("limit") int limit);
+
+    /**
+     * 재구매 예상일이 {@code until} 이전인 거래처 (T09-03). 기간 from ~ today 의 확정 판매로 계산한다.
+     * 구매일 2일 이상, 거래중(ACTIVE)·삭제 안 된 거래처, 마지막 구매일 뒤에 임시 저장·확정 판매가 이미 있는 거래처는 제외.
+     * 예상일 이른 순 (같으면 거래처 코드 순).
+     *
+     * @param from  판매 기간 시작 (포함)
+     * @param today 기준일 — 판매 기간 끝 (포함)
+     * @param until 예상일이 이 날 이하인 거래처만 (기준일 + 7일)
+     */
+    List<RepurchaseReminderRow> repurchaseCandidates(@Param("from") LocalDate from, @Param("today") LocalDate today,
+                                                     @Param("until") LocalDate until);
 }
