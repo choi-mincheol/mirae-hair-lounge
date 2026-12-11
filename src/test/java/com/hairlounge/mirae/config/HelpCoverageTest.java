@@ -27,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  *           {@code templates/help/index.html} 에 같은 id 의 절과 목차 링크 — 설명서 화면 자신(help)도</td><td>설명서에 없는 메뉴 ("이 화면 사용법" 이 빈 곳으로 감)</td></tr>
  *   <tr><td>모든 절에 찾기용 핵심어({@code data-keywords}, 비어 있지 않음)</td><td>찾기에 걸리지 않는 절 (찾기는 제목·핵심어가 맞는 절만 보인다)</td></tr>
  *   <tr><td>설명서가 가리키는 흐름도(SVG)가 실제로 있음, 그림 폴더의 SVG 는 모두 쓰임</td><td>깨진 그림, 버려진 파일</td></tr>
- *   <tr><td>캡처 그림(PNG)은 그 절의 {@code captures.contains('키')} 조건 안에서만</td><td>캡처가 없을 때 깨진 그림</td></tr>
+ *   <tr><td>설명서 그림은 흐름도 SVG 만 (화면 그림은 HTML·CSS 모형 — 캡처 기능은 2026-12-11 사용자 결정으로 삭제)</td><td>없는 캡처 파일을 가리키는 깨진 그림</td></tr>
  *   <tr><td>관리자 메뉴(admin-*) 절은 관리자 전용 블록 안</td><td>일반 사용자에게 관리자 설명 노출</td></tr>
  * </table>
  * 이 테스트를 끄거나 약하게 바꾸지 않는다 (하네스 원칙 10).
@@ -87,20 +87,15 @@ class HelpCoverageTest {
     }
 
     @Test
-    @DisplayName("흐름도 SVG 는 실제 파일이 있고 그림 폴더의 SVG 는 모두 쓰인다, 캡처 PNG 는 captures.contains('키') 조건 안에서만")
-    void imagesExistAndCapturesAreConditional() throws IOException {
+    @DisplayName("설명서 그림은 흐름도 SVG 만 — 실제 파일이 있고, 그림 폴더의 SVG 는 모두 쓰인다")
+    void onlyExistingSvgImages() throws IOException {
         Set<String> referencedSvg = new TreeSet<>();
         Matcher m = IMAGE_REF.matcher(help);
         while (m.find()) {
             String file = m.group(1);
-            String tag = m.group();
-            if (file.endsWith(".png")) {
-                String key = file.substring(0, file.length() - ".png".length());
-                assertThat(tag).as("캡처 " + file + " 는 th:if=\"${captures.contains('" + key + "')}\" 안에서만").contains("captures.contains('" + key + "')");
-            } else {
-                referencedSvg.add(file);
-                assertThat(IMAGES.resolve(file)).as("그림 파일 " + file).exists();
-            }
+            assertThat(file).as("설명서 그림은 흐름도 SVG 만 — 화면 그림은 HTML·CSS 모형(.mock)으로").endsWith(".svg");
+            referencedSvg.add(file);
+            assertThat(IMAGES.resolve(file)).as("그림 파일 " + file).exists();
         }
         Set<String> svgFiles = new TreeSet<>();
         try (Stream<Path> files = Files.list(IMAGES)) {

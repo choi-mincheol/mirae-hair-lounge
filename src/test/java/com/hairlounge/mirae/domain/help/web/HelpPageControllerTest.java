@@ -9,14 +9,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.core.io.ByteArrayResource;
-import org.springframework.core.io.Resource;
-import org.springframework.core.io.support.ResourcePatternResolver;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import java.io.IOException;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -24,8 +20,6 @@ import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
-import static org.mockito.BDDMockito.given;
-import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
@@ -33,11 +27,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
 /**
- * {@link HelpPageController} 테스트 — 사용 설명서 화면: 로그인 사용자 누구나, 관리자 절은 관리자에게만, 흐름도·화면 그림,
- * 캡처가 있으면 화면 그림 대신 캡처. (T10-01)
+ * {@link HelpPageController} 테스트 — 사용 설명서 화면: 로그인 사용자 누구나, 관리자 절은 관리자에게만, 흐름도·화면 그림(모형). (T10-01)
  *
- * <p>캡처 확인: 테스트 자원 {@code src/test/resources/static/images/help/dashboard.png}(1×1 그림)가 있어
- * 대시보드 절만 캡처로, 나머지 절은 화면 그림(.mock)으로 그려져야 한다. 메뉴마다 절이 있는지는 {@code HelpCoverageTest}.</p>
+ * <p>메뉴마다 절이 있는지는 {@code HelpCoverageTest}.</p>
  */
 @WebMvcTest(HelpPageController.class)
 @Import({SecurityConfig.class, AuthConfig.class, AuthCookieWriter.class})
@@ -104,14 +96,13 @@ class HelpPageControllerTest {
 
     @Test
     @WithMockUser
-    @DisplayName("캡처: 캡처 파일이 있는 절(대시보드 — 테스트 자원)은 캡처 그림, 없는 절(판매)은 화면 그림(.mock)")
-    void captureReplacesMock() throws Exception {
+    @DisplayName("화면 그림: 메뉴 절마다 HTML·CSS 모형(.mock)으로 그리고 그림 파일(PNG)은 쓰지 않는다")
+    void menuSectionsUseMockDrawings() throws Exception {
         String html = mockMvc.perform(get("/help")).andReturn().getResponse().getContentAsString();
-        String dashboard = section(html, "dashboard");
-        String sales = section(html, "sales");
-
-        assertThat(dashboard).contains("src=\"/images/help/dashboard.png\"").doesNotContain("class=\"mock\"");
-        assertThat(sales).contains("class=\"mock\"").doesNotContain("/images/help/sales.png");
+        for (String id : new String[]{"dashboard", "sales", "inventory", "products", "customers", "receivables"}) {
+            assertThat(section(html, id)).as(id + " 절").contains("class=\"mock\"");
+        }
+        assertThat(html).doesNotContain(".png");
     }
 
     @Test
@@ -122,33 +113,11 @@ class HelpPageControllerTest {
                 .andExpect(redirectedUrl("/login"));
     }
 
-    @Test
-    @DisplayName("캡처 목록: 메뉴 키 모양(소문자·숫자·하이픈 .png)만 받고, 목록을 못 읽으면 빈 집합으로 계속한다")
-    void captureNames() throws IOException {
-        ResourcePatternResolver resolver = mock(ResourcePatternResolver.class);
-        given(resolver.getResources(HelpPageController.CAPTURE_PATTERN)).willReturn(new Resource[]{
-                named("sales.png"), named("admin-users.png"), named("Sales.png"), named("../x.png"), named("메뉴.png"), named("sales.PNG")});
-        assertThat(new HelpPageController(resolver).captures()).containsExactly("admin-users", "sales");
-
-        ResourcePatternResolver broken = mock(ResourcePatternResolver.class);
-        given(broken.getResources(HelpPageController.CAPTURE_PATTERN)).willThrow(new IOException("disk"));
-        assertThat(new HelpPageController(broken).captures()).isEmpty();
-    }
-
     /** 절 하나의 HTML — id 부터 다음 절 시작 전까지 */
     private static String section(String html, String id) {
         int start = html.indexOf("id=\"" + id + "\"");
         assertThat(start).as(id + " 절").isPositive();
         int next = html.indexOf("<section", start);
         return html.substring(start, next < 0 ? html.length() : next);
-    }
-
-    private static Resource named(String fileName) {
-        return new ByteArrayResource(new byte[0]) {
-            @Override
-            public String getFilename() {
-                return fileName;
-            }
-        };
     }
 }
