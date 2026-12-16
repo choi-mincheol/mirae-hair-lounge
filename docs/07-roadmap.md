@@ -139,9 +139,9 @@
 
 | Task | 내용 | 🔐 | 상태 | 커밋 | 푸시 |
 |---|---|:-:|---|---|:-:|
-| T11-01 | 서버 세션 로그인 전환 — Spring Session JDBC(세션은 PostgreSQL, V9), JWT·토큰 재발급·재사용 탐지 삭제, 로그인 요청 제한 앱 메모리, 접속기록 `TOKEN_REUSE` 제거, 조작 세션 쿠키 401 | 🔐 보안 | 완료 (커밋 전 — 사용자 확인 대기) | | |
-| T11-02 | Redis 완전 제거 — 설정·연결 확인·의존성·테스트·Redis 가이드 문서, JWT·Redis 가 되살아나지 않게 가드 테스트(`SessionStackGuardTest`) | 🔐 보안 | 완료 (커밋 전 — 사용자 확인 대기) | | |
-| T11-03 | 어느 PC 에서 받아도 바로 실행 — IntelliJ 실행 구성 공유, 개발 환경 문서 단순화(Redis·필수 비밀 값 파일 없음), V9 개발 DB 초기화 안내, 가드 `RunConfigurationTest` | | 완료 (커밋 전 — 사용자 확인 대기) | | |
+| T11-01 | 서버 세션 로그인 전환 — Spring Session JDBC(세션은 PostgreSQL, V9), JWT·토큰 재발급·재사용 탐지 삭제, 로그인 요청 제한 앱 메모리, 접속기록 `TOKEN_REUSE` 제거, 조작 세션 쿠키 401 | 🔐 보안 | 완료 | `d1d8ca3` | ✅ |
+| T11-02 | Redis 완전 제거 — 설정·연결 확인·의존성·테스트·Redis 가이드 문서, JWT·Redis 가 되살아나지 않게 가드 테스트(`SessionStackGuardTest`) | 🔐 보안 | 완료 | `d1d8ca3` | ✅ |
+| T11-03 | 어느 PC 에서 받아도 바로 실행 — IntelliJ 실행 구성 공유, 개발 환경 문서 단순화(Redis·필수 비밀 값 파일 없음), V9 개발 DB 초기화 안내, 가드 `RunConfigurationTest` | | 완료 | `d1d8ca3` | ✅ |
 
 ## 추후 개발 (보류)
 
