@@ -132,7 +132,7 @@ erDiagram
         bigint history_id PK
         bigint user_id FK "nullable"
         varchar login_id
-        varchar event_type "LOGIN_SUCCESS|LOGIN_FAIL|LOCKED|LOGOUT|TOKEN_REUSE"
+        varchar event_type "LOGIN_SUCCESS|LOGIN_FAIL|ACCOUNT_LOCKED|LOGOUT"
         varchar client_ip
         varchar user_agent
         timestamptz created_at
@@ -198,9 +198,13 @@ erDiagram
 - `total_amount` = Σ `amount` (서버에서 계산, 클라이언트 값 신뢰 안 함)
 
 ### 3.6 login_history / audit_log (로그)
-- 접속기록: 로그인 성공/실패/잠금/로그아웃/토큰 재사용 탐지, **최소 1년 보관** (ISMS 2.9.4, 개인정보 안전성 확보조치 기준)
+- 접속기록: 로그인 성공/실패/잠금/로그아웃, **최소 1년 보관** (ISMS 2.9.4, 개인정보 안전성 확보조치 기준)
 - 감사로그: 등록/수정/삭제/확정/취소/재고조정/권한 변경 등 중요 행위. 앱 계정은 **INSERT/SELECT만** 가능하도록 권한 분리(위변조 방지) — T08-01 V7, 기록 규칙은 `docs/menus/M09-system.md` 1.1
 - 보관기간 경과분 정리 배치는 Phase 8에서 구현
+
+### 3.7 spring_session / spring_session_attributes (로그인 세션, T11-01)
+- Spring Session JDBC 공식 스키마 그대로(V9) — 이름·타입을 바꾸지 않는다. 세션 1건 = 로그인 1건, 속성에 로그인 사용자(`LoginUser`, 비밀번호 없음)
+- 만료 행은 앱이 1분마다 삭제, 로그아웃·강제 종료 시 즉시 삭제 (속성은 FK CASCADE). 명세: `docs/tables/spring_session.md`
 
 ---
 

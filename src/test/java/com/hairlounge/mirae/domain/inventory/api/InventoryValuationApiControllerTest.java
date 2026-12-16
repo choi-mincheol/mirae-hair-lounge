@@ -1,7 +1,6 @@
 package com.hairlounge.mirae.domain.inventory.api;
 
-import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
-import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
+import com.hairlounge.mirae.domain.auth.service.LoginSessionManager;
 import com.hairlounge.mirae.domain.inventory.dto.InventoryValuationResponse;
 import com.hairlounge.mirae.domain.inventory.service.InventoryQueryService;
 import com.hairlounge.mirae.domain.user.domain.UserRole;
@@ -18,7 +17,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -31,7 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * {@link InventoryValuationApiController} 테스트 — 재고 금액은 관리자만 (A안: {@code @PreAuthorize} + 서비스 재검사). (T05-04)
  */
 @WebMvcTest(InventoryValuationApiController.class)
-@Import({SecurityConfig.class, AuthConfig.class, AuthCookieWriter.class})
+@Import({SecurityConfig.class, AuthConfig.class})
 class InventoryValuationApiControllerTest {
 
     private static final String URL = "/api/v1/inventory-valuations/current";
@@ -42,7 +40,7 @@ class InventoryValuationApiControllerTest {
     @MockitoBean
     private InventoryQueryService queryService;
     @MockitoBean
-    private AuthSessionService authSessionService;
+    private LoginSessionManager loginSessionManager;
 
     @Test
     @DisplayName("관리자: 200 {totalValue, stockedSkuCount}, 서비스에 관리자 여부 true")
@@ -66,7 +64,7 @@ class InventoryValuationApiControllerTest {
     }
 
     private static UsernamePasswordAuthenticationToken as(UserRole role) {
-        LoginUser user = new LoginUser(1L, "테스트", role, "sid", "jti", Instant.now().plusSeconds(600));
+        LoginUser user = new LoginUser(1L, "테스트", role);
         return UsernamePasswordAuthenticationToken.authenticated(user, null, user.authorities());
     }
 }

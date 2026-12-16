@@ -1,7 +1,6 @@
 package com.hairlounge.mirae.domain.inventory.api;
 
-import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
-import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
+import com.hairlounge.mirae.domain.auth.service.LoginSessionManager;
 import com.hairlounge.mirae.domain.inventory.domain.InventoryReasonCode;
 import com.hairlounge.mirae.domain.inventory.domain.InventoryRefType;
 import com.hairlounge.mirae.domain.inventory.domain.InventoryTxnType;
@@ -28,7 +27,6 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -56,7 +54,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * ({@code @WebMvcTest} + 실제 SecurityConfig — 서비스는 Mock)
  */
 @WebMvcTest(InventoryTransactionApiController.class)
-@Import({SecurityConfig.class, AuthConfig.class, AuthCookieWriter.class})
+@Import({SecurityConfig.class, AuthConfig.class})
 class InventoryTransactionApiControllerTest {
 
     private static final String URL = "/api/v1/inventory-transactions";
@@ -69,7 +67,7 @@ class InventoryTransactionApiControllerTest {
     @MockitoBean
     private InventoryHistoryQueryService historyService;
     @MockitoBean
-    private AuthSessionService authSessionService;
+    private LoginSessionManager loginSessionManager;
 
     // ===== 이력 조회 (T05-03) =====
 
@@ -271,7 +269,7 @@ class InventoryTransactionApiControllerTest {
     }
 
     private static UsernamePasswordAuthenticationToken as(UserRole role) {
-        LoginUser user = new LoginUser(1L, "테스트", role, "sid", "jti", Instant.now().plusSeconds(600));
+        LoginUser user = new LoginUser(1L, "테스트", role);
         return UsernamePasswordAuthenticationToken.authenticated(user, null, user.authorities());
     }
 }

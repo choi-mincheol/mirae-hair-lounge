@@ -11,16 +11,15 @@ flowchart LR
             A["REST API<br/>/api/v1/**"]
             S["Service<br/>(트랜잭션/업무규칙)"]
             M["MyBatis Mapper"]
-            SEC["Spring Security<br/>JWT 인증 필터"]
+            SEC["Spring Security<br/>세션 인증 (Spring Session)"]
         end
         PG[("PostgreSQL<br/>127.0.0.1:5432")]
-        RD[("Redis<br/>127.0.0.1:6379")]
         BK["백업 스크립트<br/>(일 1회 pg_dump)"]
     end
     B -- "HTML 요청 / fetch(JSON)" --> SEC
     SEC --> V & A
     A --> S --> M --> PG
-    SEC -- "세션/블랙리스트 조회" --> RD
+    SEC -- "로그인 세션 조회 (spring_session)" --> PG
     BK --> PG
 ```
 
@@ -42,18 +41,17 @@ flowchart LR
 | Spring Boot | **4.1.3** (✅ 승인) | 패치가 3회 누적된 안정 버전 + **MyBatis Starter 4.1.0과 공식 짝**이 맞음, Java 25 지원 |
 | (대안) | 4.2.0 | 최신 GA로 지원 기간이 가장 길지만 출시 직후이고 MyBatis Starter 호환 미검증 |
 | MyBatis Starter | 4.1.0 | Boot 4.1 대응 |
-| JWT | **Spring Security JOSE** (`spring-security-oauth2-jose`, Nimbus JOSE 10.9.1 — Boot 관리) | 요구사항(JWT). T01-02 에서 jjwt 대신 선택(2026-12-01 승인): jjwt JSON 모듈은 Jackson 2 전용(앱은 Jackson 3)·버전 직접 관리 필요 |
+| 로그인 세션 | **Spring Session JDBC** (`spring-boot-starter-session-jdbc` — Boot 관리) | T11-01 (2026-12-16 승인): 사용자 2~3명 규모라 JWT(T01-02, `spring-security-oauth2-jose` — 삭제) 대신 표준 서버 세션, 저장소는 기존 PostgreSQL |
 | Gradle | Wrapper 9.x (설치 불필요) | PC에 Gradle 미설치 → Wrapper로 고정 |
 | PostgreSQL | 18 | 운영 PC에 Homebrew 설치 예정 |
-| Redis | 8.x | 운영 PC에 Homebrew 설치 예정 |
 
 ### 의존성 계획
 
 | 의존성 | 구분 | 승인 |
 |---|---|---|
-| spring-boot-starter-web(mvc), thymeleaf, security, validation, data-redis, actuator(health만) | 요구 스택 | 요구사항 범위 (data-redis + data-redis-test ✅ 승인 2026-12-01, T00-05) |
+| spring-boot-starter-web(mvc), thymeleaf, security, validation, actuator(health만) | 요구 스택 | 요구사항 범위 (data-redis·data-redis-test 는 T00-05 승인 → **T11-02 에서 삭제**, 2026-12-16 승인) |
 | mybatis-spring-boot-starter 4.1.0, postgresql(JDBC 드라이버) | 요구 스택 | ✅ 승인 (2026-12-01, T00-04) |
-| spring-security-oauth2-jose (JWT 발급·검증) | 요구 스택(JWT) | ✅ 승인 (2026-12-01, T01-02) — 최초 계획의 jjwt 대체 |
+| spring-boot-starter-session-jdbc (로그인 세션을 PostgreSQL 에 저장) | 인증 | ✅ 승인 (2026-12-16, T11-01) — 이전 spring-security-oauth2-jose(JWT, T01-02) 삭제 |
 | thymeleaf-extras-springsecurity6 (Boot 4 대응판) | 화면 권한 표시 | 요구사항 범위 |
 | spring-boot-starter-test, spring-security-test, mybatis-spring-boot-starter-test | 테스트 | 요구사항 범위(jUnit) |
 | **Flyway** (flyway-core, flyway-database-postgresql) | 스키마 버전 관리 | ✅ 승인 (2026-11-27). Boot 4 는 자동 설정이 별도 모듈이라 `spring-boot-starter-flyway`(flyway-core 포함)로 추가 (2026-12-01 승인) |
@@ -77,31 +75,40 @@ flowchart LR
 
 ---
 
-## 4. 인증 · 세션 설계 (JWT + Redis + 쿠키)
+## 4. 인증 · 세션 설계 (서버 세션 + PostgreSQL 세션 저장소 + 쿠키)
+
+> **T11-01 (2026-12-16 사용자 승인)**: 사용자 2~3명·PC 1대 운영이라 JWT(Access/Refresh 토큰) + Redis 세션 구조를 걷어내고
+> **Spring Security 표준 세션 로그인**으로 바꿨다. 세션은 이미 쓰는 PostgreSQL 에 저장한다(Spring Session JDBC) — Redis 설치·JWT 시크릿이 필요 없다.
+> 이전 설계(토큰 회전·재사용 탐지·블랙리스트)는 `docs/tasks/T01-02`~`T01-05` 작업 기록에 남아 있다.
 
 ### 4.1 설계 원칙
-- Thymeleaf 화면 이동(일반 GET 요청)에도 인증이 실려야 하므로, 토큰은 `Authorization` 헤더가 아닌 **HttpOnly 쿠키**로 전달한다.
-  → JS에서 토큰을 읽을 수 없어 **XSS로 토큰 탈취 불가**, localStorage 미사용
-- 쿠키 인증은 CSRF에 노출되므로 **Spring Security CSRF 보호를 켜고**, 쿠키는 `SameSite=Strict`.
-  - 토큰 저장 (T01-04): 서버 세션 없이(STATELESS) `XSRF-TOKEN` 쿠키(HttpOnly·SameSite=Strict)에 저장 → 헤더 이름 `X-XSRF-TOKEN`
-  - 토큰 전달 (T00-06 구현): 화면 레이아웃의 `<meta name="_csrf">`·`<meta name="_csrf_header">` → `api.js` 가 변경 요청 헤더에 첨부. 토큰 저장소(세션/쿠키)를 바꿔도 화면·JS 는 그대로 동작한다. (최초 설계의 `XSRF-TOKEN` 쿠키 방식은 Spring Security 6+ 의 토큰 마스킹(BREACH 대응)과 맞추기 번거로워 메타 태그 방식 채택 — 저장소 선택은 T01-04)
-- JWT 자체는 짧게(15분), **Redis 세션으로 유휴 타임아웃(30분)과 강제 로그아웃**을 통제한다.
+- Thymeleaf 화면 이동(일반 GET 요청)에도 인증이 실려야 하므로 **HttpOnly 세션 쿠키**(`MIRAE_SID`)로 로그인 상태를 전달한다.
+  → JS 에서 쿠키를 읽을 수 없어 **XSS 로 세션 탈취 불가**, localStorage 미사용
+- 쿠키 인증은 CSRF 에 노출되므로 **Spring Security CSRF 보호를 켜고**, 쿠키는 `SameSite=Strict`.
+  - 토큰 저장 (T01-04, T11-01 에도 유지): `XSRF-TOKEN` 쿠키(HttpOnly·SameSite=Strict) → 헤더 이름 `X-XSRF-TOKEN`. 로그인 화면에서 세션을 만들지 않으려고 세션이 아닌 쿠키 저장소를 쓴다
+  - 토큰 전달 (T00-06): 화면 레이아웃의 `<meta name="_csrf">`·`<meta name="_csrf_header">` → `api.js` 가 변경 요청 헤더에 첨부
+  - 토큰은 요청마다 교체하지 않고(`NullAuthenticatedSessionStrategy`) **로그인 성공 시에만 폐기** (S-022)
+- **세션은 로그인 성공 때만 만든다** (`SessionCreationPolicy.NEVER`, 요청 캐시 끔) — 로그인 화면·실패한 로그인·비로그인 요청은 세션 없음
+- 로그인 사용자 정보(`LoginUser`: 사용자 ID·이름·역할·비밀번호 변경 필요)는 세션의 보안 컨텍스트에 둔다 → 매 요청 DB 조회 없음. 역할·상태가 바뀌면 그 사용자 세션을 지워 다시 로그인하게 한다
 
-### 4.2 토큰 정책
-| 항목 | Access Token | Refresh Token |
+### 4.2 세션 정책
+| 항목 | 값 | 구현 |
 |---|---|---|
-| 형식 | JWT (HS256, 시크릿은 환경변수 `MIRAE_JWT_SECRET`, 256bit 이상 — 없거나 약하면 기동 실패, `iss=mirae-erp`. 구현: `global/security/jwt/JwtProvider`, T01-02) | 불투명 난수(256bit), Redis에는 **SHA-256 해시만 저장** |
-| 만료 | 15분 | 유휴 30분(사용 시 연장) / 절대 12시간 |
-| 쿠키 | `MIRAE_AT` HttpOnly, SameSite=Strict, Path=/, **세션 쿠키**(Max-Age 없음 — 브라우저 종료 시 삭제), Secure 는 `mirae.auth.cookie-secure`(HTTPS 도입 시 true) | `MIRAE_RT` 동일 (T01-03 구현, 사용자 승인 2026-12-01) |
-| 클레임 | `sub`=userId, `role`, `sid`=세션ID, `name`=사용자 이름(T01-04 추가 — 상단 바 표시, 매 요청 DB 조회 회피), `jti`, `iat`, `exp`, `iss` | - |
+| 저장소 | PostgreSQL `spring_session`·`spring_session_attributes` (V9, 공식 스키마) | Spring Session JDBC (`spring-boot-starter-session-jdbc`), 스키마는 Flyway 만 (`initialize-schema: never`) |
+| 쿠키 | `MIRAE_SID` — HttpOnly, SameSite=Strict, Path=/, **세션 쿠키**(Max-Age 없음 — 브라우저 종료 시 삭제), Secure 는 `mirae.auth.cookie-secure`(HTTPS 도입 시 true) | `AuthConfig#sessionCookieSerializer` (Boot 의 `server.servlet.session.cookie.*` 는 MockMvc 등에서 적용되지 않아 코드로), 세션 ID 형식(UUID)이 아닌 쿠키 값은 버림 → 401 (`SessionIdCookieSerializer` — 조작 쿠키로 DB 오류 500 방지) |
+| 세션 고정 방지 | 로그인 시 이전 세션 삭제 후 새 세션 ID | `LoginSessionManager.start` |
+| 유휴 만료 | 30분 (요청마다 연장) | `mirae.auth.session-idle-timeout` → 세션 `maxInactiveInterval` |
+| 절대 만료 | 로그인 후 12시간 (계속 써도) | `mirae.auth.session-absolute-timeout` → `AbsoluteSessionTimeoutFilter` (세션 생성 시각 기준) |
+| 동시 로그인 | 사용자당 2개 — 3번째 로그인 때 가장 오래된 세션 삭제 | `mirae.auth.max-sessions-per-user` → `LoginSessionManager.start` (사용자 색인 = 사용자 ID) |
+| 강제 종료 | 역할 변경·비활성·비밀번호 초기화 → 대상 세션 전부 / 본인 비밀번호 변경 → 현재 세션 빼고 전부 | `LoginSessionManager.endAllForUser` |
+| 만료 행 정리 | 1분마다 | Spring Session (`spring.session.jdbc.cleanup-cron`) |
+| 세션 ID 저장 | 원문 (Spring Session 기본) — DB 는 127.0.0.1 에서만 접속, 앱 계정만 사용 (2026-12-16 사용자 승인) | |
 
-### 4.3 Redis 키 설계
-| 키 | 값 | TTL | 용도 |
-|---|---|---|---|
-| `auth:session:{sid}` | userId, refreshTokenHash, 발급시각, IP, UA | 30분(슬라이딩), 절대 12h는 값으로 검사 | 로그인 세션 / 유휴 타임아웃 |
-| `auth:user-sessions:{userId}` | sid 집합(Sorted Set, 생성시각) | 12h | 동시 세션 수 제한 |
-| `auth:blacklist:{jti}` | 1 | Access Token 잔여 만료시간 | 로그아웃된 AT 즉시 무효화 |
-| `auth:login-rate:{ip}` | 1분간 로그인 요청 수 | 1분 (`SET NX EX` 후 `INCR` — TTL 누락 방지) | IP당 분당 20회 초과 거부 (T01-03, ISMS W-11) |
+### 4.3 로그인 요청 제한
+| 항목 | 값 |
+|---|---|
+| 기준 | IP 당 1분 20회 초과 → `LOGIN_FAILED` (+ 지연 `mirae.auth.rate-limit-delay`) — ISMS W-11 |
+| 저장 | **앱 메모리** (`LoginRateLimiter`, T11-01 — 이전 Redis). 첫 요청부터 1분 고정 구간, 앱을 다시 켜면 초기화(1분 제한이라 문제없음) |
 
 ### 4.4 인증 흐름
 
@@ -109,46 +116,45 @@ flowchart LR
 sequenceDiagram
     autonumber
     participant B as 브라우저
-    participant F as JWT 인증 필터
+    participant S as 세션 필터(Spring Session)
     participant API as AuthApi/Service
-    participant R as Redis
     participant DB as PostgreSQL
 
     B->>API: POST /api/v1/auth/sessions {loginId, password}
     API->>DB: 사용자 조회, 잠금 여부 확인, BCrypt 비교
     alt 실패
         API->>DB: 실패 횟수 +1 (5회 → 30분 잠금), 접속기록 저장
-        API-->>B: 401 ProblemDetail (아이디/비번 중 무엇이 틀렸는지 구분하지 않음)
+        API-->>B: 401 ProblemDetail (아이디/비번 중 무엇이 틀렸는지 구분하지 않음), 세션 없음
     else 성공
-        API->>R: auth:session:{sid} 저장 (RT 해시)
         API->>DB: 실패 횟수 초기화, 최종 로그인 시각, 접속기록 저장
-        API-->>B: 201 + Set-Cookie(MIRAE_AT, MIRAE_RT)
+        API->>DB: 이전 세션 삭제, 동시 로그인 초과분 삭제, 새 세션 저장(LoginUser)
+        API-->>B: 201 + Set-Cookie(MIRAE_SID), CSRF 토큰 폐기
     end
 
-    B->>F: GET /products (쿠키 자동 전송)
-    F->>F: AT 서명/만료 검증
-    F->>R: blacklist / session 존재 확인
-    alt AT 만료 & RT 유효
-        F->>R: RT 해시 비교 → 회전(새 RT 저장, 구 RT 폐기)
-        F-->>B: 새 쿠키 발급 후 요청 계속 처리
-    else 둘 다 무효
-        F-->>B: 화면 요청 → 302 /login, API 요청 → 401 ProblemDetail
+    B->>S: GET /products (쿠키 자동 전송)
+    S->>DB: 세션 조회 (없음·유휴 만료 → 비로그인)
+    S->>S: 로그인 후 12시간 지났으면 세션 삭제 (AbsoluteSessionTimeoutFilter)
+    alt 세션 유효
+        S-->>B: 요청 처리 + 마지막 요청 시각 갱신
+    else 세션 없음
+        S-->>B: 화면 요청 → 302 /login, API 요청 → 401 ProblemDetail
     end
 
-    B->>API: DELETE /api/v1/auth/sessions/current
-    API->>R: session 삭제, AT jti 블랙리스트 등록
-    API-->>B: 204 + 쿠키 삭제
+    B->>API: DELETE /api/v1/auth/sessions/current (또는 화면 POST /logout)
+    API->>DB: 접속기록 LOGOUT, 세션 삭제
+    API-->>B: 204 + 세션 쿠키 만료
 ```
 
-### 4.5 Refresh Token 재사용 탐지
-- 이미 회전되어 폐기된 RT가 다시 들어오면 **탈취로 간주하고 해당 사용자의 모든 세션을 종료**한 뒤 감사 로그를 남긴다.
-- T01-05 구현:
-  - RT 형식 `{세션ID}.{256bit 난수}` — Access Token 이 없거나 만료돼도 세션을 찾을 수 있게. Redis 에는 SHA-256 해시만
-  - 세션 Hash 에 `rtHash`(현재)·`prevRtHash`(직전)·`rotatedAt` 보관, 비교·교체를 **Lua 스크립트로 원자 처리** (동시 재발급이 둘 다 통과하는 경쟁 상태 방지)
-  - 직전 RT 가 **유예 10초 안**에 오면 여러 탭·동시 요청으로 보고 Access Token 만 재발급 (`mirae.auth.refresh-grace-period`), 그 뒤에 오면 재사용 → 전체 세션 종료 + 쿠키 삭제
-  - 재발급은 인증 필터가 모든 요청에서 자동 처리 (만료 AT + 유효 RT → 새 쿠키 2개). `PUT /api/v1/auth/sessions/current` 는 유효 확인용 204
-  - 위조 AT(서명 불일치)는 재발급하지 않는다 → JWT 시크릿 교체 시 모든 로그인이 끊긴다 (06 문서 안내와 일치)
-  - 접속기록 `TOKEN_REUSE` 저장 — T01-08 ✅
+### 4.5 주요 클래스
+| 클래스 | 역할 |
+|---|---|
+| `global/config/SecurityConfig` | URL 권한, 세션 정책(NEVER), CSRF, 로그아웃, 필터 순서 (절대 만료 → 비밀번호 변경 강제) |
+| `domain/auth/service/LoginService` | 로그인 규칙 (잠금·요청 제한·계정 존재 비노출·접속기록) → `LoginResult(응답, LoginUser)` |
+| `domain/auth/service/LoginSessionManager` | 세션 시작(고정 방지·동시 로그인)·현재 사용자 갱신·로그아웃·사용자 세션 전부 종료 |
+| `global/security/AbsoluteSessionTimeoutFilter` | 로그인 후 12시간 절대 만료 |
+| `global/security/SessionIdCookieSerializer` | 세션 쿠키 읽기 — 세션 ID 형식이 아닌 값은 버림 (쿠키 속성은 `AuthConfig`) |
+| `global/security/PasswordChangeRequiredFilter` | 비밀번호 변경 필요 사용자 차단 (허용 목록 외) |
+| `global/security/LoginUser` | 세션에 저장되는 로그인 사용자 (직렬화, 비밀번호 없음) |
 
 ### 4.6 최초 관리자 계정
 - 코드/SQL에 기본 비밀번호를 넣지 않는다.
@@ -175,7 +181,7 @@ sequenceDiagram
 | 상태 | 사용 상황 | 예시 code |
 |---|---|---|
 | 400 | 입력 검증 실패, 업무상 잘못된 요청 | `INVALID_INPUT` (`errors`에 필드별 사유) |
-| 401 | 미인증, 토큰 만료, 로그인 실패 | `UNAUTHORIZED`, `LOGIN_FAILED`, `ACCOUNT_LOCKED` |
+| 401 | 미인증, 세션 만료, 로그인 실패 | `UNAUTHORIZED`, `LOGIN_FAILED`, `ACCOUNT_LOCKED` |
 | 403 | 권한 없음, CSRF 실패, 비밀번호 변경 필요 | `ACCESS_DENIED`, `PASSWORD_CHANGE_REQUIRED` |
 | 404 | 대상 없음, 없는 URL | `PRODUCT_NOT_FOUND`, `RESOURCE_NOT_FOUND`(공통) |
 | 405 | 지원하지 않는 HTTP 메서드 | `METHOD_NOT_ALLOWED` |
@@ -221,8 +227,8 @@ sequenceDiagram
 
 | 프로파일 | 용도 | 특징 |
 |---|---|---|
-| `local` | 개발 (localhost) | IntelliJ `MiraeApplication` 실행 / `./gradlew bootRun` → 앱이 개발용 embedded PostgreSQL 18(`127.0.0.1:15432`, 데이터 `~/.mirae/dev-pgdata`)을 자동 기동·종료(`LocalDevDatabaseConfig`) + 로컬 Redis, 쿠키 Secure=false |
-| `test` | 자동 테스트 | 별도 프로파일 파일 없이 local 설정 위에 `@UseEmbeddedPostgres` 가 테스트 전용 embedded PostgreSQL(랜덤 포트, 임시 데이터)로 접속 정보를 덮어씀, Redis Mock |
+| `local` | 개발 (localhost) | IntelliJ `MiraeApplication` 실행 / `./gradlew bootRun` → 앱이 개발용 embedded PostgreSQL 18(`127.0.0.1:15432`, 데이터 `~/.mirae/dev-pgdata`)을 자동 기동·종료(`LocalDevDatabaseConfig`), 쿠키 Secure=false — 외부 서버 없음 (T11-02 에서 Redis 삭제) |
+| `test` | 자동 테스트 | 별도 프로파일 파일 없이 local 설정 위에 `@UseEmbeddedPostgres` 가 테스트 전용 embedded PostgreSQL(랜덤 포트, 임시 데이터)로 접속 정보를 덮어씀 (로그인 세션도 그 DB) |
 | `prod` | 개인 PC 운영 | 비밀 값 모두 환경변수, 로그 파일 롤링, 쿠키 Secure(HTTPS 시), 오류 상세 비노출 |
 
 - 비밀 값 주입: `application-prod.yml` 은 `${MIRAE_DB_PASSWORD}` 처럼 **참조만** 작성.

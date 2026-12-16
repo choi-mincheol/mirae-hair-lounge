@@ -17,7 +17,7 @@
 | 1 | `history_id` | BIGINT | N | IDENTITY (ALWAYS) | 기록 ID (PK) |
 | 2 | `user_id` | BIGINT | Y | | 사용자 ID — 없는 아이디로 시도 시 NULL (**FK 없음**) |
 | 3 | `login_id` | VARCHAR(50) | N | | 입력된 아이디 (50자 초과분 절삭) |
-| 4 | `event_type` | VARCHAR(20) | N | | 이벤트: `LOGIN_SUCCESS`, `LOGIN_FAIL`, `ACCOUNT_LOCKED`, `LOGOUT`, `TOKEN_REUSE` |
+| 4 | `event_type` | VARCHAR(20) | N | | 이벤트: `LOGIN_SUCCESS`, `LOGIN_FAIL`, `ACCOUNT_LOCKED`, `LOGOUT` (V9 에서 `TOKEN_REUSE` 제거 — T11-01) |
 | 5 | `fail_reason` | VARCHAR(30) | Y | | 실패 사유 (로그인 응답에는 미노출, 관리자 접속기록 화면에만 한글로 — T08-02b): `BAD_CREDENTIALS`, `LOCKED`, `DISABLED`, `RATE_LIMITED` |
 | 6 | `client_ip` | VARCHAR(45) | N | | 접속 IP (IPv6 최대 45자) |
 | 7 | `user_agent` | VARCHAR(300) | Y | | 브라우저 정보 (300자 절삭) |
@@ -29,7 +29,7 @@
 | 이름 | 종류 | 내용 |
 |---|---|---|
 | `pk_login_history` | PK | `history_id` |
-| `ck_login_history_event_type` | CHECK | `event_type IN ('LOGIN_SUCCESS', 'LOGIN_FAIL', 'ACCOUNT_LOCKED', 'LOGOUT', 'TOKEN_REUSE')` |
+| `ck_login_history_event_type` | CHECK | `event_type IN ('LOGIN_SUCCESS', 'LOGIN_FAIL', 'ACCOUNT_LOCKED', 'LOGOUT')` (V9 에서 다시 만듦) |
 | `ck_login_history_fail_reason` | CHECK | `fail_reason IS NULL OR fail_reason IN ('BAD_CREDENTIALS', 'LOCKED', 'DISABLED', 'RATE_LIMITED')` |
 
 ## 인덱스
@@ -80,10 +80,21 @@ COMMENT ON COLUMN login_history.created_at IS '발생 일시';
 REVOKE UPDATE, DELETE ON login_history FROM mirae_app;   -- 마이그레이션에서는 ${appUser} placeholder
 ```
 
+> 아래 DDL 은 최초 생성(V2) 그대로다. V9 에서 바뀐 부분은 "변경 이력" 아래 SQL 참고.
+
 ## 변경 이력
 | 일자 | 마이그레이션 | Task | 내용 |
 |---|---|---|---|
 | 2026-12-01 | V2 | T01-01 | 최초 생성 |
+| 2026-12-16 | V9 | T11-01 | 이벤트에서 `TOKEN_REUSE`(Refresh Token 재사용 탐지) 제거 — 세션 로그인 전환으로 재발급 토큰이 없어짐. 기존 행도 다시 검사되므로 `TOKEN_REUSE` 기록이 있는 개발 DB 는 초기화 필요 (`docs/10-dev-environment.md`) |
+
+```sql
+-- V9 (T11-01)
+ALTER TABLE login_history DROP CONSTRAINT ck_login_history_event_type;
+ALTER TABLE login_history ADD CONSTRAINT ck_login_history_event_type
+    CHECK (event_type IN ('LOGIN_SUCCESS', 'LOGIN_FAIL', 'ACCOUNT_LOCKED', 'LOGOUT'));
+COMMENT ON COLUMN login_history.event_type IS '이벤트: LOGIN_SUCCESS, LOGIN_FAIL, ACCOUNT_LOCKED, LOGOUT';
+```
 
 ## 기록 규칙 (T01-08)
 | 상황 | event_type | fail_reason | user_id |
@@ -96,7 +107,6 @@ REVOKE UPDATE, DELETE ON login_history FROM mirae_app;   -- 마이그레이션�
 | IP 요청 한도 초과 | `LOGIN_FAIL` | `RATE_LIMITED` | NULL (조회 전 차단) |
 | 연속 실패로 잠기는 순간 | `LOGIN_FAIL`(BAD_CREDENTIALS) 다음에 `ACCOUNT_LOCKED` | `LOCKED` | 사용자 |
 | 로그아웃 (API·화면 폼) | `LOGOUT` | | 사용자 (아이디는 DB 조회) |
-| 폐기된 Refresh Token 재사용 | `TOKEN_REUSE` | | 사용자 (아이디는 DB 조회) |
 
 - 별도 트랜잭션(REQUIRES_NEW)으로 저장 — 로그인 트랜잭션 결과와 무관하게 남고, 저장 실패가 로그인 트랜잭션을 망가뜨리지 않음
 - 저장 실패 시 사용자 동작은 계속 진행하고 애플리케이션 로그에 ERROR (예외 종류만 — 입력값 미노출)

@@ -78,17 +78,17 @@ class LoginHistoryRecorderTest {
     }
 
     @Test
-    @DisplayName("로그아웃·토큰 재사용은 DB 에서 아이디를 찾아 기록, 계정이 없으면 (unknown)")
-    void logoutAndReuseLookUpLoginId() {
+    @DisplayName("로그아웃은 DB 에서 아이디를 찾아 기록, 계정이 없으면 (unknown)")
+    void logoutLooksUpLoginId() {
         given(userMapper.findById(7L)).willReturn(Optional.of(new AppUser(7L, "user07", "h", "김직원", UserRole.USER,
                 UserStatus.ACTIVE, 0, null, false, null, null, OffsetDateTime.now(), null, OffsetDateTime.now(), null)));
         given(userMapper.findById(8L)).willReturn(Optional.empty());
 
         recorder.logout(7L, CLIENT);
-        recorder.tokenReuse(8L, CLIENT);
+        recorder.logout(8L, CLIENT);
 
         verify(mapper).insert(7L, "user07", LoginEventType.LOGOUT, null, "10.0.0.1", "Chrome");
-        verify(mapper).insert(8L, "(unknown)", LoginEventType.TOKEN_REUSE, null, "10.0.0.1", "Chrome");
+        verify(mapper).insert(8L, "(unknown)", LoginEventType.LOGOUT, null, "10.0.0.1", "Chrome");
     }
 
     @Test

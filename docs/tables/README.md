@@ -26,6 +26,8 @@
 | 12 | `sales_order_item` | 판매 품목 | 판매 | V6 | T06-01 | [sales_order_item.md](sales_order_item.md) |
 | 13 | `audit_log` | 감사 로그 (로그, 앱 수정·삭제 불가) | 로그 | V7 | T08-01 | [audit_log.md](audit_log.md) |
 | 14 | `receipt` | 수금 (미수금은 계산) | 수금 | V8 | T09-01 | [receipt.md](receipt.md) |
+| 15 | `spring_session` | 로그인 세션 (Spring Session 공식 스키마) | 인증 | V9 | T11-01 | [spring_session.md](spring_session.md) |
+| 16 | `spring_session_attributes` | 로그인 세션 속성 | 인증 | V9 | T11-01 | [spring_session_attributes.md](spring_session_attributes.md) |
 
 ## 공통 규칙 (상세: `../08-table-spec.md` 0장)
 
@@ -35,7 +37,7 @@
 | 식별자 | `BIGINT GENERATED ALWAYS AS IDENTITY` — 앱이 직접 지정 불가 |
 | 일시 | `TIMESTAMPTZ` (DB 는 UTC 저장, 화면은 Asia/Seoul) |
 | 코드값 | `VARCHAR(n)` + `CHECK` — Java enum 이름과 동일한 대문자 영문 |
-| 제약 이름 | `pk_{테이블}`, `uk_{테이블}_{컬럼}`, `fk_{테이블}_{대상}`, `ck_{테이블}_{컬럼}`, `idx_{테이블}_{용도}` |
+| 제약 이름 | `pk_{테이블}`, `uk_{테이블}_{컬럼}`, `fk_{테이블}_{대상}`, `ck_{테이블}_{컬럼}`, `idx_{테이블}_{용도}` (예외: `spring_session*` 은 라이브러리 공식 스키마 이름 그대로) |
 | 권한 | 앱 계정(`mirae_app`)은 DML 만 (V1 기본 권한). 로그 테이블·재고 이력(원장)은 `UPDATE`·`DELETE` 회수 |
 | 코멘트 | 모든 테이블·컬럼에 한글 `COMMENT ON` |
 

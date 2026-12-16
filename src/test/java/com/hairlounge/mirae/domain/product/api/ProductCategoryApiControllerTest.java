@@ -1,7 +1,6 @@
 package com.hairlounge.mirae.domain.product.api;
 
-import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
-import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
+import com.hairlounge.mirae.domain.auth.service.LoginSessionManager;
 import com.hairlounge.mirae.domain.product.dto.ProductCategoryCreateRequest;
 import com.hairlounge.mirae.domain.product.dto.ProductCategoryResponse;
 import com.hairlounge.mirae.domain.product.dto.ProductCategoryUpdateRequest;
@@ -24,7 +23,6 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -52,7 +50,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * {@link ProductCategoryApiController} 테스트 — 조회·등록·수정·삭제, 권한, 입력 검증. (T03-01, {@code @WebMvcTest} + 실제 SecurityConfig — 서비스는 Mock)
  */
 @WebMvcTest(ProductCategoryApiController.class)
-@Import({SecurityConfig.class, AuthConfig.class, AuthCookieWriter.class})
+@Import({SecurityConfig.class, AuthConfig.class})
 class ProductCategoryApiControllerTest {
 
     private static final OffsetDateTime T = OffsetDateTime.of(2026, 12, 3, 10, 0, 0, 0, ZoneOffset.ofHours(9));
@@ -67,7 +65,7 @@ class ProductCategoryApiControllerTest {
     @MockitoBean
     private ProductCategoryCommandService commandService;
     @MockitoBean
-    private AuthSessionService authSessionService;
+    private LoginSessionManager loginSessionManager;
 
     // ===== 조회 (로그인 사용자 모두) =====
 
@@ -256,7 +254,7 @@ class ProductCategoryApiControllerTest {
     }
 
     private static UsernamePasswordAuthenticationToken as(UserRole role) {
-        LoginUser user = new LoginUser(1L, "테스트", role, "sid", "jti", Instant.now().plusSeconds(600));
+        LoginUser user = new LoginUser(1L, "테스트", role);
         return UsernamePasswordAuthenticationToken.authenticated(user, null, user.authorities());
     }
 }

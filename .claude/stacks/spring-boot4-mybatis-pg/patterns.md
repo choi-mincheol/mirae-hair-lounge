@@ -17,7 +17,20 @@
 - 0건이면 목록 쿼리 생략, 같은 값 정렬 고정(pk), NULL 위치 명시
 - 목록 응답은 필요한 칼럼만 담은 record 로 바로 조회 (민감 칼럼은 읽지도 않기)
 
-## 3. 인증 — STATELESS JWT 쿠키 + Redis 세션
+## 3. 인증
+사용자·서버 규모로 고른다. 서버 1대·사용자 소수면 **3.1 서버 세션**(구성요소가 적다), 서버 여러 대·외부 클라이언트가 있으면 3.2 JWT.
+
+### 3.1 서버 세션 + DB 세션 저장소 (Spring Session JDBC)
+- 세션은 이미 쓰는 DB 에 저장 — 별도 저장소(Redis)·서명 키 관리가 없다. 스키마는 라이브러리 공식 SQL 을 마이그레이션으로 만들고 자동 생성은 끈다(`initialize-schema: never`)
+- 쿠키 속성은 `CookieSerializer` 빈으로 직접 (S-045): HttpOnly·SameSite=Strict·세션 쿠키(Max-Age 없음)·Secure(HTTPS 시). 읽을 때 세션 ID 형식이 아닌 값은 버린다 (S-046)
+- `SessionCreationPolicy.NEVER` + 요청 캐시 끔 → **세션은 로그인 성공 때만** 만든다. 로그인 시 이전 세션 삭제 후 새 세션(세션 고정 방지), 보안 컨텍스트는 `HttpSessionSecurityContextRepository.saveContext` 로 직접 저장
+- 유휴 만료 = 세션 `maxInactiveInterval`, 절대 만료 = 세션 생성 시각을 보는 필터(`LogoutFilter` 앞). 동시 세션 제한·강제 종료 = `FindByIndexNameSessionRepository.findByPrincipalName`(사용자 색인에는 바뀌지 않는 사용자 ID)
+- 세션에 넣는 인증 주체는 `Serializable` record (비밀번호·해시 없음). 역할 등이 바뀌면 그 사용자 세션 삭제 (S-026), 본인 변경이면 현재 세션의 보안 컨텍스트를 새 주체로 저장
+- 세션 삭제는 Spring Session 이 별도 트랜잭션으로 바로 커밋한다 → 업무 트랜잭션의 되돌릴 수 없는 작업으로 보고 감사 기록 등은 그 전에
+- 로그인 요청 제한(IP 당 분당 N회)은 서버 1대면 앱 메모리(`ConcurrentHashMap.compute` 로 원자 증가, 구간 끝난 항목 정리)로 충분
+- CSRF·로그아웃·필터 순서는 아래 3.2 와 같다
+
+### 3.2 STATELESS JWT 쿠키 + Redis 세션
 - Access Token(짧게) + Refresh Token(회전) 을 HttpOnly·SameSite=Strict 쿠키로. Redis 세션으로 유휴·절대 시간·동시 세션·즉시 무효화
 - 매 요청: 유효 AT → 블랙리스트·세션 확인 → 세션 연장 / 만료 AT·없음 → RT 회전 재발급 / **위조 AT → 재발급 안 함**
 - RT 회전·재사용 판정은 Lua 원자 처리 + 짧은 유예 (S-027). 로그아웃 = 세션 삭제 + AT 블랙리스트(남은 시간 TTL)
@@ -46,7 +59,7 @@
 | 서비스 | JUnit 5 + Mockito, 고정 `Clock`, 정상·예외·호출 순서(`InOrder`)·`never` |
 | Mapper | `@MybatisTest` + `replace = NONE` + 실제 PostgreSQL (S-014), 공유 DB 주의 (S-033) |
 | REST 컨트롤러 | `@WebMvcTest` + 실제 보안 설정 `@Import` + 인증 주체 `authentication(...)` — CSRF 실제 동작은 검증 못 함 (S-021) |
-| 흐름 통합 | `@SpringBootTest` + MockMvc + 실제 DB·Redis(테스트 DB 번호), 실제 로그인 API 로 쿠키 획득 |
+| 흐름 통합 | `@SpringBootTest` + MockMvc + 실제 DB(Redis 를 쓰면 테스트 DB 번호), 실제 로그인 API 로 쿠키 획득 |
 | CSRF·쿠키 | `RANDOM_PORT` + JDK HttpClient + CookieManager — 화면 기능마다 흐름 |
-| Redis 구현 | `@DataRedisTest` + 테스트 DB 번호 + 키 정리 (S-035) |
+| Redis 구현 (쓰는 경우) | `@DataRedisTest` + 테스트 DB 번호 + 키 정리 (S-035) |
 - 테스트 유효성: 핵심 규칙을 일부러 고장 내 실패 확인 → 원복 → 전체 빌드

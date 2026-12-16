@@ -3,8 +3,7 @@ package com.hairlounge.mirae.domain.product.api;
 import com.hairlounge.mirae.domain.product.domain.SkuStatus;
 import com.hairlounge.mirae.domain.product.dto.ProductExportRequest;
 import com.hairlounge.mirae.domain.product.service.ProductExportService;
-import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
-import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
+import com.hairlounge.mirae.domain.auth.service.LoginSessionManager;
 import com.hairlounge.mirae.domain.user.domain.UserRole;
 import com.hairlounge.mirae.global.common.CsvFile;
 import com.hairlounge.mirae.global.common.DownloadReason;
@@ -23,7 +22,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
@@ -46,7 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 주소가 {@code /api/v1/products/**} 밖이라 상품 메뉴 변경 규칙(ADMIN)에 걸리지 않음을 함께 확인한다. (T09-04b)
  */
 @WebMvcTest(ProductExportApiController.class)
-@Import({SecurityConfig.class, AuthConfig.class, AuthCookieWriter.class})
+@Import({SecurityConfig.class, AuthConfig.class})
 class ProductExportApiControllerTest {
 
     private static final String URL = "/api/v1/product-exports";
@@ -59,7 +57,7 @@ class ProductExportApiControllerTest {
     @MockitoBean
     private ProductExportService exportService;
     @MockitoBean
-    private AuthSessionService authSessionService;
+    private LoginSessionManager loginSessionManager;
 
     @Test
     @DisplayName("일반 사용자 200 (상품 변경 규칙 ADMIN 에 걸리지 않음) — 매입가 표시 false, 관리자는 true / text/csv·파일 이름·본문 그대로")
@@ -100,7 +98,7 @@ class ProductExportApiControllerTest {
     }
 
     private static UsernamePasswordAuthenticationToken as(UserRole role) {
-        LoginUser user = new LoginUser(1L, "테스트", role, "sid", "jti", Instant.now().plusSeconds(600));
+        LoginUser user = new LoginUser(1L, "테스트", role);
         return UsernamePasswordAuthenticationToken.authenticated(user, null, user.authorities());
     }
 }

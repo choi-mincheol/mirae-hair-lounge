@@ -1,7 +1,6 @@
 package com.hairlounge.mirae.domain.system.api;
 
-import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
-import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
+import com.hairlounge.mirae.domain.auth.service.LoginSessionManager;
 import com.hairlounge.mirae.domain.user.domain.UserRole;
 import com.hairlounge.mirae.global.audit.AuditAction;
 import com.hairlounge.mirae.global.audit.AuditLogQueryService;
@@ -21,7 +20,6 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -43,7 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * ({@code @WebMvcTest} + 실제 SecurityConfig — 서비스는 Mock)
  */
 @WebMvcTest(AuditLogApiController.class)
-@Import({SecurityConfig.class, AuthConfig.class, AuthCookieWriter.class})
+@Import({SecurityConfig.class, AuthConfig.class})
 class AuditLogApiControllerTest {
 
     private static final String URL = "/api/v1/audit-logs";
@@ -54,7 +52,7 @@ class AuditLogApiControllerTest {
     @MockitoBean
     private AuditLogQueryService queryService;
     @MockitoBean
-    private AuthSessionService authSessionService;
+    private LoginSessionManager loginSessionManager;
 
     @Test
     @DisplayName("관리자: 200 공통 페이지 응답, 조건을 서비스에 그대로 전달, 상세는 문자열이 아니라 JSON 객체")
@@ -112,7 +110,7 @@ class AuditLogApiControllerTest {
     }
 
     private static UsernamePasswordAuthenticationToken as(UserRole role) {
-        LoginUser user = new LoginUser(1L, "테스트", role, "sid", "jti", Instant.now().plusSeconds(600));
+        LoginUser user = new LoginUser(1L, "테스트", role);
         return UsernamePasswordAuthenticationToken.authenticated(user, null, user.authorities());
     }
 }

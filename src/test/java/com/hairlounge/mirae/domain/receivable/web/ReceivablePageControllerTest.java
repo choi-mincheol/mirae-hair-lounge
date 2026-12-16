@@ -1,7 +1,6 @@
 package com.hairlounge.mirae.domain.receivable.web;
 
-import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
-import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
+import com.hairlounge.mirae.domain.auth.service.LoginSessionManager;
 import com.hairlounge.mirae.global.config.AuthConfig;
 import com.hairlounge.mirae.global.config.SecurityConfig;
 import org.junit.jupiter.api.DisplayName;
@@ -30,7 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 사이드 메뉴 활성 표시(두 화면 모두 '미수금 관리'), 관리자에게만 그리는 삭제 표시, 비로그인 차단을 확인한다.</p>
  */
 @WebMvcTest(ReceivablePageController.class)
-@Import({SecurityConfig.class, AuthConfig.class, AuthCookieWriter.class})
+@Import({SecurityConfig.class, AuthConfig.class})
 class ReceivablePageControllerTest {
 
     /** 사이드바 '미수금 관리' 링크가 활성(is-active, aria-current) — 속성 순서와 관계없이 확인 (S-039) */
@@ -38,7 +37,7 @@ class ReceivablePageControllerTest {
             "(?s).*<a(?=[^>]*is-active)(?=[^>]*aria-current=\"page\")[^>]*href=\"/receivables\"[^>]*>\\s*미수금 관리\\s*</a>.*";
 
     @MockitoBean
-    private AuthSessionService authSessionService;
+    private LoginSessionManager loginSessionManager;
 
     @Autowired
     private MockMvc mockMvc;

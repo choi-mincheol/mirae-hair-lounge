@@ -1,7 +1,6 @@
 package com.hairlounge.mirae.domain.receivable.api;
 
-import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
-import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
+import com.hairlounge.mirae.domain.auth.service.LoginSessionManager;
 import com.hairlounge.mirae.domain.receivable.domain.ReceiptMethod;
 import com.hairlounge.mirae.domain.receivable.dto.ReceiptCreateRequest;
 import com.hairlounge.mirae.domain.receivable.dto.ReceiptPageResponse;
@@ -28,7 +27,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -56,7 +54,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 수금 API 컨트롤러 테스트 (T09-01 — F-RCV-02·03·04) — 상태 코드·Location·ProblemDetail·권한(삭제는 관리자)·CSRF.
  */
 @WebMvcTest(ReceiptApiController.class)
-@Import({SecurityConfig.class, AuthConfig.class, AuthCookieWriter.class})
+@Import({SecurityConfig.class, AuthConfig.class})
 class ReceiptApiControllerTest {
 
     private static final OffsetDateTime T = OffsetDateTime.of(2026, 12, 9, 10, 0, 0, 0, ZoneOffset.ofHours(9));
@@ -71,7 +69,7 @@ class ReceiptApiControllerTest {
     @MockitoBean
     private ReceiptCommandService commandService;
     @MockitoBean
-    private AuthSessionService authSessionService;
+    private LoginSessionManager loginSessionManager;
 
     @Test
     @DisplayName("내역: 일반 사용자 200 — 조건(검색어·거래처·방법·기간·정렬·페이지) 전달, 응답에 합계(amountTotal)")
@@ -215,7 +213,7 @@ class ReceiptApiControllerTest {
     }
 
     private static UsernamePasswordAuthenticationToken as(UserRole role) {
-        LoginUser user = new LoginUser(1L, "테스트", role, "sid", "jti", Instant.now().plusSeconds(600));
+        LoginUser user = new LoginUser(1L, "테스트", role);
         return UsernamePasswordAuthenticationToken.authenticated(user, null, user.authorities());
     }
 }

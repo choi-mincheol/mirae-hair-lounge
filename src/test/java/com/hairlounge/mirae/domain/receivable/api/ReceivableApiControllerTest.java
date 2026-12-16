@@ -1,7 +1,6 @@
 package com.hairlounge.mirae.domain.receivable.api;
 
-import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
-import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
+import com.hairlounge.mirae.domain.auth.service.LoginSessionManager;
 import com.hairlounge.mirae.domain.customer.domain.CustomerStatus;
 import com.hairlounge.mirae.domain.receivable.dto.ReceivablePageResponse;
 import com.hairlounge.mirae.domain.receivable.dto.ReceivableResponse;
@@ -21,7 +20,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -36,7 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 미수금 현황 API 컨트롤러 테스트 (T09-01 — F-RCV-01).
  */
 @WebMvcTest(ReceivableApiController.class)
-@Import({SecurityConfig.class, AuthConfig.class, AuthCookieWriter.class})
+@Import({SecurityConfig.class, AuthConfig.class})
 class ReceivableApiControllerTest {
 
     @Autowired
@@ -45,7 +43,7 @@ class ReceivableApiControllerTest {
     @MockitoBean
     private ReceivableQueryService queryService;
     @MockitoBean
-    private AuthSessionService authSessionService;
+    private LoginSessionManager loginSessionManager;
 
     @Test
     @DisplayName("일반 사용자 200 — 기본값(기준일 없음·잔액 있는 거래처만 true·0페이지 20건), 응답에 기준일·합계 3개·선수금(음수)")
@@ -97,7 +95,7 @@ class ReceivableApiControllerTest {
     }
 
     private static UsernamePasswordAuthenticationToken as(UserRole role) {
-        LoginUser user = new LoginUser(1L, "테스트", role, "sid", "jti", Instant.now().plusSeconds(600));
+        LoginUser user = new LoginUser(1L, "테스트", role);
         return UsernamePasswordAuthenticationToken.authenticated(user, null, user.authorities());
     }
 }

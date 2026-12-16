@@ -5,7 +5,7 @@ import com.hairlounge.mirae.global.audit.AuditTargetType;
 import com.hairlounge.mirae.global.audit.AuditChanges;
 import com.hairlounge.mirae.global.audit.AuditAction;
 import com.hairlounge.mirae.global.audit.AuditLogger;
-import com.hairlounge.mirae.domain.auth.service.SessionStore;
+import com.hairlounge.mirae.domain.auth.service.LoginSessionManager;
 import com.hairlounge.mirae.domain.user.domain.AppUser;
 import com.hairlounge.mirae.domain.user.domain.UserRole;
 import com.hairlounge.mirae.domain.user.domain.UserStatus;
@@ -57,34 +57,33 @@ class PasswordChangeServiceTest {
 
     private final UserMapper userMapper = mock(UserMapper.class);
     private final PasswordHistoryMapper historyMapper = mock(PasswordHistoryMapper.class);
-    private final SessionStore sessionStore = mock(SessionStore.class);
+    private final LoginSessionManager sessionManager = mock(LoginSessionManager.class);
     @SuppressWarnings("deprecation")
     private final PasswordEncoder encoder = NoOpPasswordEncoder.getInstance();
-    private final LoginUser loginUser = new LoginUser(7L, "김직원", UserRole.USER, SID, "jti", NOW.plusSeconds(600), true);
+    private final LoginUser loginUser = new LoginUser(7L, "김직원", UserRole.USER, true);
 
     private final AuditLogger auditLogger = mock(AuditLogger.class);
     private PasswordChangeService service;
 
     @BeforeEach
     void setUp() {
-        service = new PasswordChangeService(userMapper, historyMapper, encoder, new PasswordPolicy(), sessionStore,
+        service = new PasswordChangeService(userMapper, historyMapper, encoder, new PasswordPolicy(), sessionManager,
                 auditLogger, Clock.fixed(NOW, ZoneOffset.UTC));
         given(userMapper.findById(7L)).willReturn(Optional.of(user(CURRENT, NOW_ODT.minusDays(10), true)));
     }
 
     @Test
-    @DisplayName("정상 변경: 새 해시 저장 → 이전 해시 이력 보관 → 이력 2개로 정리 → 다른 세션 종료(현재 세션 유지) → 변경 필요 해제")
+    @DisplayName("정상 변경: 새 해시 저장 → 이전 해시 이력 보관 → 이력 2개로 정리 → 다른 세션 종료(현재 세션 유지)")
     void changeSuccess() {
         given(historyMapper.findRecentHashes(7L, 2)).willReturn(List.of());
 
-        service.changePassword(loginUser, new PasswordChangeRequest(CURRENT, NEW, NEW));
+        service.changePassword(loginUser, new PasswordChangeRequest(CURRENT, NEW, NEW), SID);
 
-        InOrder order = inOrder(userMapper, historyMapper, sessionStore);
+        InOrder order = inOrder(userMapper, historyMapper, sessionManager);
         order.verify(userMapper).updatePassword(7L, NEW, NOW_ODT, 7L);
         order.verify(historyMapper).insert(7L, CURRENT, NOW_ODT.minusDays(10));
         order.verify(historyMapper).deleteOlderThan(7L, 2);
-        order.verify(sessionStore).deleteAllForUser(7L, SID);
-        order.verify(sessionStore).markPasswordChanged(SID);
+        order.verify(sessionManager).endAllForUser(7L, SID);
     }
 
     @Test
@@ -92,17 +91,17 @@ class PasswordChangeServiceTest {
     void auditChangePassword() {
         given(historyMapper.findRecentHashes(7L, 2)).willReturn(List.of());
 
-        service.changePassword(loginUser, new PasswordChangeRequest(CURRENT, NEW, NEW));
+        service.changePassword(loginUser, new PasswordChangeRequest(CURRENT, NEW, NEW), SID);
 
         ArgumentCaptor<AuditChanges> detail = ArgumentCaptor.forClass(AuditChanges.class);
-        InOrder order = inOrder(auditLogger, sessionStore);
+        InOrder order = inOrder(auditLogger, sessionManager);
         order.verify(auditLogger).record(eq(7L), eq(AuditAction.CHANGE_PASSWORD), eq(AuditTargetType.USER), eq(7L), detail.capture());
-        order.verify(sessionStore).deleteAllForUser(7L, SID);
+        order.verify(sessionManager).endAllForUser(7L, SID);
         assertThat(detail.getValue().toMap()).containsOnlyKeys("target");
         assertThat(detail.getValue().toMap().toString()).doesNotContain(CURRENT).doesNotContain(NEW);
 
         org.mockito.Mockito.clearInvocations(auditLogger);
-        assertThatThrownBy(() -> service.changePassword(loginUser, new PasswordChangeRequest("Wrong#pass1", NEW, NEW)))
+        assertThatThrownBy(() -> service.changePassword(loginUser, new PasswordChangeRequest("Wrong#pass1", NEW, NEW), SID))
                 .isInstanceOf(BusinessException.class);
         verifyNoInteractions(auditLogger);
     }
@@ -112,7 +111,7 @@ class PasswordChangeServiceTest {
     void historyTimeFallsBackToNow() {
         given(userMapper.findById(7L)).willReturn(Optional.of(user(CURRENT, null, true)));
 
-        service.changePassword(loginUser, new PasswordChangeRequest(CURRENT, NEW, NEW));
+        service.changePassword(loginUser, new PasswordChangeRequest(CURRENT, NEW, NEW), SID);
 
         verify(historyMapper).insert(7L, CURRENT, NOW_ODT);
     }
@@ -120,16 +119,16 @@ class PasswordChangeServiceTest {
     @Test
     @DisplayName("현재 비밀번호가 틀리면 400 CURRENT_PASSWORD_MISMATCH, 아무것도 바꾸지 않음")
     void wrongCurrentPassword() {
-        assertCode(() -> service.changePassword(loginUser, new PasswordChangeRequest("Wrong#pw2026", NEW, NEW)),
+        assertCode(() -> service.changePassword(loginUser, new PasswordChangeRequest("Wrong#pw2026", NEW, NEW), SID),
                 ErrorCode.CURRENT_PASSWORD_MISMATCH);
         verify(userMapper, never()).updatePassword(anyLong(), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(), anyLong());
-        verifyNoInteractions(sessionStore);
+        verifyNoInteractions(sessionManager);
     }
 
     @Test
     @DisplayName("새 비밀번호와 확인 입력이 다르면 400 PASSWORD_CONFIRM_MISMATCH")
     void confirmMismatch() {
-        assertCode(() -> service.changePassword(loginUser, new PasswordChangeRequest(CURRENT, NEW, NEW + "x")),
+        assertCode(() -> service.changePassword(loginUser, new PasswordChangeRequest(CURRENT, NEW, NEW + "x"), SID),
                 ErrorCode.PASSWORD_CONFIRM_MISMATCH);
     }
 
@@ -138,7 +137,7 @@ class PasswordChangeServiceTest {
     void policyViolationListsAllReasons() {
         String weak = "kimaaa"; // 짧음·1종류 + 같은 문자 3번 연속
 
-        assertThatThrownBy(() -> service.changePassword(loginUser, new PasswordChangeRequest(CURRENT, weak, weak)))
+        assertThatThrownBy(() -> service.changePassword(loginUser, new PasswordChangeRequest(CURRENT, weak, weak), SID))
                 .isInstanceOfSatisfying(BusinessException.class, e -> {
                     assertThat(e.getErrorCode()).isEqualTo(ErrorCode.PASSWORD_POLICY_VIOLATION);
                     assertThat(e.getErrors()).hasSize(2)
@@ -154,7 +153,7 @@ class PasswordChangeServiceTest {
     void containsLoginId() {
         String withId = "user07#Pass1";
 
-        assertThatThrownBy(() -> service.changePassword(loginUser, new PasswordChangeRequest(CURRENT, withId, withId)))
+        assertThatThrownBy(() -> service.changePassword(loginUser, new PasswordChangeRequest(CURRENT, withId, withId), SID))
                 .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getErrors())
                         .anySatisfy(err -> assertThat(err.reason()).contains("아이디")));
     }
@@ -162,7 +161,7 @@ class PasswordChangeServiceTest {
     @Test
     @DisplayName("새 비밀번호가 현재 비밀번호와 같으면 400 PASSWORD_REUSED")
     void sameAsCurrent() {
-        assertCode(() -> service.changePassword(loginUser, new PasswordChangeRequest(CURRENT, CURRENT, CURRENT)),
+        assertCode(() -> service.changePassword(loginUser, new PasswordChangeRequest(CURRENT, CURRENT, CURRENT), SID),
                 ErrorCode.PASSWORD_REUSED);
     }
 
@@ -171,7 +170,7 @@ class PasswordChangeServiceTest {
     void sameAsHistory() {
         given(historyMapper.findRecentHashes(7L, 2)).willReturn(List.of("Recent#pw2026", NEW));
 
-        assertCode(() -> service.changePassword(loginUser, new PasswordChangeRequest(CURRENT, NEW, NEW)),
+        assertCode(() -> service.changePassword(loginUser, new PasswordChangeRequest(CURRENT, NEW, NEW), SID),
                 ErrorCode.PASSWORD_REUSED);
         verify(userMapper, never()).updatePassword(anyLong(), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(), anyLong());
     }
@@ -181,7 +180,7 @@ class PasswordChangeServiceTest {
     void userMissing() {
         given(userMapper.findById(7L)).willReturn(Optional.empty());
 
-        assertCode(() -> service.changePassword(loginUser, new PasswordChangeRequest(CURRENT, NEW, NEW)), ErrorCode.UNAUTHORIZED);
+        assertCode(() -> service.changePassword(loginUser, new PasswordChangeRequest(CURRENT, NEW, NEW), SID), ErrorCode.UNAUTHORIZED);
         assertCode(() -> service.me(loginUser), ErrorCode.UNAUTHORIZED);
     }
 

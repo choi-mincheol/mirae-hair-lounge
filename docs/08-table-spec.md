@@ -78,6 +78,7 @@
 | 12 | `audit_log` | 감사 로그 | 로그 | V7 | T08-01 |
 | 13 | ~~`customer_product_price`~~ | 거래처별 특별 단가 — **취소** (만들지 않음) | 추천 | — | T09-02 취소 |
 | 14 | `receipt` | 수금 | 수금 | **V8** ✅ | T09-01 |
+| 15 | `spring_session` · `spring_session_attributes` | 로그인 세션 · 세션 속성 (Spring Session JDBC 공식 스키마 — 이름 규칙 예외, 명세 `docs/tables/`) | 인증 | **V9** ✅ | T11-01 |
 | - | `flyway_schema_history` | 마이그레이션 이력 | Flyway 관리 | 자동 | T00-04 |
 
 > 모든 테이블은 `mirae` 스키마에 생성한다. (스키마는 Flyway 가 생성, V1: 권한 설정)
@@ -136,7 +137,7 @@ ISMS 2.9.4 접속기록. **1년 이상 보관**, 앱 계정은 SELECT/INSERT만 
 | 1 | history_id | BIGINT | ✅ | IDENTITY | PK | |
 | 2 | user_id | BIGINT | | | (FK 없음) | 사용자 ID — 없는 아이디로 시도 시 NULL |
 | 3 | login_id | VARCHAR(50) | ✅ | | | 입력된 아이디 (50자 초과분 절삭, 비밀번호 오입력 대비 원문 그대로 노출 금지 — 조회 화면에서 마스킹) |
-| 4 | event_type | VARCHAR(20) | ✅ | | CK `LOGIN_SUCCESS`,`LOGIN_FAIL`,`ACCOUNT_LOCKED`,`LOGOUT`,`TOKEN_REUSE` | 이벤트 |
+| 4 | event_type | VARCHAR(20) | ✅ | | CK `LOGIN_SUCCESS`,`LOGIN_FAIL`,`ACCOUNT_LOCKED`,`LOGOUT` (V9 에서 `TOKEN_REUSE` 제거) | 이벤트 |
 | 5 | fail_reason | VARCHAR(30) | | | CK `BAD_CREDENTIALS`,`LOCKED`,`DISABLED`,`RATE_LIMITED` | 실패 사유 (내부 분석용, 화면 응답에는 미노출) |
 | 6 | client_ip | VARCHAR(45) | ✅ | | | 접속 IP (IPv6 최대 45자) |
 | 7 | user_agent | VARCHAR(300) | | | | 브라우저 정보 (300자 절삭) |
@@ -505,6 +506,7 @@ CONSTRAINT ck_sales_order_cancel   CHECK (status <> 'CANCELED' OR (canceled_at I
 
 | 일자 | 내용 | Task |
 |---|---|---|
+| 2026-12-16 | `spring_session`·`spring_session_attributes` 생성(V9 — Spring Session JDBC 공식 스키마), `login_history.event_type` CHECK 에서 `TOKEN_REUSE` 제거 — JWT·Redis 대신 서버 세션 로그인 (2026-12-16 승인) | T11-01 |
 | 2026-12-09 | `receipt` 생성(V8 — 계획의 V9 에서 앞당김): 기간 조회 인덱스 `idx_receipt_date`·삭제 일시 CHECK 추가, `audit_log` 대상 종류에 `RECEIPT` (2026-12-09 승인) | T09-01 |
 | 2026-11-27 | 최초 작성 (14개 테이블, DB 계정 분리, 채번 방식 확정) | T00-01 |
 | 2026-12-08 | `doc_sequence`·`sales_order`·`sales_order_item` 생성(V6): 제약·인덱스 이름을 `ck_sales_order_*`·`uk_sales_order_item_*` 등으로 풀어 씀, 판매번호 형식(`SO-yyyyMMdd-` + 4~8자리)·취소 사유 공백 금지 CHECK 추가, 판매번호는 판매일 기준 채번 (2026-12-08 승인) | T06-01 |

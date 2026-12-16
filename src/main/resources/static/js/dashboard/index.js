@@ -313,7 +313,7 @@
             renderStatus(health && health.status === 'UP' ? 'up' : 'down', health && health.status === 'UP' ? '정상' : '점검 필요');
         } catch (error) {
             // 503(DOWN)은 서버가 상태를 알려 준 것이고, status 0 은 서버 자체에 연결하지 못한 것이다
-            renderStatus('down', error.status === 0 ? '연결 실패' : '점검 필요 (DB 또는 Redis 연결 확인)');
+            renderStatus('down', error.status === 0 ? '연결 실패' : '점검 필요 (DB 연결 확인)');
         } finally {
             statusRefresh.disabled = false;
         }

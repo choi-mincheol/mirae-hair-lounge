@@ -1,4 +1,4 @@
-# 스택 함정 — Spring Security · 인증(JWT 쿠키) · CSRF · 웹
+# 스택 함정 — Spring Security · 인증(세션 쿠키 / JWT 쿠키) · CSRF · 웹
 
 > 스택 공통 지식 (프로젝트 무관). 전제: 서버 세션 없는(STATELESS) JWT 쿠키 인증 + 서버 렌더링 화면 + fetch 래퍼. 형식: [README.md](README.md)
 
@@ -46,3 +46,13 @@
 - **증상**: 일반 사용자가 관리자 전용 등록 API 에 빈 본문을 보내면 403 이 아니라 400 `errors[]`(필드 검증 메시지)가 온다
 - **원인**: `@Valid @RequestBody` 검증은 컨트롤러 메서드를 부르기 전 인자 해석 단계에서 실행되고, `@PreAuthorize` 는 메서드 호출 시점에 검사한다 → 검증 실패가 권한 검사보다 먼저 응답된다
 - **해결**: 권한이 다른 변경 요청(POST·PUT·PATCH·DELETE)은 보안 필터의 URL 규칙(`requestMatchers(HttpMethod.X, 경로…).hasRole(…)`)으로 먼저 막고, `@PreAuthorize` 는 이중 방어로 둔다. 확인 테스트: 아직 컨트롤러가 없는 경로에 권한 없는 요청 → 403(규칙이 막음) vs 404(규칙 통과)
+
+### S-045 세션 쿠키 이름·HttpOnly·SameSite 설정(`server.servlet.session.cookie.*`)이 MockMvc 테스트에서 적용되지 않는다 (Spring Session)
+- **증상**: 실제 서버(내장 Tomcat·랜덤 포트 테스트)에서는 설정한 이름·속성의 세션 쿠키가 나가는데, `@SpringBootTest` + MockMvc 테스트에서는 기본 쿠키 `SESSION`(HttpOnly·SameSite 없음)이 나가 "세션 쿠키가 없다" 로 실패한다
+- **원인**: Spring Boot 의 Spring Session 자동 설정은 내장 서버면 `server.servlet.session.cookie.*` 로, WAR 배포면 서블릿 컨텍스트의 쿠키 설정으로 쿠키를 만든다. MockMvc 환경은 서블릿 컨텍스트(MockServletContext)가 미리 있어 **WAR 배포로 판정**되고, 그 컨텍스트에는 yml 값이 들어가지 않는다
+- **해결**: 쿠키 속성을 `CookieSerializer` 빈(`DefaultCookieSerializer` — 이름·HttpOnly·SameSite·Secure·Path·Max-Age)으로 직접 정의한다 → 실행 방식과 무관하게 같은 쿠키. 테스트는 MockMvc 와 실제 서버 양쪽에서 `Set-Cookie` 속성을 확인한다
+
+### S-046 조작한 세션 쿠키 하나로 500 오류 (Spring Session JDBC + PostgreSQL, `invalid byte sequence for encoding "UTF8": 0x00`)
+- **증상**: 세션 쿠키 값을 조금 바꿔 보내면 401 이 아니라 500, 서버 로그에 `DataIntegrityViolationException ... invalid byte sequence for encoding "UTF8": 0x00`. 바꾼 글자에 따라 날 때도 있고 안 날 때도 있다
+- **원인**: `DefaultCookieSerializer` 는 쿠키 값을 Base64 로 풀어 그대로 세션 ID 로 쓴다. 풀린 값에 NUL 같은 제어 문자가 섞이면 JDBC 세션 저장소가 그 값을 조회 파라미터로 보내고, PostgreSQL 이 문자열에 NUL 을 허용하지 않아 오류가 난다
+- **해결**: `DefaultCookieSerializer` 를 상속해 `readCookieValues` 에서 **세션 ID 형식(기본 생성기면 UUID)이 아닌 값을 버린다** → 로그인하지 않은 요청(401). 테스트는 무작위 변조가 아니라 "세션 ID 첫 글자를 NUL 로 바꾼 값" 처럼 **반드시 문제가 되는 값**으로 고정한다 (무작위면 고장 내기를 놓친다)

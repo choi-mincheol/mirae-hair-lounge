@@ -1,20 +1,15 @@
 package com.hairlounge.mirae.domain.auth.service;
 
 import com.hairlounge.mirae.domain.auth.dto.LoginResponse;
+import com.hairlounge.mirae.global.security.LoginUser;
 
 /**
- * 로그인 처리 결과 — 응답 본문과 쿠키로 내려줄 토큰. ({@link LoginService#login})
+ * 로그인 처리 결과 — 응답 본문과 세션에 저장할 로그인 사용자. ({@link LoginService#login}, T11-01)
  *
- * <p><b>보안:</b> {@link #toString()} 은 토큰을 가린다. (결과 객체가 로그에 찍혀도 토큰이 노출되지 않게, ISMS L-4)</p>
+ * <p>비밀 값(비밀번호·세션 ID)은 담지 않는다. 세션은 컨트롤러가 {@link LoginSessionManager#start} 로 만든다.</p>
  *
- * @param response     응답 본문 (토큰·해시 없음)
- * @param accessToken  Access Token (JWT) — 쿠키 MIRAE_AT
- * @param refreshToken Refresh Token (난수 원문) — 쿠키 MIRAE_RT. 서버(Redis)에는 해시만 저장됨
+ * @param response 응답 본문 (사용자 요약)
+ * @param user     세션의 보안 컨텍스트에 저장할 로그인 사용자
  */
-public record LoginResult(LoginResponse response, String accessToken, String refreshToken) {
-
-    @Override
-    public String toString() {
-        return "LoginResult[response=" + response + ", accessToken=[PROTECTED], refreshToken=[PROTECTED]]";
-    }
+public record LoginResult(LoginResponse response, LoginUser user) {
 }

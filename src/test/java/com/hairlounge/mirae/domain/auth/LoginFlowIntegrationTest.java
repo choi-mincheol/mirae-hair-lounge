@@ -1,23 +1,19 @@
 package com.hairlounge.mirae.domain.auth;
 
-import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
-import com.hairlounge.mirae.domain.auth.service.SecureTokens;
 import com.hairlounge.mirae.domain.user.domain.AppUser;
 import com.hairlounge.mirae.domain.user.domain.UserRole;
 import com.hairlounge.mirae.domain.user.domain.UserStatus;
 import com.hairlounge.mirae.domain.user.mapper.UserInsertParam;
 import com.hairlounge.mirae.domain.user.mapper.UserMapper;
-import com.hairlounge.mirae.global.security.jwt.AccessTokenClaims;
-import com.hairlounge.mirae.global.security.jwt.JwtProvider;
+import com.hairlounge.mirae.support.auth.TestSessions;
 import com.hairlounge.mirae.support.db.UseEmbeddedPostgres;
 import jakarta.servlet.http.Cookie;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -25,7 +21,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
-import java.util.ArrayList;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -37,18 +33,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 로그인 전체 흐름 통합 테스트 — 실제 앱 + embedded PostgreSQL + 로컬 Redis(15번 DB). (T01-03, docs/menus/M01-auth.md 4장 시나리오 1~5)
+ * 로그인 전체 흐름 통합 테스트 — 실제 앱 + embedded PostgreSQL. (T01-03, docs/menus/M01-auth.md 4장 시나리오 1~5)
  *
  * <p>단위 테스트로는 확인할 수 없는 것을 검증한다.</p>
  * <ul>
  *   <li>로그인 실패 시 예외가 나도 <b>실패 횟수·잠금이 DB 에 커밋되는지</b> (트랜잭션 noRollbackFor)</li>
- *   <li>쿠키의 Access Token 과 Redis 세션이 실제로 연결되는지 (sid, RT 해시)</li>
+ *   <li>세션 쿠키({@code MIRAE_SID})와 DB 세션(spring_session)이 실제로 연결되는지 — 쿠키 속성, 사용자 색인, 비밀번호 미저장 (T11-01)</li>
  * </ul>
  *
- * <p>이 테스트는 롤백되지 않으므로 아이디·IP 를 테스트마다 고유하게 만들고, 만든 Redis 키는 끝나면 지운다.
+ * <p>이 테스트는 롤백되지 않으므로 아이디·IP 를 테스트마다 고유하게 만든다 (세션은 빌드마다 새 embedded DB 라 남아도 된다).
  * 요청 제한 지연은 0초로 둔다.</p>
  */
-@SpringBootTest(properties = {"spring.data.redis.database=15", "mirae.auth.rate-limit-delay=0s"})
+@SpringBootTest(properties = {"mirae.auth.rate-limit-delay=0s"})
 @AutoConfigureMockMvc
 @UseEmbeddedPostgres
 class LoginFlowIntegrationTest {
@@ -63,46 +59,37 @@ class LoginFlowIntegrationTest {
     @Autowired
     private PasswordEncoder passwordEncoder;
     @Autowired
-    private JwtProvider jwtProvider;
-    @Autowired
-    private StringRedisTemplate redis;
-    @Autowired
     private JdbcTemplate jdbc;
 
-    private final List<String> redisKeys = new ArrayList<>();
-
-    @AfterEach
-    void cleanUpRedis() {
-        redis.delete(redisKeys);
-    }
-
     @Test
-    @DisplayName("시나리오 1: 올바른 계정 → 201, HttpOnly 쿠키 2개, Redis 세션 생성(sid 일치·RT 해시), 최근 로그인 시각 기록")
+    @DisplayName("시나리오 1: 올바른 계정 → 201, 세션 쿠키 MIRAE_SID(HttpOnly·SameSite=Strict·Path=/·브라우저 닫으면 삭제), DB 세션(사용자 색인·유휴 30분), 비밀번호·해시 미저장, 최근 로그인 시각")
     void successfulLogin() throws Exception {
         long userId = createUser(UserRole.ADMIN);
-        String ip = newIp();
 
-        MvcResult result = login(loginIdOf(userId), PASSWORD, ip)
+        MvcResult result = login(loginIdOf(userId), PASSWORD, newIp())
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.userId").value(userId))
                 .andExpect(jsonPath("$.role").value("ADMIN"))
                 .andReturn();
 
-        Cookie at = result.getResponse().getCookie(AuthCookieWriter.ACCESS_TOKEN_COOKIE);
-        Cookie rt = result.getResponse().getCookie(AuthCookieWriter.REFRESH_TOKEN_COOKIE);
-        assertThat(at).isNotNull();
-        assertThat(rt).isNotNull();
-        assertThat(at.isHttpOnly()).isTrue();
-        assertThat(rt.isHttpOnly()).isTrue();
+        // 세션 쿠키 하나만 — 다른 인증 쿠키(옛 MIRAE_AT/MIRAE_RT)·JSESSIONID 없음
+        List<String> setCookies = result.getResponse().getHeaders(HttpHeaders.SET_COOKIE);
+        String sessionCookie = setCookies.stream().filter(c -> c.startsWith(TestSessions.SESSION_COOKIE + "=")).findFirst().orElseThrow();
+        assertThat(sessionCookie).contains("HttpOnly").contains("SameSite=Strict").contains("Path=/")
+                .doesNotContain("Max-Age").doesNotContain("Expires").doesNotContain("Secure");
+        assertThat(setCookies).noneMatch(c -> c.startsWith("MIRAE_AT") || c.startsWith("MIRAE_RT") || c.startsWith("JSESSIONID"));
 
-        AccessTokenClaims claims = jwtProvider.parse(at.getValue());
-        assertThat(claims.userId()).isEqualTo(userId);
-        String sessionKey = "auth:session:" + claims.sessionId();
-        redisKeys.add(sessionKey);
-        Map<Object, Object> session = redis.opsForHash().entries(sessionKey);
-        assertThat(session).containsEntry("userId", String.valueOf(userId))
-                .containsEntry("rtHash", SecureTokens.sha256(rt.getValue()))
-                .containsEntry("ip", ip);
+        // 쿠키 값(Base64) = DB 세션 ID, 사용자 색인 = 사용자 ID, 유휴 만료 30분
+        String sessionId = TestSessions.sessionId(new Cookie[]{result.getResponse().getCookie(TestSessions.SESSION_COOKIE)});
+        Map<String, Object> session = jdbc.queryForMap(
+                "SELECT primary_id, principal_name, max_inactive_interval FROM spring_session WHERE session_id = ?", sessionId);
+        assertThat(session).containsEntry("principal_name", String.valueOf(userId)).containsEntry("max_inactive_interval", 1800);
+        // 세션 속성(직렬화된 보안 컨텍스트)에 비밀번호·해시가 없다 (ISMS L-4)
+        String hash = userMapper.findById(userId).orElseThrow().passwordHash();
+        List<byte[]> attributes = jdbc.queryForList("SELECT attribute_bytes FROM spring_session_attributes WHERE session_primary_id = ?",
+                byte[].class, session.get("primary_id"));
+        assertThat(attributes).isNotEmpty().allSatisfy(bytes -> assertThat(new String(bytes, StandardCharsets.ISO_8859_1))
+                .doesNotContain(PASSWORD).doesNotContain(hash));
 
         AppUser user = userMapper.findById(userId).orElseThrow();
         assertThat(user.lastLoginAt()).isNotNull();
@@ -173,9 +160,7 @@ class LoginFlowIntegrationTest {
         login(loginIdOf(userId), PASSWORD, ip).andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("LOGIN_FAILED"));
 
-        MvcResult ok = login(loginIdOf(userId), PASSWORD, newIp()).andExpect(status().isCreated()).andReturn();
-        redisKeys.add("auth:session:" + jwtProvider.parse(
-                ok.getResponse().getCookie(AuthCookieWriter.ACCESS_TOKEN_COOKIE).getValue()).sessionId());
+        login(loginIdOf(userId), PASSWORD, newIp()).andExpect(status().isCreated());
     }
 
     // ===== 도구 =====
@@ -194,7 +179,6 @@ class LoginFlowIntegrationTest {
         String loginId = "it" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
         UserInsertParam param = new UserInsertParam(loginId, passwordEncoder.encode(PASSWORD), "통합테스트", role, true, null, null);
         userMapper.insert(param);
-        redisKeys.add("auth:user-sessions:" + param.getUserId());
         return param.getUserId();
     }
 
@@ -204,9 +188,7 @@ class LoginFlowIntegrationTest {
 
     /** 테스트마다 고유한 가짜 IP — 요청 제한 카운터가 다른 테스트와 섞이지 않게 */
     private String newIp() {
-        String ip = "it-" + UUID.randomUUID();
-        redisKeys.add("auth:login-rate:" + ip);
-        return ip;
+        return "it-" + UUID.randomUUID();
     }
 
     private static String withoutTimestamp(String json) {

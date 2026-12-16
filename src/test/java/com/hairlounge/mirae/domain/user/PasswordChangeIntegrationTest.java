@@ -1,39 +1,29 @@
 package com.hairlounge.mirae.domain.user;
 
 import java.util.Map;
-import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
 import com.hairlounge.mirae.domain.user.domain.UserRole;
 import com.hairlounge.mirae.domain.user.mapper.UserInsertParam;
 import com.hairlounge.mirae.domain.user.mapper.UserMapper;
-import com.hairlounge.mirae.global.security.jwt.JwtProperties;
-import com.hairlounge.mirae.global.security.jwt.JwtProvider;
+import com.hairlounge.mirae.support.auth.TestSessions;
 import com.hairlounge.mirae.support.db.UseEmbeddedPostgres;
 import jakarta.servlet.http.Cookie;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneOffset;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.UUID;
 
+import static com.hairlounge.mirae.support.auth.TestSessions.cookies;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
@@ -42,9 +32,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * 비밀번호 변경 통합 테스트 — 첫 로그인 변경 강제 → 변경 → 다른 세션 종료 → 새 비밀번호 로그인. (T01-06, docs/menus/M01-auth.md 시나리오)
  *
- * <p>실제 앱 + embedded PostgreSQL + 로컬 Redis(15번 DB), BCrypt 실제 인코더.</p>
+ * <p>실제 앱 + embedded PostgreSQL(세션 저장 포함), BCrypt 실제 인코더. 변경한 세션은 그대로 쓰고(세션의 로그인 사용자만 갱신 — T11-01),
+ * 같은 사용자의 다른 세션은 끝난다.</p>
  */
-@SpringBootTest(properties = {"spring.data.redis.database=15", "mirae.auth.rate-limit-delay=0s"})
+@SpringBootTest(properties = {"mirae.auth.rate-limit-delay=0s"})
 @AutoConfigureMockMvc
 @UseEmbeddedPostgres
 class PasswordChangeIntegrationTest {
@@ -59,59 +50,45 @@ class PasswordChangeIntegrationTest {
     @Autowired
     private PasswordEncoder passwordEncoder;
     @Autowired
-    private JwtProvider jwtProvider;
-    @Autowired
-    private JwtProperties jwtProperties;
-    @Autowired
-    private StringRedisTemplate redis;
-    @Autowired
     private JdbcTemplate jdbcTemplate;
-
-    private final List<String> redisKeys = new ArrayList<>();
-
-    @AfterEach
-    void cleanUp() {
-        redis.delete(redisKeys);
-    }
 
     @Test
     @DisplayName("변경 강제: 첫 로그인 계정은 화면 → 비밀번호 변경 화면으로 이동, 다른 API → 403 PASSWORD_CHANGE_REQUIRED, 변경 화면·내 정보는 허용")
     void firstLoginIsForcedToChange() throws Exception {
         User user = createUser(true);
-        Login login = login(user.loginId(), INITIAL).andExpect(jsonPath("$.mustChangePassword").value(true)).login();
+        Cookie[] login = cookies(login(user.loginId(), INITIAL).andExpect(jsonPath("$.mustChangePassword").value(true)));
 
-        mockMvc.perform(get("/dashboard").cookie(login.at()))
+        mockMvc.perform(get("/dashboard").cookie(login))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/my/password"));
-        mockMvc.perform(get("/api/v1/products").cookie(login.at()))
+        mockMvc.perform(get("/api/v1/products").cookie(login))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("PASSWORD_CHANGE_REQUIRED"));
-        mockMvc.perform(get("/my/password").cookie(login.at())).andExpect(status().isOk());
-        mockMvc.perform(get("/api/v1/users/me").cookie(login.at()))
+        mockMvc.perform(get("/my/password").cookie(login)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/users/me").cookie(login))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.loginId").value(user.loginId()))
                 .andExpect(jsonPath("$.mustChangePassword").value(true));
     }
 
     @Test
-    @DisplayName("변경 성공: 새 토큰으로 바로 대시보드 이용, 다른 세션 종료, 이전 비밀번호 로그인 실패·새 비밀번호 로그인 성공, 이력 1건")
+    @DisplayName("변경 성공: 같은 세션으로 바로 대시보드·다른 API 이용(변경 강제 해제), 다른 세션 종료, 이전 비밀번호 로그인 실패·새 비밀번호 로그인 성공, 이력 1건")
     void changeEndsOtherSessionsAndSwitchesPassword() throws Exception {
         User user = createUser(true);
-        Login mine = login(user.loginId(), INITIAL).login();
-        Login other = login(user.loginId(), INITIAL).login();
+        Cookie[] mine = cookies(login(user.loginId(), INITIAL));
+        Cookie[] other = cookies(login(user.loginId(), INITIAL));
 
-        MvcResult result = mockMvc.perform(changeRequest(mine, INITIAL, CHANGED))
-                .andExpect(status().isNoContent()).andReturn();
+        mockMvc.perform(changeRequest(mine, INITIAL, CHANGED)).andExpect(status().isNoContent());
 
-        Cookie freshAt = result.getResponse().getCookie(AuthCookieWriter.ACCESS_TOKEN_COOKIE);
-        assertThat(freshAt).isNotNull();
-        assertThat(jwtProvider.parse(freshAt.getValue()).mustChangePassword()).isFalse();
-        mockMvc.perform(get("/dashboard").cookie(freshAt, mine.rt())).andExpect(status().isOk());
-        // 다른 PC·브라우저의 세션은 종료
-        assertThat(redis.hasKey("auth:session:" + other.sessionId())).isFalse();
-        mockMvc.perform(get("/api/v1/users/me").cookie(other.at())).andExpect(status().isUnauthorized());
+        // 변경한 세션은 그대로 — 세션에 저장된 로그인 사용자의 "변경 필요" 표시가 풀려 바로 쓸 수 있다
+        mockMvc.perform(get("/dashboard").cookie(mine)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/products").cookie(mine)).andExpect(status().isOk());
+        // 다른 PC·브라우저의 세션은 종료 (DB 에서도 지워짐)
+        mockMvc.perform(get("/api/v1/users/me").cookie(other)).andExpect(status().isUnauthorized());
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM spring_session WHERE principal_name = ?", Integer.class,
+                String.valueOf(user.userId()))).isEqualTo(1);
         // 비밀번호 교체 확인
-        login(user.loginId(), INITIAL).result().andExpect(status().isUnauthorized());
+        login(user.loginId(), INITIAL).andExpect(status().isUnauthorized());
         login(user.loginId(), CHANGED).andExpect(jsonPath("$.mustChangePassword").value(false));
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM password_history WHERE user_id = ?", Integer.class,
                 user.userId())).isEqualTo(1);
@@ -124,27 +101,10 @@ class PasswordChangeIntegrationTest {
     }
 
     @Test
-    @DisplayName("변경 후 Access Token 이 만료돼 재발급돼도 변경 강제 표시가 되살아나지 않는다 (세션 표시도 해제)")
-    void refreshAfterChangeStaysUnlocked() throws Exception {
-        User user = createUser(true);
-        Login mine = login(user.loginId(), INITIAL).login();
-        mockMvc.perform(changeRequest(mine, INITIAL, CHANGED)).andExpect(status().isNoContent());
-
-        JwtProvider past = new JwtProvider(jwtProperties, Clock.fixed(Instant.now().minusSeconds(1200), ZoneOffset.UTC));
-        Cookie expiredAt = new Cookie(AuthCookieWriter.ACCESS_TOKEN_COOKIE,
-                past.createAccessToken(user.userId(), UserRole.USER, mine.sessionId(), "변경테스트", true));
-        MvcResult refreshed = mockMvc.perform(get("/dashboard").cookie(expiredAt, mine.rt()))
-                .andExpect(status().isOk()).andReturn();
-
-        Cookie newAt = refreshed.getResponse().getCookie(AuthCookieWriter.ACCESS_TOKEN_COOKIE);
-        assertThat(jwtProvider.parse(newAt.getValue()).mustChangePassword()).isFalse();
-    }
-
-    @Test
     @DisplayName("재사용 금지: 직전 비밀번호로 되돌리면 400 PASSWORD_REUSED, 현재 비밀번호 틀림은 400 CURRENT_PASSWORD_MISMATCH")
     void reuseAndWrongCurrentRejected() throws Exception {
         User user = createUser(false);
-        Login mine = login(user.loginId(), INITIAL).login();
+        Cookie[] mine = cookies(login(user.loginId(), INITIAL));
         mockMvc.perform(changeRequest(mine, INITIAL, CHANGED)).andExpect(status().isNoContent());
 
         mockMvc.perform(changeRequest(mine, CHANGED, INITIAL))
@@ -160,52 +120,20 @@ class PasswordChangeIntegrationTest {
     private record User(long userId, String loginId) {
     }
 
-    private record Login(Cookie at, Cookie rt, String sessionId) {
-    }
-
-    /** 로그인 요청 결과 + (성공 시) 쿠키 */
-    private record LoginCall(ResultActions result, PasswordChangeIntegrationTest test) {
-        LoginCall andExpect(org.springframework.test.web.servlet.ResultMatcher matcher) throws Exception {
-            result.andExpect(matcher);
-            return this;
-        }
-
-        Login login() {
-            MvcResult r = result.andReturn();
-            Cookie at = r.getResponse().getCookie(AuthCookieWriter.ACCESS_TOKEN_COOKIE);
-            Cookie rt = r.getResponse().getCookie(AuthCookieWriter.REFRESH_TOKEN_COOKIE);
-            return new Login(at, rt, test.jwtProvider.parse(at.getValue()).sessionId());
-        }
-    }
-
     private User createUser(boolean mustChange) {
         String loginId = "pc" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
         UserInsertParam param = new UserInsertParam(loginId, passwordEncoder.encode(INITIAL), "변경테스트", UserRole.USER,
                 mustChange, null, null);
         userMapper.insert(param);
-        redisKeys.add("auth:user-sessions:" + param.getUserId());
         return new User(param.getUserId(), loginId);
     }
 
-    private LoginCall login(String loginId, String password) throws Exception {
-        String ip = "pc-" + UUID.randomUUID();
-        redisKeys.add("auth:login-rate:" + ip);
-        ResultActions result = mockMvc.perform(post("/api/v1/auth/sessions").with(csrf()).with(r -> {
-                    r.setRemoteAddr(ip);
-                    return r;
-                })
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"loginId\":\"" + loginId + "\",\"password\":\"" + password + "\"}"));
-        // 로그인이 성공했으면 만들어진 세션 키를 항상 정리 대상에 넣는다 (검증만 하고 쿠키를 쓰지 않는 호출 포함)
-        Cookie at = result.andReturn().getResponse().getCookie(AuthCookieWriter.ACCESS_TOKEN_COOKIE);
-        if (at != null) {
-            redisKeys.add("auth:session:" + jwtProvider.parse(at.getValue()).sessionId());
-        }
-        return new LoginCall(result, this);
+    private ResultActions login(String loginId, String password) throws Exception {
+        return TestSessions.login(mockMvc, loginId, password);
     }
 
-    private org.springframework.test.web.servlet.RequestBuilder changeRequest(Login login, String current, String next) {
-        return put("/api/v1/users/me/password").with(csrf()).cookie(login.at(), login.rt())
+    private org.springframework.test.web.servlet.RequestBuilder changeRequest(Cookie[] session, String current, String next) {
+        return put("/api/v1/users/me/password").with(csrf()).cookie(session)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"currentPassword\":\"" + current + "\",\"newPassword\":\"" + next
                         + "\",\"newPasswordConfirm\":\"" + next + "\"}");

@@ -4,8 +4,7 @@ import com.hairlounge.mirae.domain.auth.domain.LoginEventType;
 import com.hairlounge.mirae.domain.auth.domain.LoginFailReason;
 import com.hairlounge.mirae.domain.auth.dto.LoginHistoryResponse;
 import com.hairlounge.mirae.domain.auth.dto.RepeatedLoginFailureResponse;
-import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
-import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
+import com.hairlounge.mirae.domain.auth.service.LoginSessionManager;
 import com.hairlounge.mirae.domain.auth.service.LoginHistoryQueryService;
 import com.hairlounge.mirae.domain.user.domain.UserRole;
 import com.hairlounge.mirae.global.common.PageRequest;
@@ -22,7 +21,6 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -42,7 +40,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * {@link LoginHistoryApiController} 테스트 — 목록·반복 실패, 권한(일반 사용자 403 — 잘못된 입력에도), 입력 검증. (T08-02b)
  */
 @WebMvcTest(LoginHistoryApiController.class)
-@Import({SecurityConfig.class, AuthConfig.class, AuthCookieWriter.class})
+@Import({SecurityConfig.class, AuthConfig.class})
 class LoginHistoryApiControllerTest {
 
     private static final String URL = "/api/v1/login-histories";
@@ -54,7 +52,7 @@ class LoginHistoryApiControllerTest {
     @MockitoBean
     private LoginHistoryQueryService queryService;
     @MockitoBean
-    private AuthSessionService authSessionService;
+    private LoginSessionManager loginSessionManager;
 
     @Test
     @DisplayName("관리자 목록: 200, 조건 전달, 가린 아이디·등록 여부·실패 사유·브라우저 정보")
@@ -112,7 +110,7 @@ class LoginHistoryApiControllerTest {
     }
 
     private static UsernamePasswordAuthenticationToken as(UserRole role) {
-        LoginUser user = new LoginUser(1L, "테스트", role, "sid", "jti", Instant.now().plusSeconds(600));
+        LoginUser user = new LoginUser(1L, "테스트", role);
         return UsernamePasswordAuthenticationToken.authenticated(user, null, user.authorities());
     }
 }

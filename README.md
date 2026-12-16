@@ -4,7 +4,7 @@
 상품·거래처·판매·재고를 한 곳에서 관리하고, 개인 PC 한 대에서 설치·운영할 수 있도록 설계했습니다.
 
 ## 주요 기능
-- 로그인 / 권한 관리 (관리자·일반) — JWT(HttpOnly 쿠키) + Redis 세션, ISMS 기본 통제
+- 로그인 / 권한 관리 (관리자·일반) — 서버 세션(HttpOnly 쿠키, 세션은 PostgreSQL), ISMS 기본 통제
 - 상품 등록·관리 (카테고리, 판매가, 안전재고)
 - 거래처(미용실) 등록·관리 (개인정보 마스킹)
 - 판매 등록 → 확정(재고 자동 차감) → 거래명세서 인쇄
@@ -15,10 +15,10 @@
 ## 기술 스택
 | 구분 | 기술 |
 |---|---|
-| Backend | Java 25, Spring Boot, Spring Security, JWT, MyBatis, Gradle |
+| Backend | Java 25, Spring Boot, Spring Security(서버 세션), MyBatis, Gradle |
 | Frontend | Thymeleaf, Vanilla JavaScript (외부 CDN 미사용) |
 | Database | PostgreSQL |
-| Session | Redis |
+| Session | PostgreSQL (Spring Session JDBC) |
 | Test | JUnit 5, Mockito, Spring Security Test |
 
 ## 문서

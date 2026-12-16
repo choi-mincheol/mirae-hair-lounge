@@ -1,7 +1,6 @@
 package com.hairlounge.mirae.domain.sales.api;
 
-import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
-import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
+import com.hairlounge.mirae.domain.auth.service.LoginSessionManager;
 import com.hairlounge.mirae.domain.sales.domain.SalesOrderStatus;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderCreateRequest;
 import com.hairlounge.mirae.domain.sales.dto.SalesOrderItemResponse;
@@ -32,7 +31,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -64,7 +62,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * ({@code @WebMvcTest} + 실제 SecurityConfig — 서비스는 Mock)
  */
 @WebMvcTest(SalesOrderApiController.class)
-@Import({SecurityConfig.class, AuthConfig.class, AuthCookieWriter.class})
+@Import({SecurityConfig.class, AuthConfig.class})
 class SalesOrderApiControllerTest {
 
     private static final String URL = "/api/v1/sales-orders";
@@ -80,7 +78,7 @@ class SalesOrderApiControllerTest {
     @MockitoBean
     private SalesOrderQueryService queryService;
     @MockitoBean
-    private AuthSessionService authSessionService;
+    private LoginSessionManager loginSessionManager;
 
     @Test
     @DisplayName("등록: 일반 사용자도 201 + Location /api/v1/sales-orders/{id} + 판매번호·상태·서버 계산 금액·품목, 등록자는 로그인 사용자")
@@ -411,7 +409,7 @@ class SalesOrderApiControllerTest {
     }
 
     private static UsernamePasswordAuthenticationToken as(UserRole role) {
-        LoginUser user = new LoginUser(1L, "테스트", role, "sid", "jti", Instant.now().plusSeconds(600));
+        LoginUser user = new LoginUser(1L, "테스트", role);
         return UsernamePasswordAuthenticationToken.authenticated(user, null, user.authorities());
     }
 }

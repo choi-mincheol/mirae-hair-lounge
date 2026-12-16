@@ -11,7 +11,5 @@ public enum LoginEventType {
     /** 연속 실패로 계정이 잠김 (잠기는 그 순간 1건) */
     ACCOUNT_LOCKED,
     /** 로그아웃 */
-    LOGOUT,
-    /** 이미 사용된 Refresh Token 재사용 탐지 (탈취 의심 → 사용자 전체 세션 종료) */
-    TOKEN_REUSE
+    LOGOUT
 }

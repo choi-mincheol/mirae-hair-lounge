@@ -12,7 +12,6 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
-import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -93,8 +92,7 @@ class PasswordChangeRequiredFilterTest {
     }
 
     private static void login(boolean mustChangePassword) {
-        LoginUser user = new LoginUser(7L, "김직원", UserRole.USER, "sid", "jti", Instant.now().plusSeconds(600),
-                mustChangePassword);
+        LoginUser user = new LoginUser(7L, "김직원", UserRole.USER, mustChangePassword);
         SecurityContextHolder.getContext().setAuthentication(
                 UsernamePasswordAuthenticationToken.authenticated(user, null, user.authorities()));
     }

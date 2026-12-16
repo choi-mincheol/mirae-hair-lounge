@@ -1,12 +1,11 @@
 package com.hairlounge.mirae.domain.receivable;
 
-import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
 import com.hairlounge.mirae.domain.user.domain.UserRole;
 import com.hairlounge.mirae.domain.user.mapper.UserInsertParam;
 import com.hairlounge.mirae.domain.user.mapper.UserMapper;
 import com.hairlounge.mirae.global.common.BusinessTime;
-import com.hairlounge.mirae.global.security.jwt.JwtProvider;
 import com.hairlounge.mirae.support.db.UseEmbeddedPostgres;
+import com.hairlounge.mirae.support.auth.TestSessions;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
@@ -16,7 +15,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -31,12 +29,12 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
+import static com.hairlounge.mirae.support.auth.TestSessions.cookies;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -44,11 +42,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 미수금·수금 통합 테스트 (T09-01 — docs/menus/M08-receivable.md) — 실제 로그인한 일반 사용자·관리자로
  * 확정 판매 → 미수금 → 수금 등록(일부·초과) → 잔액·선수금 → 내역 → 관리자 삭제 → 잔액 복원 → 감사 로그, 거래처 삭제 차단.
  *
- * <p>실제 앱 + embedded PostgreSQL + 로컬 Redis(15번 DB). 데이터를 커밋하므로 테스트마다 <b>고유 상호</b>로 거래처를 만들어
- * 그 상호로만 조회하고, 끝나면 그 거래처의 수금·판매·거래처와 Redis 키를 지운다 (감사 로그는 앱 계정이 지울 수 없어 남는다 — 수금 ID 로 격리).
+ * <p>실제 앱 + embedded PostgreSQL. 데이터를 커밋하므로 테스트마다 <b>고유 상호</b>로 거래처를 만들어
+ * 그 상호로만 조회하고, 끝나면 그 거래처의 수금·판매·거래처를 지운다 (감사 로그는 앱 계정이 지울 수 없어 남는다 — 수금 ID 로 격리).
  * 확정 판매는 판매 흐름 테스트(SalesOrderIntegrationTest)가 따로 확인하므로 여기서는 DB 에 직접 넣는다.</p>
  */
-@SpringBootTest(properties = {"spring.data.redis.database=15", "mirae.auth.rate-limit-delay=0s"})
+@SpringBootTest(properties = {"mirae.auth.rate-limit-delay=0s"})
 @AutoConfigureMockMvc
 @UseEmbeddedPostgres
 class ReceivableIntegrationTest {
@@ -62,15 +60,10 @@ class ReceivableIntegrationTest {
     @Autowired
     private PasswordEncoder passwordEncoder;
     @Autowired
-    private JwtProvider jwtProvider;
-    @Autowired
-    private StringRedisTemplate redis;
-    @Autowired
     private JdbcTemplate jdbc;
     @Autowired
     private Clock clock;
 
-    private final List<String> redisKeys = new ArrayList<>();
     private final List<Long> customers = new ArrayList<>();
     private Cookie[] user;
     private Cookie[] admin;
@@ -92,7 +85,6 @@ class ReceivableIntegrationTest {
             jdbc.update("DELETE FROM sales_order WHERE customer_id = ?", customerId);
             jdbc.update("DELETE FROM customer WHERE customer_id = ?", customerId);
         }
-        redis.delete(redisKeys);
     }
 
     @Test
@@ -268,28 +260,12 @@ class ReceivableIntegrationTest {
         String loginId = "rv" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
         UserInsertParam param = new UserInsertParam(loginId, passwordEncoder.encode(PASSWORD), "수금테스트", role, false, null, null);
         userMapper.insert(param);
-        redisKeys.add("auth:user-sessions:" + param.getUserId());
         return loginId;
     }
 
     private ResultActions login(String loginId) throws Exception {
-        String ip = "rv-" + UUID.randomUUID();
-        redisKeys.add("auth:login-rate:" + ip);
-        ResultActions result = mockMvc.perform(post("/api/v1/auth/sessions").with(csrf()).with(r -> {
-                    r.setRemoteAddr(ip);
-                    return r;
-                })
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"loginId\":\"" + loginId + "\",\"password\":\"" + PASSWORD + "\"}"))
+        return TestSessions.login(mockMvc, loginId, PASSWORD)
                 .andExpect(status().isCreated());
-        Cookie at = result.andReturn().getResponse().getCookie(AuthCookieWriter.ACCESS_TOKEN_COOKIE);
-        redisKeys.add("auth:session:" + jwtProvider.parse(at.getValue()).sessionId());
-        return result;
     }
 
-    private static Cookie[] cookies(ResultActions login) {
-        MvcResult r = login.andReturn();
-        return new Cookie[]{r.getResponse().getCookie(AuthCookieWriter.ACCESS_TOKEN_COOKIE),
-                r.getResponse().getCookie(AuthCookieWriter.REFRESH_TOKEN_COOKIE)};
-    }
 }

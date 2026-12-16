@@ -141,7 +141,7 @@ tasks.register('testRecord') {
   <dt>실행 명령</dt><dd><code>./gradlew clean build</code> → <code>./gradlew testRecord -PtaskId=${esc(taskId)}</code></dd>
   <dt>브랜치 / 커밋</dt><dd><code>${esc(branch)}</code> / <code>${esc(commit)}</code>${esc(dirty)}</dd>
   <dt>Java / Gradle</dt><dd>${esc(javaVersion)} / ${esc(gradle.gradleVersion)}</dd>
-  <dt>테스트 환경</dt><dd>DB 테스트: embedded PostgreSQL 18 (테스트마다 임시 DB) · Redis 테스트: 이 PC 의 로컬 Redis 15번 DB</dd>
+  <dt>테스트 환경</dt><dd>DB 테스트: embedded PostgreSQL 18 (테스트마다 임시 DB) — 외부 서버(Redis 등) 없음</dd>
 </dl>
 """
         if (interimFailures) {

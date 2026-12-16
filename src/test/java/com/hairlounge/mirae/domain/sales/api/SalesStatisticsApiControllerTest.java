@@ -1,7 +1,6 @@
 package com.hairlounge.mirae.domain.sales.api;
 
-import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
-import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
+import com.hairlounge.mirae.domain.auth.service.LoginSessionManager;
 import com.hairlounge.mirae.domain.sales.dto.SalesStatisticsResponse;
 import com.hairlounge.mirae.domain.sales.service.SalesStatisticsQueryService;
 import com.hairlounge.mirae.domain.user.domain.UserRole;
@@ -21,7 +20,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -39,7 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * ({@code @WebMvcTest} + 실제 SecurityConfig — 서비스는 Mock)
  */
 @WebMvcTest(SalesStatisticsApiController.class)
-@Import({SecurityConfig.class, AuthConfig.class, AuthCookieWriter.class})
+@Import({SecurityConfig.class, AuthConfig.class})
 class SalesStatisticsApiControllerTest {
 
     @Autowired
@@ -48,7 +46,7 @@ class SalesStatisticsApiControllerTest {
     @MockitoBean
     private SalesStatisticsQueryService queryService;
     @MockitoBean
-    private AuthSessionService authSessionService;
+    private LoginSessionManager loginSessionManager;
 
     @Test
     @DisplayName("조회: 일반 사용자도 200, 기간·groupBy·limit 을 서비스에 그대로, 응답은 [{key, label, amount, count}] 배열")
@@ -113,7 +111,7 @@ class SalesStatisticsApiControllerTest {
     }
 
     private static UsernamePasswordAuthenticationToken as(UserRole role) {
-        LoginUser user = new LoginUser(1L, "테스트", role, "sid", "jti", Instant.now().plusSeconds(600));
+        LoginUser user = new LoginUser(1L, "테스트", role);
         return UsernamePasswordAuthenticationToken.authenticated(user, null, user.authorities());
     }
 }

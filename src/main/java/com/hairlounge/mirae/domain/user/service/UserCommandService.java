@@ -1,6 +1,6 @@
 package com.hairlounge.mirae.domain.user.service;
 
-import com.hairlounge.mirae.domain.auth.service.SessionStore;
+import com.hairlounge.mirae.domain.auth.service.LoginSessionManager;
 import com.hairlounge.mirae.domain.user.domain.AppUser;
 import com.hairlounge.mirae.domain.user.domain.UserRole;
 import com.hairlounge.mirae.domain.user.domain.UserStatus;
@@ -41,13 +41,13 @@ import java.util.Objects;
  *   <li>마지막 남은 관리자는 일반 사용자로 바꾸거나 비활성화할 수 없다 → 409 {@code LAST_ADMIN_REQUIRED}
  *       (관리자 행을 잠근 뒤 세어 동시 요청에도 정확)</li>
  *   <li>본인 계정의 역할 변경·비활성화·비밀번호 초기화 불가 → 409 {@code SELF_CHANGE_NOT_ALLOWED} (본인 이름 변경은 가능)</li>
- *   <li>역할·상태가 바뀌면 대상의 <b>모든 로그인 세션 종료</b> — 토큰에 담긴 역할·상태가 즉시 반영되도록 다시 로그인하게 한다</li>
+ *   <li>역할·상태가 바뀌면 대상의 <b>모든 로그인 세션 종료</b> — 세션에 저장된 역할이 즉시 반영되도록 다시 로그인하게 한다</li>
  *   <li>비밀번호 초기화: 이전 해시는 이력에 보관(재사용 금지 대상), 잠긴 계정은 잠금 해제, 모든 세션 종료</li>
  * </ul>
  *
  * <p><b>감사 로그</b> (T08-01): 등록 {@code CREATE}, 수정은 한 요청에 한 줄 — 역할이 바뀌면 {@code CHANGE_ROLE},
  * 잠긴 계정을 정상으로 바꾸면 {@code UNLOCK}, 그 밖에는 {@code UPDATE} (실제로 바뀐 항목이 없으면 기록하지 않음),
- * 비밀번호 초기화 {@code RESET_PASSWORD}. 업무와 같은 트랜잭션이며, 되돌릴 수 없는 Redis 세션 종료보다 <b>먼저</b> 기록한다.
+ * 비밀번호 초기화 {@code RESET_PASSWORD}. 업무와 같은 트랜잭션이며, 되돌릴 수 없는 세션 종료(세션 저장소는 별도 트랜잭션으로 바로 반영)보다 <b>먼저</b> 기록한다.
  * 애플리케이션 로그도 함께 남긴다. 임시 비밀번호·해시는 어디에도 기록하지 않는다. (ISMS L-4)</p>
  */
 @Service
@@ -63,18 +63,18 @@ public class UserCommandService {
     private final PasswordHistoryMapper passwordHistoryMapper;
     private final PasswordEncoder passwordEncoder;
     private final TemporaryPasswordGenerator passwordGenerator;
-    private final SessionStore sessionStore;
+    private final LoginSessionManager sessionManager;
     private final AuditLogger auditLogger;
     private final Clock clock;
 
     public UserCommandService(UserMapper userMapper, PasswordHistoryMapper passwordHistoryMapper,
                               PasswordEncoder passwordEncoder, TemporaryPasswordGenerator passwordGenerator,
-                              SessionStore sessionStore, AuditLogger auditLogger, Clock clock) {
+                              LoginSessionManager sessionManager, AuditLogger auditLogger, Clock clock) {
         this.userMapper = userMapper;
         this.passwordHistoryMapper = passwordHistoryMapper;
         this.passwordEncoder = passwordEncoder;
         this.passwordGenerator = passwordGenerator;
-        this.sessionStore = sessionStore;
+        this.sessionManager = sessionManager;
         this.auditLogger = auditLogger;
         this.clock = clock;
     }
@@ -142,7 +142,7 @@ public class UserCommandService {
                 statusChanged ? request.status() : target.status());
 
         if (roleChanged || statusChanged) {
-            int terminated = sessionStore.deleteAllForUser(userId, null);
+            int terminated = sessionManager.endAllForUser(userId, null);
             log.info("사용자 수정: userId={}, role {}→{}, status {}→{}, 종료한 세션 {}개, by={}", userId, target.role(),
                     Objects.requireNonNullElse(request.role(), target.role()), target.status(),
                     statusChanged ? request.status() : target.status(), terminated, actorId);
@@ -169,10 +169,10 @@ public class UserCommandService {
         passwordHistoryMapper.insert(userId, target.passwordHash(),
                 target.passwordChangedAt() != null ? target.passwordChangedAt() : now);
         passwordHistoryMapper.deleteOlderThan(userId, HISTORY_SIZE);
-        // 세션 종료(Redis — 되돌릴 수 없음)보다 먼저 기록한다. 임시 비밀번호·해시는 넣지 않는다
+        // 세션 종료(되돌릴 수 없음 — 세션 저장소는 별도 트랜잭션)보다 먼저 기록한다. 임시 비밀번호·해시는 넣지 않는다
         auditLogger.record(actorId, AuditAction.RESET_PASSWORD, AuditTargetType.USER, userId, AuditChanges.create()
                 .target("loginId", target.loginId()).change("status", target.status(), UserStatus.ACTIVE));
-        int terminated = sessionStore.deleteAllForUser(userId, null);
+        int terminated = sessionManager.endAllForUser(userId, null);
 
         log.info("비밀번호 초기화: userId={}, 이전 상태={}, 종료한 세션 {}개, by={}", userId, target.status(), terminated, actorId);
         return new TemporaryPasswordResponse(temporaryPassword);

@@ -1,7 +1,6 @@
 package com.hairlounge.mirae.domain.sales.web;
 
-import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
-import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
+import com.hairlounge.mirae.domain.auth.service.LoginSessionManager;
 import com.hairlounge.mirae.domain.customer.dto.CustomerStatementInfo;
 import com.hairlounge.mirae.domain.customer.service.CustomerQueryService;
 import com.hairlounge.mirae.domain.sales.domain.SalesOrderStatus;
@@ -26,7 +25,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -56,7 +54,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * API 동작은 {@code SalesOrderApiControllerTest}·{@code SalesOrderIntegrationTest} 가 검증한다.</p>
  */
 @WebMvcTest(SalesOrderPageController.class)
-@Import({SecurityConfig.class, AuthConfig.class, AuthCookieWriter.class})
+@Import({SecurityConfig.class, AuthConfig.class})
 class SalesOrderPageControllerTest {
 
     /** 사이드바 '판매 관리' 링크가 활성(is-active, aria-current) — 속성 순서와 관계없이 확인 (S-039) */
@@ -64,7 +62,7 @@ class SalesOrderPageControllerTest {
             "(?s).*<a(?=[^>]*is-active)(?=[^>]*aria-current=\"page\")[^>]*href=\"/sales-orders\"[^>]*>\\s*판매 관리\\s*</a>.*";
 
     @MockitoBean
-    private AuthSessionService authSessionService;
+    private LoginSessionManager loginSessionManager;
 
     @MockitoBean
     private SalesOrderQueryService salesOrderQueryService;
@@ -331,7 +329,7 @@ class SalesOrderPageControllerTest {
     }
 
     private static UsernamePasswordAuthenticationToken as(UserRole role) {
-        LoginUser user = new LoginUser(3L, "테스트", role, "sid", "jti", Instant.now().plusSeconds(600));
+        LoginUser user = new LoginUser(3L, "테스트", role);
         return UsernamePasswordAuthenticationToken.authenticated(user, null, user.authorities());
     }
 }

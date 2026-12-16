@@ -5,7 +5,7 @@ import com.hairlounge.mirae.global.audit.AuditTargetType;
 import com.hairlounge.mirae.global.audit.AuditChanges;
 import com.hairlounge.mirae.global.audit.AuditAction;
 import com.hairlounge.mirae.global.audit.AuditLogger;
-import com.hairlounge.mirae.domain.auth.service.SessionStore;
+import com.hairlounge.mirae.domain.auth.service.LoginSessionManager;
 import com.hairlounge.mirae.domain.user.domain.AppUser;
 import com.hairlounge.mirae.domain.user.domain.UserRole;
 import com.hairlounge.mirae.domain.user.domain.UserStatus;
@@ -61,12 +61,12 @@ class UserCommandServiceTest {
     private final UserMapper userMapper = mock(UserMapper.class);
     private final PasswordHistoryMapper historyMapper = mock(PasswordHistoryMapper.class);
     private final TemporaryPasswordGenerator generator = mock(TemporaryPasswordGenerator.class);
-    private final SessionStore sessionStore = mock(SessionStore.class);
+    private final LoginSessionManager sessionManager = mock(LoginSessionManager.class);
     @SuppressWarnings("deprecation")
     private final PasswordEncoder encoder = NoOpPasswordEncoder.getInstance();
     private final AuditLogger auditLogger = mock(AuditLogger.class);
     private final UserCommandService service = new UserCommandService(userMapper, historyMapper, encoder, generator,
-            sessionStore, auditLogger, Clock.fixed(NOW, ZoneOffset.UTC));
+            sessionManager, auditLogger, Clock.fixed(NOW, ZoneOffset.UTC));
 
     // ===== 등록 =====
 
@@ -120,7 +120,7 @@ class UserCommandServiceTest {
         service.update(ACTOR, 7L, new UserUpdateRequest(null, null, UserStatus.ACTIVE));
 
         verify(userMapper).updateByAdmin(7L, null, null, UserStatus.ACTIVE, true, NOW_ODT, ACTOR);
-        verify(sessionStore).deleteAllForUser(7L, null);
+        verify(sessionManager).endAllForUser(7L, null);
     }
 
     @Test
@@ -132,7 +132,7 @@ class UserCommandServiceTest {
         service.update(ACTOR, 7L, new UserUpdateRequest(null, UserRole.ADMIN, null));
 
         verify(userMapper).updateByAdmin(7L, null, UserRole.ADMIN, null, false, NOW_ODT, ACTOR);
-        verify(sessionStore).deleteAllForUser(7L, null);
+        verify(sessionManager).endAllForUser(7L, null);
     }
 
     @Test
@@ -144,7 +144,7 @@ class UserCommandServiceTest {
 
         verify(userMapper).updateByAdmin(7L, "새이름", null, null, false, NOW_ODT, ACTOR);
         verify(userMapper, never()).lockActiveAdmins();
-        verifyNoInteractions(sessionStore);
+        verifyNoInteractions(sessionManager);
     }
 
     @Test
@@ -156,7 +156,7 @@ class UserCommandServiceTest {
         service.update(ACTOR, 7L, new UserUpdateRequest(null, UserRole.USER, UserStatus.ACTIVE));
 
         verify(userMapper).updateByAdmin(7L, null, UserRole.USER, null, false, NOW_ODT, ACTOR);
-        verifyNoInteractions(sessionStore);
+        verifyNoInteractions(sessionManager);
     }
 
     @Test
@@ -168,7 +168,7 @@ class UserCommandServiceTest {
         assertCode(() -> service.update(ACTOR, 2L, new UserUpdateRequest(null, UserRole.USER, null)), ErrorCode.LAST_ADMIN_REQUIRED);
         assertCode(() -> service.update(ACTOR, 2L, new UserUpdateRequest(null, null, UserStatus.DISABLED)), ErrorCode.LAST_ADMIN_REQUIRED);
         verify(userMapper, never()).updateByAdmin(anyLong(), any(), any(), any(), anyBoolean(), any(), anyLong());
-        verifyNoInteractions(sessionStore);
+        verifyNoInteractions(sessionManager);
     }
 
     @Test
@@ -228,11 +228,11 @@ class UserCommandServiceTest {
 
         TemporaryPasswordResponse response = service.resetPassword(ACTOR, 7L);
 
-        InOrder order = inOrder(userMapper, historyMapper, sessionStore);
+        InOrder order = inOrder(userMapper, historyMapper, sessionManager);
         order.verify(userMapper).resetPasswordByAdmin(7L, "Tmp#Pass2345", NOW_ODT, ACTOR);
         order.verify(historyMapper).insert(7L, target.passwordHash(), target.passwordChangedAt());
         order.verify(historyMapper).deleteOlderThan(7L, 2);
-        order.verify(sessionStore).deleteAllForUser(7L, null);
+        order.verify(sessionManager).endAllForUser(7L, null);
         assertThat(response.temporaryPassword()).isEqualTo("Tmp#Pass2345");
         assertThat(response.toString()).doesNotContain("Tmp#Pass2345");
     }
@@ -244,7 +244,7 @@ class UserCommandServiceTest {
         given(userMapper.findById(8L)).willReturn(Optional.empty());
         assertCode(() -> service.resetPassword(ACTOR, 8L), ErrorCode.USER_NOT_FOUND);
         verify(userMapper, never()).resetPasswordByAdmin(anyLong(), any(), any(), anyLong());
-        verifyNoInteractions(sessionStore);
+        verifyNoInteractions(sessionManager);
     }
 
     // ===== 감사 로그 (T08-01) =====
@@ -269,7 +269,7 @@ class UserCommandServiceTest {
     }
 
     @Test
-    @DisplayName("감사 로그 수정: 역할 변경은 CHANGE_ROLE(전→후), 세션 종료(Redis — 되돌릴 수 없음)보다 먼저 기록")
+    @DisplayName("감사 로그 수정: 역할 변경은 CHANGE_ROLE(전→후), 세션 종료보다 먼저 기록")
     void auditRoleChangeBeforeSessions() {
         givenUser(user(7L, UserRole.USER, UserStatus.ACTIVE));
         given(userMapper.lockActiveAdmins()).willReturn(List.of(1L));
@@ -277,9 +277,9 @@ class UserCommandServiceTest {
         service.update(ACTOR, 7L, new UserUpdateRequest(null, UserRole.ADMIN, null));
 
         ArgumentCaptor<AuditChanges> detail = ArgumentCaptor.forClass(AuditChanges.class);
-        InOrder order = inOrder(auditLogger, sessionStore);
+        InOrder order = inOrder(auditLogger, sessionManager);
         order.verify(auditLogger).record(eq(ACTOR), eq(AuditAction.CHANGE_ROLE), eq(AuditTargetType.USER), eq(7L), detail.capture());
-        order.verify(sessionStore).deleteAllForUser(7L, null);
+        order.verify(sessionManager).endAllForUser(7L, null);
         assertThat(detail.getValue().toMap()).containsEntry("target", Map.of("loginId", "user7"))
                 .containsEntry("changes", Map.of("role", pair(UserRole.USER, UserRole.ADMIN)));
     }
@@ -322,9 +322,9 @@ class UserCommandServiceTest {
         service.resetPassword(ACTOR, 7L);
 
         ArgumentCaptor<AuditChanges> detail = ArgumentCaptor.forClass(AuditChanges.class);
-        InOrder order = inOrder(auditLogger, sessionStore);
+        InOrder order = inOrder(auditLogger, sessionManager);
         order.verify(auditLogger).record(eq(ACTOR), eq(AuditAction.RESET_PASSWORD), eq(AuditTargetType.USER), eq(7L), detail.capture());
-        order.verify(sessionStore).deleteAllForUser(7L, null);
+        order.verify(sessionManager).endAllForUser(7L, null);
         assertThat(detail.getValue().toMap().toString()).doesNotContain("Tmp#Pass2345").doesNotContain("old-hash");
 
         givenUser(user(8L, UserRole.USER, UserStatus.ACTIVE));
@@ -332,7 +332,7 @@ class UserCommandServiceTest {
         willThrow(new IllegalStateException("audit down")).given(auditLogger)
                 .record(anyLong(), eq(AuditAction.RESET_PASSWORD), any(), eq(8L), any());
         assertThatThrownBy(() -> service.resetPassword(ACTOR, 8L)).isInstanceOf(IllegalStateException.class);
-        verify(sessionStore, never()).deleteAllForUser(8L, null);
+        verify(sessionManager, never()).endAllForUser(8L, null);
     }
 
     private static Map<String, Object> pair(Object before, Object after) {

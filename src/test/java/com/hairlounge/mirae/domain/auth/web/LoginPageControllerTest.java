@@ -1,8 +1,7 @@
 package com.hairlounge.mirae.domain.auth.web;
 
-import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
+import com.hairlounge.mirae.domain.auth.service.LoginSessionManager;
 import com.hairlounge.mirae.domain.user.domain.UserRole;
-import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
 import com.hairlounge.mirae.global.config.AuthConfig;
 import com.hairlounge.mirae.global.config.SecurityConfig;
 import com.hairlounge.mirae.global.security.LoginUser;
@@ -15,7 +14,6 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import java.time.Instant;
 
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
@@ -32,15 +30,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * {@link LoginPageController} — 로그인 화면 테스트. (T01-04)
  */
 @WebMvcTest(LoginPageController.class)
-@Import({SecurityConfig.class, AuthConfig.class, AuthCookieWriter.class})
+@Import({SecurityConfig.class, AuthConfig.class})
 class LoginPageControllerTest {
 
     @Autowired
     private MockMvc mockMvc;
 
-    /** SecurityConfig 의 JWT 인증 필터가 쓰는 구성요소 (이 테스트에서는 쿠키 인증을 쓰지 않으므로 Mock) */
+    /** SecurityConfig(로그아웃 처리)가 쓰는 세션 관리 (이 테스트에서는 실제 세션을 쓰지 않으므로 Mock) */
     @MockitoBean
-    private AuthSessionService authSessionService;
+    private LoginSessionManager loginSessionManager;
 
     @Test
     @DisplayName("로그인 화면은 로그인 없이 열리고, 아이디·비밀번호 입력 칸, CSRF meta, 로그인 스크립트가 있다")
@@ -69,7 +67,7 @@ class LoginPageControllerTest {
     @Test
     @DisplayName("이미 로그인한 사용자가 로그인 화면을 열면 대시보드로 보낸다")
     void loggedInUserIsRedirected() throws Exception {
-        LoginUser user = new LoginUser(1L, "최대표", UserRole.ADMIN, "sid", "jti", Instant.now().plusSeconds(600));
+        LoginUser user = new LoginUser(1L, "최대표", UserRole.ADMIN);
 
         mockMvc.perform(get("/login").with(authentication(
                         UsernamePasswordAuthenticationToken.authenticated(user, null, user.authorities()))))

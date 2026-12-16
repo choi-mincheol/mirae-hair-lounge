@@ -1,11 +1,10 @@
 package com.hairlounge.mirae.domain.product;
 
-import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
 import com.hairlounge.mirae.domain.user.domain.UserRole;
 import com.hairlounge.mirae.domain.user.mapper.UserInsertParam;
 import com.hairlounge.mirae.domain.user.mapper.UserMapper;
-import com.hairlounge.mirae.global.security.jwt.JwtProvider;
 import com.hairlounge.mirae.support.db.UseEmbeddedPostgres;
+import com.hairlounge.mirae.support.auth.TestSessions;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
@@ -15,7 +14,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -28,6 +26,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
+import static com.hairlounge.mirae.support.auth.TestSessions.cookies;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
@@ -43,10 +42,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 상품 카테고리 통합 테스트 — 실제 로그인한 관리자가 등록·수정·삭제하고, 일반 사용자는 조회만 되는지.
  * (T03-01, docs/menus/M03-product.md 시나리오 C1~C4)
  *
- * <p>실제 앱 + embedded PostgreSQL + 로컬 Redis(15번 DB). DB 는 다른 테스트와 공유되고 이 테스트는 데이터를 커밋하므로,
- * 무작위 코드·이름을 쓰고 끝나면 만든 상품·카테고리를 지운다. Redis 키도 모두 지운다.</p>
+ * <p>실제 앱 + embedded PostgreSQL. DB 는 다른 테스트와 공유되고 이 테스트는 데이터를 커밋하므로,
+ * 무작위 코드·이름을 쓰고 끝나면 만든 상품·카테고리를 지운다.</p>
  */
-@SpringBootTest(properties = {"spring.data.redis.database=15", "mirae.auth.rate-limit-delay=0s"})
+@SpringBootTest(properties = {"mirae.auth.rate-limit-delay=0s"})
 @AutoConfigureMockMvc
 @UseEmbeddedPostgres
 class ProductCategoryIntegrationTest {
@@ -60,13 +59,8 @@ class ProductCategoryIntegrationTest {
     @Autowired
     private PasswordEncoder passwordEncoder;
     @Autowired
-    private JwtProvider jwtProvider;
-    @Autowired
-    private StringRedisTemplate redis;
-    @Autowired
     private JdbcTemplate jdbc;
 
-    private final List<String> redisKeys = new ArrayList<>();
     private final List<Long> categoryIds = new ArrayList<>();
     private final List<Long> productIds = new ArrayList<>();
     private Cookie[] admin;
@@ -82,7 +76,6 @@ class ProductCategoryIntegrationTest {
     void cleanUp() {
         productIds.forEach(id -> jdbc.update("DELETE FROM product WHERE product_id = ?", id));
         categoryIds.forEach(id -> jdbc.update("DELETE FROM product_category WHERE category_id = ?", id));
-        redis.delete(redisKeys);
     }
 
     @Test
@@ -194,28 +187,12 @@ class ProductCategoryIntegrationTest {
         String loginId = "pc" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
         UserInsertParam param = new UserInsertParam(loginId, passwordEncoder.encode(PASSWORD), "카테고리테스트", role, false, null, null);
         userMapper.insert(param);
-        redisKeys.add("auth:user-sessions:" + param.getUserId());
         return loginId;
     }
 
     private ResultActions login(String loginId) throws Exception {
-        String ip = "pc-" + UUID.randomUUID();
-        redisKeys.add("auth:login-rate:" + ip);
-        ResultActions result = mockMvc.perform(post("/api/v1/auth/sessions").with(csrf()).with(r -> {
-                    r.setRemoteAddr(ip);
-                    return r;
-                })
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"loginId\":\"" + loginId + "\",\"password\":\"" + PASSWORD + "\"}"))
+        return TestSessions.login(mockMvc, loginId, PASSWORD)
                 .andExpect(status().isCreated());
-        Cookie at = result.andReturn().getResponse().getCookie(AuthCookieWriter.ACCESS_TOKEN_COOKIE);
-        redisKeys.add("auth:session:" + jwtProvider.parse(at.getValue()).sessionId());
-        return result;
     }
 
-    private static Cookie[] cookies(ResultActions login) {
-        MvcResult r = login.andReturn();
-        return new Cookie[]{r.getResponse().getCookie(AuthCookieWriter.ACCESS_TOKEN_COOKIE),
-                r.getResponse().getCookie(AuthCookieWriter.REFRESH_TOKEN_COOKIE)};
-    }
 }

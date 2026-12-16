@@ -4,7 +4,7 @@
 | # | 문서 | 내용 |
 |---|---|---|
 | 01 | [요구사항 정의서](01-requirements.md) | 목표, 사용자·권한, 기능 목록, **추천 기능**, 확인 필요 사항 |
-| 02 | [아키텍처 설계](02-architecture.md) | 시스템 구성, 기술 버전, 인증(JWT+Redis+쿠키) 흐름, ProblemDetail |
+| 02 | [아키텍처 설계](02-architecture.md) | 시스템 구성, 기술 버전, 인증(서버 세션 + PostgreSQL 세션 저장소 + 쿠키) 흐름, ProblemDetail |
 | 03 | [DB 설계](03-database.md) | ERD, 테이블 규칙, 인덱스, 마이그레이션 계획 |
 | 04 | [API 명세](04-api-spec.md) | REST 공통 규칙, 전체 API 목록 |
 | 05 | [보안·ISMS 체크리스트](05-security-isms.md) | 통제 항목별 구현 방법·Task·상태 |
@@ -12,8 +12,8 @@
 | 07 | [개발 로드맵](07-roadmap.md) | Phase/Task 목록, Git 전략, 진행 상태 |
 | 08 | [DB 테이블 정의서](08-table-spec.md) | 테이블별 컬럼·타입·제약·인덱스, DB 계정 권한 (설계 기준) |
 | - | [**생성된 테이블 명세서 · DDL**](tables/README.md) | 실제 생성된 테이블마다 명세 + DDL (`docs/tables/`) |
-| 09 | [Redis 활용 가이드](09-redis-guide.md) | Redis 입문 설명, 키 설계, 기능별 사용 흐름, 코드 구조 (입문자용) |
-| 10 | [개발 환경 준비 · 두 PC 인수인계](10-dev-environment.md) | 맥북·윈도우 PC 개발 준비, 두 PC 를 오가며 이어서 작업하는 절차, 윈도우 첫 점검 |
+| 09 | ~~Redis 활용 가이드~~ | T11-02 에서 Redis 와 함께 삭제 (2026-12-16) — 이전 내용은 Git 이력 |
+| 10 | [개발 환경 준비 · 두 PC 인수인계](10-dev-environment.md) | 맥북·윈도우 PC 개발 준비(Git·JDK 25·IntelliJ 만 — 공유 실행 구성), 두 PC 를 오가며 이어서 작업하는 절차, 윈도우 첫 점검, 개발 DB 초기화 |
 | 11 | [공통 부품 정리 계획](11-common-parts-plan.md) | 화면·서버에 복사된 코드(쪽 넘기기·날짜·기간 검사 등)를 공통 부품으로 옮기는 계획 — T10-02~04 (착수 전) |
 | - | [**AI 개발 하네스 ① 범용** → `.claude/harness/`](../.claude/harness/README.md) | 원칙(자동 로드)·지침 유지보수 규칙·템플릿(CLAUDE.md·계획서·작업 기록·보고·보안 체크리스트) — **다른 프로젝트에 재사용** |
 | - | [**② 스택 공통** → `.claude/stacks/spring-boot4-mybatis-pg/`](../.claude/stacks/spring-boot4-mybatis-pg/README.md) | Spring Boot 4·MyBatis·PostgreSQL·Security·Redis·Thymeleaf 공통 패턴과 함정(S-) — 같은 스택 프로젝트에 재사용 |
@@ -87,6 +87,9 @@
 - [T09-04 CSV 다운로드 — 공통 부품 + 판매 목록](tasks/T09-04.md)
 - [T09-04b CSV 다운로드 — 상품·거래처 목록](tasks/T09-04b.md)
 - [T10-01 사용 설명서(도움말) 화면](tasks/T10-01.md)
+- [T11-01 서버 세션 로그인 전환 (JWT 삭제, 세션은 PostgreSQL)](tasks/T11-01.md)
+- [T11-02 Redis 완전 제거](tasks/T11-02.md)
+- [T11-03 어느 PC 에서 받아도 바로 실행 (실행 구성 공유)](tasks/T11-03.md)
 
 ## 테스트 실행 기록 (HTML)
 - [테스트 실행 기록 목록](test-reports/README.md) — task 별로 실제 실행한 테스트 결과를 브라우저로 확인

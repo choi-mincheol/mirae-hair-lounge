@@ -10,7 +10,7 @@
 | JDK | ✅ Amazon Corretto 25.0.5 설치됨 | - |
 | Gradle | ❌ 미설치 | **설치 불필요** — 프로젝트에 Gradle Wrapper(`./gradlew`) 포함 예정 |
 | PostgreSQL | ❌ 미설치 | **개발 단계에서는 설치 불필요** (2026-12-01 결정) — IntelliJ `MiraeApplication` 실행 / `./gradlew bootRun` 시 앱이 개발용 embedded PostgreSQL 18 을 함께 띄움. 운영 PC 설치는 T08-03 (아래 2.1 참고) |
-| Redis | ✅ 8.12.0 설치 (2026-12-01) | `brew services` 자동 실행, 루프백 바인딩, `requirepass` 설정 완료 (아래 2.2, `09-redis-guide.md`) |
+| Redis | (2026-12-01 설치했음) | **필요 없음** — T11-02(2026-12-16)에서 삭제. 개발 PC 에 설치된 Redis 는 `brew services stop redis` 로 꺼도 되고, 지우려면 `brew uninstall redis` |
 | Docker | ❌ 미설치 | 사용하지 않는 구성으로 설계 (테스트는 embedded-postgres 권장) |
 | Homebrew | ✅ 5.1.5 | 설치 도구로 사용 |
 | Git | ✅ 2.53.0 | ⚠️ 전역 user.email 이 회사 메일로 설정됨 → 저장소 로컬 설정 권장(3장) |
@@ -23,9 +23,8 @@
 [운영 PC]
  ├─ mirae-erp.jar  (Spring Boot, 127.0.0.1:8080)  ← 로그인 시 자동 실행(launchd)
  ├─ PostgreSQL 18  (127.0.0.1:5432, DB: mirae, 계정: mirae_owner / mirae_app)
- ├─ Redis 8        (127.0.0.1:6379, requirepass)
  ├─ ~/.mirae/
- │   ├─ mirae.env           ← 비밀 값 (권한 600, 저장소 밖)
+ │   ├─ mirae.env           ← 운영 DB 접속 비밀 값 (권한 600, 저장소 밖)
  │   ├─ logs/               ← 앱 로그 (롤링 30일)
  │   └─ backup/             ← DB 백업 (암호화, 30일 보관)
  └─ 외부 백업 위치 (USB 외장디스크 또는 개인 클라우드 폴더)
@@ -72,14 +71,8 @@ cd /opt/homebrew/var/postgresql@18 && sed -i.bak 's/trust$/scram-sha-256/' pg_hb
 brew services restart postgresql@18
 ```
 
-### 2.2 Redis (개발 PC 설치 완료 2026-12-01 — 상세 설명은 `09-redis-guide.md`)
-```bash
-brew install redis
-# 비밀번호 설정: /opt/homebrew/etc/redis.conf 에서
-#   bind 127.0.0.1 -::1
-#   requirepass <강력한 비밀번호>
-brew services start redis
-```
+### 2.2 Redis — 필요 없음 (T11-02, 2026-12-16)
+- 로그인 세션은 PostgreSQL(`spring_session`)에 저장한다. 이전 설치 안내는 Git 이력에 있다
 
 ### 2.3 비밀 값 파일 (저장소 밖)
 ```bash
@@ -90,21 +83,18 @@ MIRAE_DB_USERNAME=mirae_app
 MIRAE_FLYWAY_USERNAME=mirae_owner
 MIRAE_FLYWAY_PASSWORD=여기에_owner_비밀번호
 MIRAE_DB_PASSWORD=여기에_DB_비밀번호
-MIRAE_REDIS_PASSWORD=여기에_Redis_비밀번호
-MIRAE_JWT_SECRET=여기에_openssl_rand_-base64_48_결과
 # 초기 관리자 (관리자가 없을 때만 1회 사용 — 계정이 만들어지면 아래 두 줄을 지운다, T01-07)
 MIRAE_INIT_ADMIN_LOGIN_ID=admin
 MIRAE_INIT_ADMIN_PASSWORD=여기에_임시_비밀번호
 MIRAE_INIT_ADMIN_NAME=최대표
 EOF
 chmod 600 ~/.mirae/mirae.env
-# JWT 시크릿 생성: openssl rand -base64 48
 ```
 - **이 파일에는 비밀 값만** 둔다. 거래명세서의 회사 정보(상호·사업자번호·대표자·주소·전화)는 공개 사업자 정보라 `application.yml` 의 `mirae.company.*` 에 평문으로 둔다 (T06-05 보완, 2026-12-08 사용자 결정 — 어느 PC 에서든 그대로 동작). 지금 값은 임의 값(홍길동 등)이므로 실제 값으로 바꾼 뒤 다시 빌드한다
 - 이 파일은 **암호화되어 있지 않다** — 저장소 밖에 두고 본인만 읽게(권한 600) 해서 지킨다. 잃어버리면 복구할 수 없으니 비밀번호 관리자 등에 따로 보관한다
 - **개발(local)**: 앱이 이 파일을 직접 읽는다(`spring.config.import`, T00-05). IntelliJ 실행 구성·터미널에 환경변수를 넣을 필요가 없다.
-  - 현재 개발 PC 에는 `MIRAE_REDIS_PASSWORD`, `MIRAE_JWT_SECRET`(T01-02, 384bit) 가 들어 있다. (임시 개발 로그인 `MIRAE_DEV_LOGIN_PASSWORD` 는 T01-04 에서 제거 — 로그인은 DB 계정으로만) DB 는 embedded 개발 DB 라 비밀번호 불필요
-  - `MIRAE_JWT_SECRET` 이 없거나 Base64 256bit 미만이면 **앱이 기동되지 않는다** (원인·생성 방법이 오류 메시지에 나옴). 시크릿이 노출되면 새로 만들어 교체한다 → 기존 로그인 토큰은 모두 무효가 된다
+  - 개발에는 **필수 값이 없다** — 파일이 없어도 기동한다 (T11-02). DB 는 embedded 개발 DB 라 비밀번호 불필요. 쓰는 경우는 초기 관리자 정도
+  - 예전에 넣었던 `MIRAE_REDIS_PASSWORD`·`MIRAE_JWT_SECRET` 은 이제 읽지 않는다 (T11-01·02) — 지워도 된다
   - properties 형식으로 읽으므로 값에 역슬래시(`\`)를 쓰지 않는다 (`openssl rand -hex 32` 권장)
   - 파일은 **UTF-8** 로 저장한다. 앱은 `[encoding=utf-8]` 로 읽으므로 한글 값(관리자 이름 등)도 그대로 들어간다 (T01-07 보완 — 이전에는 한글이 깨졌음)
 - **초기 관리자 (T01-07)**: 관리자가 한 명도 없을 때 `MIRAE_INIT_ADMIN_LOGIN_ID`·`MIRAE_INIT_ADMIN_PASSWORD` 로 기동 시 1회 생성된다.
@@ -112,7 +102,7 @@ chmod 600 ~/.mirae/mirae.env
   - 규칙에 어긋나면 **앱이 기동되지 않고** 콘솔에 이유가 나온다. 첫 로그인 때 비밀번호를 바꾸게 된다
   - 콘솔에 `초기 관리자 계정을 만들었습니다` 가 나오면 **mirae.env 에서 `MIRAE_INIT_ADMIN_PASSWORD` 줄을 지운다** (비밀번호가 파일에 남지 않게)
 - **운영(prod)**: 실행 스크립트가 `set -a; source ~/.mirae/mirae.env; set +a` 로 환경변수에 넣은 뒤 실행 (T08-03)
-- **빌드 시 Redis 필요**: `./gradlew build` 의 Redis 통합 테스트가 로컬 Redis(15번 DB)를 사용한다. 꺼져 있으면 테스트 실패 → macOS `brew services start redis` / Windows [10-dev-environment.md](10-dev-environment.md) 2.3
+- **빌드에 외부 서버 불필요**: 테스트 DB 는 embedded PostgreSQL 이 자동으로 뜬다 (Redis 는 T11-02 에서 삭제)
 
 ---
 
@@ -148,7 +138,7 @@ git config user.email "본인 GitHub 이메일 (또는 GitHub noreply 주소)"
 ### 운영 PC 보안 체크
 - [ ] FileVault(디스크 암호화) 켜기
 - [ ] 화면 잠금 5분, OS 계정 비밀번호
-- [ ] macOS 방화벽 켜기 (앱/DB/Redis는 127.0.0.1 바인딩)
+- [ ] macOS 방화벽 켜기 (앱/DB 는 127.0.0.1 바인딩)
 - [ ] 잠자기 설정: 업무 시간 중 잠자기 방지(전원 연결 시)
 - [ ] UPS 또는 노트북 배터리 (정전 시 DB 손상 방지)
 
@@ -162,7 +152,6 @@ git config user.email "본인 GitHub 이메일 (또는 GitHub noreply 주소)"
 |---|---|
 | JDK | Amazon Corretto 25 MSI 설치 |
 | PostgreSQL | EDB 공식 설치 프로그램 (서비스 자동 등록) |
-| Redis | 공식 Windows 빌드가 없음 → **Memurai**(Redis 호환) 또는 WSL2 Ubuntu에 Redis 설치 |
 | 자동 실행 | WinSW 로 jar 를 Windows 서비스 등록 |
 | 백업 | 작업 스케줄러 + `pg_dump` 배치 파일 |
 | 디스크 암호화 | BitLocker |

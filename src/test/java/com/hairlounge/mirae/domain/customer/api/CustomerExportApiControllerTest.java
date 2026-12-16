@@ -3,8 +3,7 @@ package com.hairlounge.mirae.domain.customer.api;
 import com.hairlounge.mirae.domain.customer.domain.CustomerStatus;
 import com.hairlounge.mirae.domain.customer.dto.CustomerExportRequest;
 import com.hairlounge.mirae.domain.customer.service.CustomerExportService;
-import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
-import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
+import com.hairlounge.mirae.domain.auth.service.LoginSessionManager;
 import com.hairlounge.mirae.domain.user.domain.UserRole;
 import com.hairlounge.mirae.global.common.CsvFile;
 import com.hairlounge.mirae.global.common.DownloadReason;
@@ -23,7 +22,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
@@ -45,7 +43,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 400(사유·지역 30자), CSRF 403·401. (T09-04b)
  */
 @WebMvcTest(CustomerExportApiController.class)
-@Import({SecurityConfig.class, AuthConfig.class, AuthCookieWriter.class})
+@Import({SecurityConfig.class, AuthConfig.class})
 class CustomerExportApiControllerTest {
 
     private static final String URL = "/api/v1/customer-exports";
@@ -58,7 +56,7 @@ class CustomerExportApiControllerTest {
     @MockitoBean
     private CustomerExportService exportService;
     @MockitoBean
-    private AuthSessionService authSessionService;
+    private LoginSessionManager loginSessionManager;
 
     @Test
     @DisplayName("일반 사용자 200 — 본문을 요청 record 로, text/csv·파일 이름·X-Row-Count·본문 그대로")
@@ -94,7 +92,7 @@ class CustomerExportApiControllerTest {
     }
 
     private static UsernamePasswordAuthenticationToken as(UserRole role) {
-        LoginUser user = new LoginUser(1L, "테스트", role, "sid", "jti", Instant.now().plusSeconds(600));
+        LoginUser user = new LoginUser(1L, "테스트", role);
         return UsernamePasswordAuthenticationToken.authenticated(user, null, user.authorities());
     }
 }

@@ -8,7 +8,7 @@
 |---|---|
 | [Spring Boot 4 · 설정](spring-boot.md) | S-001 ~ S-007 |
 | [MyBatis · PostgreSQL](mybatis-postgres.md) | S-010 ~ S-019, S-043 |
-| [Spring Security · 인증 · CSRF · 웹](security-web.md) | S-020 ~ S-029, S-042 |
+| [Spring Security · 인증 · CSRF · 웹](security-web.md) | S-020 ~ S-029, S-042, S-045, S-046 |
 | [트랜잭션 · 업무 로직](transaction.md) | S-030 ~ S-032 |
 | [테스트 작성](testing.md) | S-033 ~ S-041, S-044 |
 | [Thymeleaf · JS · CSP](thymeleaf-js.md) | S-050 ~ S-053 |
@@ -51,6 +51,8 @@
 - S-028 JWT 디코더 검증기를 바꿨더니 만료 검사가 빠짐
 - S-029 Spring Security 6+ 에서 쿠키 값을 그대로 헤더에 보냈더니 CSRF 실패
 - S-042 권한 없는 사용자가 403 대신 400(입력 검증 오류)을 받는다 (`@PreAuthorize` 만 있는 변경 API)
+- S-045 세션 쿠키 이름·HttpOnly·SameSite 설정(`server.servlet.session.cookie.*`)이 MockMvc 테스트에서 적용되지 않는다 (Spring Session)
+- S-046 조작한 세션 쿠키 하나로 500 오류 (Spring Session JDBC + PostgreSQL, `invalid byte sequence for encoding "UTF8": 0x00`)
 
 **[트랜잭션 · 업무 로직](transaction.md)**
 - S-030 실패 횟수·실패 기록이 저장되지 않는다

@@ -1,7 +1,6 @@
 package com.hairlounge.mirae.domain.system.web;
 
-import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
-import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
+import com.hairlounge.mirae.domain.auth.service.LoginSessionManager;
 import com.hairlounge.mirae.global.audit.AuditAction;
 import com.hairlounge.mirae.global.audit.AuditTargetType;
 import com.hairlounge.mirae.global.config.AuthConfig;
@@ -32,11 +31,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * {@link SystemPageController} 테스트 — 감사 로그 화면 골격·권한·메뉴, 선택지 ↔ enum 일치. (T08-02)
  */
 @WebMvcTest(SystemPageController.class)
-@Import({SecurityConfig.class, AuthConfig.class, AuthCookieWriter.class})
+@Import({SecurityConfig.class, AuthConfig.class})
 class SystemPageControllerTest {
 
     @MockitoBean
-    private AuthSessionService authSessionService;
+    private LoginSessionManager loginSessionManager;
 
     @Autowired
     private MockMvc mockMvc;
@@ -95,18 +94,19 @@ class SystemPageControllerTest {
 
     @Test
     @WithMockUser(roles = "ADMIN")
-    @DisplayName("접속 기록(관리자): 200 + 토큰 재사용 경고(숨김)·반복 실패 표·검색(기간·아이디·이벤트·IP)·목록·페이지, 스크립트 순서, 메뉴 '접속 기록' 활성, 수정·삭제 버튼 없음")
+    @DisplayName("접속 기록(관리자): 200 + 반복 실패 표·검색(기간·아이디·이벤트·IP)·목록·페이지, 스크립트 순서, 메뉴 '접속 기록' 활성, 수정·삭제 버튼 없음")
     void adminSeesLoginHistoryPage() throws Exception {
         mockMvc.perform(get("/admin/login-histories"))
                 .andExpect(status().isOk())
                 .andExpect(view().name("system/login-histories"))
                 .andExpect(content().string(allOf(
                         containsString("<title>접속 기록 - 미래미용마트 ERP</title>"),
-                        matchesPattern("(?s).*<div id=\"token-reuse-warning\"[^>]*role=\"alert\"[^>]*hidden>.*"),
+                        // 토큰 재사용 경고는 세션 방식(T11-01)에서 없어졌다
+                        not(containsString("token-reuse")),
                         containsString("id=\"repeated-rows\""),
                         containsString("id=\"login-search\""),
-                        // 순서: 경고(급한 알림) → 검색 줄 → 반복 실패 카드 → 목록 — 다른 화면과 같게 검색 줄이 머리말 바로 아래 (2026-12-11 사용자 지시)
-                        matchesPattern("(?s).*id=\"token-reuse-warning\".*id=\"login-search\".*id=\"repeated-rows\".*id=\"login-rows\".*"),
+                        // 순서: 검색 줄 → 반복 실패 카드 → 목록 — 다른 화면과 같게 검색 줄이 머리말 바로 아래 (2026-12-11 사용자 지시)
+                        matchesPattern("(?s).*id=\"login-search\".*id=\"repeated-rows\".*id=\"login-rows\".*"),
                         containsString("id=\"search-from\""),
                         containsString("id=\"search-login-id\""),
                         containsString("id=\"search-event\""),

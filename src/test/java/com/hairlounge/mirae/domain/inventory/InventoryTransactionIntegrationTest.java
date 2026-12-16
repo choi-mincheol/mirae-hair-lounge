@@ -1,6 +1,5 @@
 package com.hairlounge.mirae.domain.inventory;
 
-import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
 import com.hairlounge.mirae.domain.inventory.domain.InventoryReasonCode;
 import com.hairlounge.mirae.domain.inventory.domain.InventoryTxnType;
 import com.hairlounge.mirae.domain.inventory.dto.InventoryTransactionRequest;
@@ -10,18 +9,16 @@ import com.hairlounge.mirae.domain.user.mapper.UserInsertParam;
 import com.hairlounge.mirae.domain.user.mapper.UserMapper;
 import com.hairlounge.mirae.global.error.BusinessException;
 import com.hairlounge.mirae.global.error.ErrorCode;
-import com.hairlounge.mirae.global.security.jwt.JwtProvider;
 import com.hairlounge.mirae.support.db.UseEmbeddedPostgres;
+import com.hairlounge.mirae.support.auth.TestSessions;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -43,6 +40,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 
+import static com.hairlounge.mirae.support.auth.TestSessions.cookies;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -57,11 +55,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 입고·조정 통합 테스트 — 실제 로그인·DB 로 입고/조정 등록, 권한, 재고 부족, 삭제 연동, <b>동시 입고·감소</b> (T05-02, M06 시나리오 1~5),
  * 이력 조회 — 등록 응답의 Location 따라가기, 목록 최신순·기간·삭제 옵션 이력 (T05-03).
  *
- * <p>실제 앱 + embedded PostgreSQL + 로컬 Redis(15번 DB). 재고 이력은 앱 계정이 지울 수 없으므로(V5),
+ * <p>실제 앱 + embedded PostgreSQL. 재고 이력은 앱 계정이 지울 수 없으므로(V5),
  * 이력이 걸린 상품·옵션도 지울 수 없다(FK) → 테스트마다 <b>전용 카테고리·고유 코드</b>로 격리하고 DB 데이터는 남긴다
- * (빌드마다 새로 뜨는 embedded DB 라 빌드가 끝나면 사라진다). Redis 키만 지운다.</p>
+ * (빌드마다 새로 뜨는 embedded DB 라 빌드가 끝나면 사라진다).</p>
  */
-@SpringBootTest(properties = {"spring.data.redis.database=15", "mirae.auth.rate-limit-delay=0s"})
+@SpringBootTest(properties = {"mirae.auth.rate-limit-delay=0s"})
 @AutoConfigureMockMvc
 @UseEmbeddedPostgres
 class InventoryTransactionIntegrationTest {
@@ -76,15 +74,10 @@ class InventoryTransactionIntegrationTest {
     @Autowired
     private PasswordEncoder passwordEncoder;
     @Autowired
-    private JwtProvider jwtProvider;
-    @Autowired
-    private StringRedisTemplate redis;
-    @Autowired
     private JdbcTemplate jdbc;
     @Autowired
     private InventoryCommandService commandService;
 
-    private final List<String> redisKeys = new ArrayList<>();
     private long adminId;
     private long userId;
     private Cookie[] admin;
@@ -99,11 +92,6 @@ class InventoryTransactionIntegrationTest {
         user = cookies(login(userId));
         categoryId = jdbc.queryForObject("INSERT INTO product_category (category_code, category_name, sort_order) "
                 + "VALUES (?, ?, 0) RETURNING category_id", Long.class, randomCategoryCode(), "입고조정통합" + UUID.randomUUID());
-    }
-
-    @AfterEach
-    void cleanUp() {
-        redis.delete(redisKeys);
     }
 
     @Test
@@ -379,29 +367,13 @@ class InventoryTransactionIntegrationTest {
         String loginId = "it" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
         UserInsertParam param = new UserInsertParam(loginId, passwordEncoder.encode(PASSWORD), "입고테스트", role, false, null, null);
         userMapper.insert(param);
-        redisKeys.add("auth:user-sessions:" + param.getUserId());
         return param.getUserId();
     }
 
     private ResultActions login(long id) throws Exception {
         String loginId = jdbc.queryForObject("SELECT login_id FROM app_user WHERE user_id = ?", String.class, id);
-        String ip = "it-" + UUID.randomUUID();
-        redisKeys.add("auth:login-rate:" + ip);
-        ResultActions result = mockMvc.perform(post("/api/v1/auth/sessions").with(csrf()).with(r -> {
-                    r.setRemoteAddr(ip);
-                    return r;
-                })
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"loginId\":\"" + loginId + "\",\"password\":\"" + PASSWORD + "\"}"))
+        return TestSessions.login(mockMvc, loginId, PASSWORD)
                 .andExpect(status().isCreated());
-        Cookie at = result.andReturn().getResponse().getCookie(AuthCookieWriter.ACCESS_TOKEN_COOKIE);
-        redisKeys.add("auth:session:" + jwtProvider.parse(at.getValue()).sessionId());
-        return result;
     }
 
-    private static Cookie[] cookies(ResultActions login) {
-        MvcResult r = login.andReturn();
-        return new Cookie[]{r.getResponse().getCookie(AuthCookieWriter.ACCESS_TOKEN_COOKIE),
-                r.getResponse().getCookie(AuthCookieWriter.REFRESH_TOKEN_COOKIE)};
-    }
 }

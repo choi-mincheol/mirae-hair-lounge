@@ -1,0 +1,20 @@
+<!--
+  IntelliJ 공유 실행 구성 — 미래미용마트 ERP 개발 서버 (T11-03)
+  - 저장소를 받아 IntelliJ 로 열면 실행 목록에 "MiraeApplication (local)" 이 자동으로 생긴다 (맥·윈도우 공통).
+  - 일반 Application 형식이라 IntelliJ Community·Ultimate 모두 동작한다.
+  - 프로파일은 지정하지 않는다 → application.yml 의 기본값 local (개발 DB embedded PostgreSQL 자동 기동).
+  - 환경변수·비밀 값을 넣지 않는다 (필수 비밀 값 없음 — 개인 설정은 ~/.mirae/mirae.env, RunConfigurationTest 가 검사).
+  - stdout/stderr UTF-8: 윈도우 콘솔에서 한글 로그가 깨지지 않게.
+  - 종료는 Stop 한 번 (연타하면 개발 DB 프로세스가 남는다).
+-->
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="MiraeApplication (local)" type="Application" factoryName="Application">
+    <option name="MAIN_CLASS_NAME" value="com.hairlounge.mirae.MiraeApplication" />
+    <module name="mirae-erp.main" />
+    <option name="VM_PARAMETERS" value="-Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8" />
+    <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$" />
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>

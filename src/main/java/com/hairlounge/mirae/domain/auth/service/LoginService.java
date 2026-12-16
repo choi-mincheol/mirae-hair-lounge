@@ -8,7 +8,7 @@ import com.hairlounge.mirae.domain.user.domain.UserStatus;
 import com.hairlounge.mirae.domain.user.mapper.UserMapper;
 import com.hairlounge.mirae.global.error.BusinessException;
 import com.hairlounge.mirae.global.error.ErrorCode;
-import com.hairlounge.mirae.global.security.jwt.JwtProvider;
+import com.hairlounge.mirae.global.security.LoginUser;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -17,8 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.OffsetDateTime;
-import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * 로그인 처리. (T01-03 — F-AUTH-01 로그인, F-AUTH-02 실패 잠금, ISMS A-4·A-5·W-11)
@@ -30,7 +30,8 @@ import java.util.Optional;
  *   <li>비활성(DISABLED) — {@code LOGIN_FAILED} (아이디 없음과 같은 응답)</li>
  *   <li>잠김(LOCKED) — 잠금 시간이 남았으면 {@code ACCOUNT_LOCKED}, 지났으면 잠금을 풀고 계속</li>
  *   <li>비밀번호 불일치 — 실패 횟수 +1, 5회째면 30분 잠금 후 {@code ACCOUNT_LOCKED}, 아니면 {@code LOGIN_FAILED}</li>
- *   <li>성공 — 실패 횟수 초기화·최근 로그인 시각 → Redis 세션 생성 → Access Token 발급</li>
+ *   <li>성공 — 실패 횟수 초기화·최근 로그인 시각 → 로그인 사용자({@link LoginUser}) 반환.
+ *       세션 생성은 컨트롤러가 {@link LoginSessionManager#start} 로 한다 (요청·응답이 필요해서, T11-01)</li>
  * </ol>
  *
  * <p><b>계정 존재 여부를 숨기는 장치 (ISMS A-5)</b></p>
@@ -44,7 +45,7 @@ import java.util.Optional;
  * <p><b>트랜잭션</b>: 실패 횟수·잠금 기록은 예외({@link BusinessException})를 던져도 <b>롤백하지 않는다</b>
  * ({@code noRollbackFor}). 롤백되면 실패가 기록되지 않아 잠금이 영원히 걸리지 않는다.</p>
  *
- * <p><b>로그</b>: 비밀번호·토큰은 남기지 않는다. 아이디는 비밀번호를 잘못 입력한 값일 수 있어 남기지 않고, 사용자 ID 만 남긴다. (ISMS L-4)
+ * <p><b>로그</b>: 비밀번호·세션 ID 는 남기지 않는다. 아이디는 비밀번호를 잘못 입력한 값일 수 있어 남기지 않고, 사용자 ID 만 남긴다. (ISMS L-4)
  * 접속기록(DB login_history) 저장은 T01-08.</p>
  */
 @Service
@@ -55,8 +56,6 @@ public class LoginService {
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
     private final LoginRateLimiter rateLimiter;
-    private final SessionStore sessionStore;
-    private final JwtProvider jwtProvider;
     private final AuthProperties properties;
     private final Clock clock;
     /** 접속기록 저장 (T01-08) */
@@ -66,26 +65,24 @@ public class LoginService {
     private final String dummyPasswordHash;
 
     public LoginService(UserMapper userMapper, PasswordEncoder passwordEncoder, LoginRateLimiter rateLimiter,
-                        SessionStore sessionStore, JwtProvider jwtProvider, AuthProperties properties, Clock clock,
-                        LoginHistoryRecorder historyRecorder) {
+                        AuthProperties properties, Clock clock, LoginHistoryRecorder historyRecorder) {
         this.userMapper = userMapper;
         this.passwordEncoder = passwordEncoder;
         this.rateLimiter = rateLimiter;
-        this.sessionStore = sessionStore;
-        this.jwtProvider = jwtProvider;
         this.properties = properties;
         this.clock = clock;
         this.historyRecorder = historyRecorder;
-        this.dummyPasswordHash = passwordEncoder.encode(SecureTokens.newToken());
+        // 무작위 UUID(내부적으로 SecureRandom) — 누구도 알 수 없는 값의 해시라 어떤 입력과도 일치하지 않는다
+        this.dummyPasswordHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
     /**
      * 로그인한다.
      *
      * @param request   아이디·비밀번호
-     * @param clientIp  접속 IP (요청 제한·세션 기록)
-     * @param userAgent 브라우저 정보 (세션 기록)
-     * @return 응답 본문과 쿠키로 내려줄 토큰
+     * @param clientIp  접속 IP (요청 제한·접속기록)
+     * @param userAgent 브라우저 정보 (접속기록)
+     * @return 응답 본문과 세션에 저장할 로그인 사용자
      * @throws BusinessException {@code LOGIN_FAILED}(401) 또는 {@code ACCOUNT_LOCKED}(401)
      */
     @Transactional(noRollbackFor = BusinessException.class)
@@ -128,21 +125,11 @@ public class LoginService {
         }
 
         userMapper.recordLoginSuccess(user.userId(), now);
-        String sessionId = SecureTokens.newToken();
-        String refreshToken = SecureTokens.newRefreshToken(sessionId);
-        List<String> evicted = sessionStore.create(new LoginSession(sessionId, user.userId(), user.role(), user.userName(),
-                SecureTokens.sha256(refreshToken), now.toInstant(), clientIp, userAgent, user.mustChangePassword()));
-        if (!evicted.isEmpty()) {
-            log.info("동시 로그인 한도 초과로 이전 세션 {}개 종료: userId={}", evicted.size(), user.userId());
-        }
-        String accessToken = jwtProvider.createAccessToken(user.userId(), user.role(), sessionId, user.userName(),
-                user.mustChangePassword());
-
         historyRecorder.loginSuccess(user.userId(), user.loginId(), client);
         log.info("로그인 성공: userId={}", user.userId());
         return new LoginResult(
                 new LoginResponse(user.userId(), user.userName(), user.role(), user.mustChangePassword()),
-                accessToken, refreshToken);
+                new LoginUser(user.userId(), user.userName(), user.role(), user.mustChangePassword()));
     }
 
     /** 잠금 시간이 남아 있는지. 해제 시각이 없는 잠금은 계속 잠긴 것으로 본다 (안전한 쪽) */

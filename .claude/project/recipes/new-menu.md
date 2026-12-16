@@ -33,7 +33,6 @@
 - [ ] 사용 설명서(`templates/help/index.html`)에 새 메뉴 절·목차·핵심어 / 바뀐 버튼·규칙 반영 (`HelpCoverageTest` 는 절이 있는지만 본다 — 내용이 맞는지는 스스로 확인)
 - [ ] 화면 JS·배치를 바꿨으면 테스트가 그린 실제 HTML 로 헤드리스 크롬에서 동작·위치 확인 (가짜 DOM·임시 문구만으로 끝내지 않기 — P-010)
 - [ ] 일부러 고장 내기로 핵심 테스트가 실패하는지 확인 → 원복 → **전체 clean build** → `testRecord`
-- [ ] 테스트 후 Redis 15번 DB 남은 키 0개
 - [ ] 지침 갱신 필요 여부 확인 (`.claude/harness/maintenance.md` 의 갱신 규칙)
 
 ---

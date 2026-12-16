@@ -1,7 +1,6 @@
 package com.hairlounge.mirae.domain.inventory.web;
 
-import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
-import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
+import com.hairlounge.mirae.domain.auth.service.LoginSessionManager;
 import com.hairlounge.mirae.global.config.AuthConfig;
 import com.hairlounge.mirae.global.config.SecurityConfig;
 import org.junit.jupiter.api.DisplayName;
@@ -26,7 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * {@link InventoryPageController} 테스트 — 재고 현황·이력 화면 골격, 역할별 차이(조정 대화상자·재고 금액은 관리자만), 메뉴 활성. (T05-04)
  */
 @WebMvcTest(InventoryPageController.class)
-@Import({SecurityConfig.class, AuthConfig.class, AuthCookieWriter.class})
+@Import({SecurityConfig.class, AuthConfig.class})
 class InventoryPageControllerTest {
 
     /** 사이드바 '재고 관리' 링크가 활성(is-active, aria-current) — 속성 순서와 관계없이 확인 (S-039) */
@@ -34,7 +33,7 @@ class InventoryPageControllerTest {
             "(?s).*<a(?=[^>]*is-active)(?=[^>]*aria-current=\"page\")[^>]*href=\"/inventories\"[^>]*>\\s*재고 관리\\s*</a>.*";
 
     @MockitoBean
-    private AuthSessionService authSessionService;
+    private LoginSessionManager loginSessionManager;
 
     @Autowired
     private MockMvc mockMvc;

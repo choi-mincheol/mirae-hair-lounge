@@ -1,21 +1,18 @@
 package com.hairlounge.mirae.domain.user;
 
 import org.springframework.jdbc.core.JdbcTemplate;
-import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
 import com.hairlounge.mirae.domain.user.domain.UserRole;
 import com.hairlounge.mirae.domain.user.mapper.UserInsertParam;
 import com.hairlounge.mirae.domain.user.mapper.UserMapper;
-import com.hairlounge.mirae.global.security.jwt.JwtProvider;
 import com.hairlounge.mirae.support.db.UseEmbeddedPostgres;
+import com.hairlounge.mirae.support.auth.TestSessions;
 import jakarta.servlet.http.Cookie;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
@@ -23,10 +20,10 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import com.jayway.jsonpath.JsonPath;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import static com.hairlounge.mirae.support.auth.TestSessions.cookies;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -40,10 +37,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 사용자 관리 통합 테스트 — 실제 로그인한 관리자가 등록·잠금 해제·비밀번호 초기화·역할 변경을 하고,
  * 그 결과가 대상의 로그인·세션에 반영되는지. (T02-02, docs/menus/M02-user.md 시나리오 2·4·5)
  *
- * <p>실제 앱 + embedded PostgreSQL + 로컬 Redis(15번 DB), BCrypt 실제 인코더.
+ * <p>실제 앱 + embedded PostgreSQL, BCrypt 실제 인코더.
  * "마지막 관리자" 규칙은 같은 DB 를 쓰는 다른 테스트의 관리자 계정 수에 따라 결과가 달라지므로 단위 테스트(UserCommandServiceTest)에서 검증한다.</p>
  */
-@SpringBootTest(properties = {"spring.data.redis.database=15", "mirae.auth.rate-limit-delay=0s"})
+@SpringBootTest(properties = {"mirae.auth.rate-limit-delay=0s"})
 @AutoConfigureMockMvc
 @UseEmbeddedPostgres
 class UserAdminIntegrationTest {
@@ -57,13 +54,8 @@ class UserAdminIntegrationTest {
     @Autowired
     private PasswordEncoder passwordEncoder;
     @Autowired
-    private JwtProvider jwtProvider;
-    @Autowired
-    private StringRedisTemplate redis;
-    @Autowired
     private JdbcTemplate jdbc;
 
-    private final List<String> redisKeys = new ArrayList<>();
     private long adminId;
     private Cookie[] admin;
 
@@ -72,11 +64,6 @@ class UserAdminIntegrationTest {
         String loginId = createUser(UserRole.ADMIN);
         adminId = userMapper.findByLoginId(loginId).orElseThrow().userId();
         admin = cookies(login(loginId, PASSWORD).andExpect(status().isCreated()));
-    }
-
-    @AfterEach
-    void cleanUp() {
-        redis.delete(redisKeys);
     }
 
     @Test
@@ -91,7 +78,6 @@ class UserAdminIntegrationTest {
         String body = created.getResponse().getContentAsString();
         String temporaryPassword = JsonPath.read(body, "$.temporaryPassword");
         long newId = ((Number) JsonPath.read(body, "$.userId")).longValue();
-        redisKeys.add("auth:user-sessions:" + newId);
 
         login(loginId, temporaryPassword).andExpect(status().isCreated()).andExpect(jsonPath("$.mustChangePassword").value(true));
         assertThat(userMapper.findById(newId).orElseThrow().createdBy()).isEqualTo(adminId);
@@ -146,7 +132,7 @@ class UserAdminIntegrationTest {
     }
 
     @Test
-    @DisplayName("역할 변경: 대상의 기존 토큰은 401, 다시 로그인하면 새 역할로 관리자 API 사용 가능")
+    @DisplayName("역할 변경: 대상의 기존 세션은 401, 다시 로그인하면 새 역할로 관리자 API 사용 가능")
     void roleChangeRequiresRelogin() throws Exception {
         String loginId = createUser(UserRole.USER);
         long userId = userMapper.findByLoginId(loginId).orElseThrow().userId();
@@ -215,29 +201,11 @@ class UserAdminIntegrationTest {
         String loginId = "ua" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
         UserInsertParam param = new UserInsertParam(loginId, passwordEncoder.encode(PASSWORD), "관리테스트", role, false, null, null);
         userMapper.insert(param);
-        redisKeys.add("auth:user-sessions:" + param.getUserId());
         return loginId;
     }
 
     private ResultActions login(String loginId, String password) throws Exception {
-        String ip = "ua-" + UUID.randomUUID();
-        redisKeys.add("auth:login-rate:" + ip);
-        ResultActions result = mockMvc.perform(post("/api/v1/auth/sessions").with(csrf()).with(r -> {
-                    r.setRemoteAddr(ip);
-                    return r;
-                })
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"loginId\":\"" + loginId + "\",\"password\":\"" + password + "\"}"));
-        Cookie at = result.andReturn().getResponse().getCookie(AuthCookieWriter.ACCESS_TOKEN_COOKIE);
-        if (at != null) {
-            redisKeys.add("auth:session:" + jwtProvider.parse(at.getValue()).sessionId());
-        }
-        return result;
+        return TestSessions.login(mockMvc, loginId, password);
     }
 
-    private static Cookie[] cookies(ResultActions login) {
-        MvcResult r = login.andReturn();
-        return new Cookie[]{r.getResponse().getCookie(AuthCookieWriter.ACCESS_TOKEN_COOKIE),
-                r.getResponse().getCookie(AuthCookieWriter.REFRESH_TOKEN_COOKIE)};
-    }
 }

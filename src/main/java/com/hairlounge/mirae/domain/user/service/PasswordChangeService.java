@@ -1,6 +1,6 @@
 package com.hairlounge.mirae.domain.user.service;
 
-import com.hairlounge.mirae.domain.auth.service.SessionStore;
+import com.hairlounge.mirae.domain.auth.service.LoginSessionManager;
 import com.hairlounge.mirae.domain.user.domain.AppUser;
 import com.hairlounge.mirae.domain.user.dto.MeResponse;
 import com.hairlounge.mirae.domain.user.dto.PasswordChangeRequest;
@@ -39,7 +39,8 @@ import java.util.List;
  * </ol>
  *
  * <p><b>변경 후 처리</b>: 새 해시 저장(변경 시각 갱신·변경 강제 해제) → 이전 해시를 이력에 보관(최근 2개만 유지)
- * → <b>지금 쓰는 세션을 뺀 다른 세션 모두 종료</b>(유출된 비밀번호로 로그인한 상대를 즉시 쫓아냄) → 현재 세션의 변경 강제 표시 해제.</p>
+ * → <b>지금 쓰는 세션을 뺀 다른 세션 모두 종료</b>(유출된 비밀번호로 로그인한 상대를 즉시 쫓아냄).
+ * 현재 세션의 변경 강제 표시 해제는 요청·응답이 필요해 컨트롤러가 한다 ({@code LoginSessionManager#updateCurrentUser}).</p>
  *
  * <p>비밀번호·해시는 로그에 남기지 않는다. (ISMS L-4)</p>
  */
@@ -58,18 +59,18 @@ public class PasswordChangeService {
     private final PasswordHistoryMapper passwordHistoryMapper;
     private final PasswordEncoder passwordEncoder;
     private final PasswordPolicy passwordPolicy;
-    private final SessionStore sessionStore;
+    private final LoginSessionManager sessionManager;
     private final AuditLogger auditLogger;
     private final Clock clock;
 
     public PasswordChangeService(UserMapper userMapper, PasswordHistoryMapper passwordHistoryMapper,
                                  PasswordEncoder passwordEncoder, PasswordPolicy passwordPolicy,
-                                 SessionStore sessionStore, AuditLogger auditLogger, Clock clock) {
+                                 LoginSessionManager sessionManager, AuditLogger auditLogger, Clock clock) {
         this.userMapper = userMapper;
         this.passwordHistoryMapper = passwordHistoryMapper;
         this.passwordEncoder = passwordEncoder;
         this.passwordPolicy = passwordPolicy;
-        this.sessionStore = sessionStore;
+        this.sessionManager = sessionManager;
         this.auditLogger = auditLogger;
         this.clock = clock;
     }
@@ -86,10 +87,11 @@ public class PasswordChangeService {
     /**
      * 비밀번호를 바꾼다.
      *
+     * @param currentSessionId 지금 쓰는 세션 ID — 이 세션만 남기고 같은 사용자의 다른 세션을 종료한다 (없으면 null → 전부 종료)
      * @throws BusinessException 400 (규칙 위반·확인 불일치·현재 비밀번호 틀림·재사용)
      */
     @Transactional
-    public void changePassword(LoginUser loginUser, PasswordChangeRequest request) {
+    public void changePassword(LoginUser loginUser, PasswordChangeRequest request, String currentSessionId) {
         AppUser user = findUser(loginUser);
 
         if (!passwordEncoder.matches(request.currentPassword(), user.passwordHash())) {
@@ -114,12 +116,11 @@ public class PasswordChangeService {
         passwordHistoryMapper.insert(user.userId(), user.passwordHash(),
                 user.passwordChangedAt() != null ? user.passwordChangedAt() : now);
         passwordHistoryMapper.deleteOlderThan(user.userId(), HISTORY_SIZE);
-        // 감사 로그 (T08-01): 같은 트랜잭션, 되돌릴 수 없는 세션 종료(Redis)보다 먼저. 비밀번호·해시는 넣지 않는다
+        // 감사 로그 (T08-01): 같은 트랜잭션, 되돌릴 수 없는 세션 종료(세션 저장소는 별도 트랜잭션으로 바로 반영)보다 먼저. 비밀번호·해시는 넣지 않는다
         auditLogger.record(user.userId(), AuditAction.CHANGE_PASSWORD, AuditTargetType.USER, user.userId(),
                 AuditChanges.create().target("loginId", user.loginId()));
 
-        int terminated = sessionStore.deleteAllForUser(user.userId(), loginUser.sessionId());
-        sessionStore.markPasswordChanged(loginUser.sessionId());
+        int terminated = sessionManager.endAllForUser(user.userId(), currentSessionId);
         log.info("비밀번호 변경: userId={}, 종료한 다른 세션 {}개", user.userId(), terminated);
     }
 

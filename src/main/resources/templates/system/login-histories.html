@@ -4,7 +4,7 @@
   - 서버는 골격만 그린다. 조회는 static/js/system/login-histories.js 가 GET /api/v1/login-histories(목록)·/repeated-failures(반복 실패)로
   - 접속기록은 고치거나 지울 수 없다 — 수정·삭제 버튼이 없다 (앱 DB 계정에도 권한 없음, ISMS L-3)
   - 기간 기본값은 최근 30일 (JS 가 채움), 최대 3개월 (서버가 400)
-  - 위쪽: 반복 실패 계정(실패가 잠금 기준 이상) · 토큰 재사용 경고 / 아래쪽: 검색·목록
+  - 순서: 머리말 → 검색 줄 → 반복 실패 계정(실패가 잠금 기준 이상) → 목록
   - 없는 아이디로 시도한 기록의 아이디는 서버가 가려서 보낸다 (비밀번호를 잘못 넣었을 수 있음)
   - 이벤트 선택지는 LoginEventType 과 같아야 한다 (SystemPageControllerTest 가 확인)
 */-->
@@ -18,13 +18,7 @@
     <main class="app-main">
         <div class="page-header">
             <h1 class="page-title">접속 기록</h1>
-            <p class="page-desc">로그인·로그아웃·실패·잠금 기록입니다. 한 달에 한 번 이상 실패가 몰린 계정과 토큰 재사용이 없는지 점검해 주세요. 기록은 고치거나 지울 수 없습니다.</p>
-        </div>
-
-        <!--/* 토큰 재사용(로그인 정보 탈취 의심) — 조회 기간 안에 1건이라도 있으면 JS 가 표시 */-->
-        <div id="token-reuse-warning" class="alert alert-danger" role="alert" hidden>
-            <span id="token-reuse-text"></span>
-            <button type="button" class="btn btn-secondary btn-sm" id="token-reuse-filter">해당 기록 보기</button>
+            <p class="page-desc">로그인·로그아웃·실패·잠금 기록입니다. 한 달에 한 번 이상 실패가 몰린 계정이나 모르는 접속이 없는지 점검해 주세요. 기록은 고치거나 지울 수 없습니다.</p>
         </div>
 
         <form id="login-search" class="toolbar card" novalidate>
@@ -49,7 +43,6 @@
                     <option value="LOGIN_FAIL">로그인 실패</option>
                     <option value="ACCOUNT_LOCKED">계정 잠금</option>
                     <option value="LOGOUT">로그아웃</option>
-                    <option value="TOKEN_REUSE">토큰 재사용</option>
                 </select>
             </div>
             <div class="form-field">
@@ -66,7 +59,7 @@
 
         <!--/*
           반복 실패 계정 — 다른 화면과 같은 순서(머리말 → 검색 줄 → 요약 → 표)로 검색 줄 아래 (2026-12-11 사용자 지시).
-          조회 기간(검색 줄의 시작일·종료일)으로 계산하므로 검색 줄 바로 아래가 자연스럽다. 토큰 재사용 경고는 급한 알림이라 맨 위 그대로.
+          조회 기간(검색 줄의 시작일·종료일)으로 계산하므로 검색 줄 바로 아래가 자연스럽다.
         */-->
         <section class="card login-repeated" aria-labelledby="repeated-title">
             <h2 id="repeated-title" class="card-title">반복 실패 계정 <span class="card-title-sub" id="repeated-period"></span></h2>

@@ -3,7 +3,6 @@ package com.hairlounge.mirae.global.security;
 import com.hairlounge.mirae.domain.user.domain.UserRole;
 import com.hairlounge.mirae.domain.user.mapper.UserInsertParam;
 import com.hairlounge.mirae.domain.user.mapper.UserMapper;
-import com.hairlounge.mirae.global.security.jwt.JwtProvider;
 import com.hairlounge.mirae.support.db.UseEmbeddedPostgres;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -11,7 +10,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -45,7 +43,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @UseEmbeddedPostgres
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"spring.data.redis.database=15", "mirae.auth.rate-limit-delay=0s"})
+        // 실제 서버 요청은 모두 127.0.0.1 에서 와 로그인 요청 제한(앱 메모리, IP 당 1분 20회)에 걸리므로 이 테스트에서만 한도를 넉넉히
+        properties = {"mirae.auth.rate-limit-delay=0s", "mirae.auth.rate-limit-per-minute=1000"})
 class CsrfRealServerIntegrationTest {
 
     private static final Pattern META_TOKEN = Pattern.compile("<meta name=\"_csrf\" content=\"([^\"]+)\">");
@@ -57,17 +56,12 @@ class CsrfRealServerIntegrationTest {
     @LocalServerPort
     private int port;
 
-    @Autowired
-    private StringRedisTemplate redis;
-
     private final HttpClient client = HttpClient.newHttpClient();
 
     @Autowired
     private UserMapper userMapper;
     @Autowired
     private PasswordEncoder passwordEncoder;
-    @Autowired
-    private JwtProvider jwtProvider;
     @Autowired
     private JdbcTemplate jdbc;
 
@@ -77,14 +71,8 @@ class CsrfRealServerIntegrationTest {
     /** 거래처 화면 흐름 테스트가 쓴 지역명 (끝나면 그 지역의 거래처를 지운다) */
     private final List<String> customerRegions = new ArrayList<>();
 
-    /** 로그인 흐름 테스트가 만든 Redis 키 (세션·사용자 세션 목록·블랙리스트) */
-    private final List<String> redisKeys = new ArrayList<>();
-
     @AfterEach
     void cleanUp() {
-        // 실제 서버 요청은 127.0.0.1 에서 오므로 이 IP 의 로그인 요청 카운터를 지운다 (15번 DB)
-        redisKeys.add("auth:login-rate:127.0.0.1");
-        redis.delete(redisKeys);
         for (String code : categoryCodes) {
             // 재고 행이 옵션을 가리키므로 먼저 지운다 (T05-01). 재고 이력은 앱 계정이 지울 수 없다 — 이 흐름은 이력을 만들지 않는다
             jdbc.update("DELETE FROM inventory WHERE sku_id IN (SELECT s.sku_id FROM product_sku s JOIN product p ON p.product_id = s.product_id "
@@ -102,7 +90,7 @@ class CsrfRealServerIntegrationTest {
     }
 
     @Test
-    @DisplayName("로그인 화면은 CSRF 토큰을 HttpOnly·SameSite=Strict 쿠키(XSRF-TOKEN)로 주고, 화면 meta 에 토큰·헤더 이름(X-XSRF-TOKEN)을 넣는다. 서버 세션(JSESSIONID)은 없다")
+    @DisplayName("로그인 화면은 CSRF 토큰을 HttpOnly·SameSite=Strict 쿠키(XSRF-TOKEN)로 주고, 화면 meta 에 토큰·헤더 이름(X-XSRF-TOKEN)을 넣는다. 로그인 전에는 세션(MIRAE_SID·JSESSIONID)이 없다")
     void loginPageIssuesCsrfCookieAndMeta() throws Exception {
         HttpResponse<String> page = get("/login");
 
@@ -110,7 +98,7 @@ class CsrfRealServerIntegrationTest {
         List<String> setCookies = page.headers().allValues("Set-Cookie");
         assertThat(setCookies).anySatisfy(cookie -> assertThat(cookie)
                 .startsWith("XSRF-TOKEN=").contains("HttpOnly").contains("SameSite=Strict").contains("Path=/"));
-        assertThat(setCookies).noneMatch(cookie -> cookie.startsWith("JSESSIONID"));
+        assertThat(setCookies).noneMatch(cookie -> cookie.startsWith("JSESSIONID") || cookie.startsWith("MIRAE_SID"));
         assertThat(find(META_HEADER, page.body())).isEqualTo("X-XSRF-TOKEN");
         assertThat(find(META_TOKEN, page.body())).isNotBlank();
     }
@@ -194,6 +182,9 @@ class CsrfRealServerIntegrationTest {
 
         assertThat(logout.statusCode()).isEqualTo(302);
         assertThat(logout.headers().firstValue("Location")).hasValueSatisfying(l -> assertThat(l).endsWith("/login?logout"));
+        // 세션 쿠키는 만료되고(브라우저에서 삭제) 세션도 끝나 다시 401
+        assertThat(browser.cookie("MIRAE_SID")).isNull();
+        assertThat(browser.get("/api/v1/users/me").statusCode()).isEqualTo(401);
     }
 
     @Test
@@ -208,12 +199,13 @@ class CsrfRealServerIntegrationTest {
                 "{\"loginId\":\"" + loginId + "\",\"password\":\"Wrong#pw2026\"}", metaToken);
         assertThat(failed.statusCode()).isEqualTo(401);
         assertThat(browser.cookie("XSRF-TOKEN")).isEqualTo(before);
+        assertThat(browser.cookie("MIRAE_SID")).as("실패한 로그인은 세션을 만들지 않는다 (T11-01)").isNull();
 
         HttpResponse<String> ok = browser.send("POST", "/api/v1/auth/sessions", "application/json",
                 "{\"loginId\":\"" + loginId + "\",\"password\":\"" + PASSWORD + "\"}", metaToken);
         assertThat(ok.statusCode()).isEqualTo(201);
         assertThat(ok.headers().allValues("Set-Cookie")).anySatisfy(c -> assertThat(c).startsWith("XSRF-TOKEN=;"));
-        trackSession(browser);
+        assertThat(browser.cookie("MIRAE_SID")).as("로그인하면 세션 쿠키가 생긴다").isNotNull();
 
         browser.get("/dashboard");
         assertThat(browser.cookie("XSRF-TOKEN")).isNotNull().isNotEqualTo(before);
@@ -238,7 +230,6 @@ class CsrfRealServerIntegrationTest {
         assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
         assertThat(created.headers().firstValue("Cache-Control")).hasValueSatisfying(v -> assertThat(v).contains("no-store"));
         long newId = Long.parseLong(created.headers().firstValue("Location").orElseThrow().replaceAll(".*/", ""));
-        redisKeys.add("auth:user-sessions:" + newId);
 
         HttpResponse<String> reset = browser.send("PUT", "/api/v1/users/" + newId + "/password", "application/json", "", metaToken);
         assertThat(reset.statusCode()).as(reset.body()).isEqualTo(200);
@@ -649,7 +640,7 @@ class CsrfRealServerIntegrationTest {
         HttpResponse<String> login = browser.send("POST", "/api/v1/auth/sessions", "application/json",
                 "{\"loginId\":\"" + loginId + "\",\"password\":\"" + PASSWORD + "\"}", metaToken);
         assertThat(login.statusCode()).as(login.body()).isEqualTo(201);
-        trackSession(browser);
+        assertThat(browser.cookie("MIRAE_SID")).as("로그인하면 세션 쿠키가 생긴다").isNotNull();
         return browser;
     }
 
@@ -662,15 +653,7 @@ class CsrfRealServerIntegrationTest {
         UserInsertParam param = new UserInsertParam(loginId, passwordEncoder.encode(PASSWORD), "CSRF테스트", role,
                 mustChangePassword, null, null);
         userMapper.insert(param);
-        redisKeys.add("auth:user-sessions:" + param.getUserId());
         return loginId;
-    }
-
-    /** 로그인으로 생긴 세션 키와 (로그아웃 시 생길) 블랙리스트 키를 정리 대상에 넣는다 */
-    private void trackSession(Browser browser) {
-        var claims = jwtProvider.parse(browser.cookie("MIRAE_AT"));
-        redisKeys.add("auth:session:" + claims.sessionId());
-        redisKeys.add("auth:blacklist:" + claims.tokenId());
     }
 
     /** 쿠키를 저장·전송하는 브라우저 흉내 (리다이렉트는 따라가지 않음) */

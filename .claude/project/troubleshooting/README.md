@@ -42,21 +42,23 @@
 | S-038 | TS-040 | T02-01, T00-06(화면 본문 문구 오탐) | - |
 | S-039 | TS-041 | T02-03 | - |
 | S-040 | TS-039 | T00-05 | - |
-| S-041 | - | T00-09 | `HarnessDocsTest` (빌드 명령이 `clean build` 라 정식 빌드에서는 해당 없음 — 문서만 고치고 단독 실행할 때 `--rerun`) |
+| S-041 | - | T00-09, T11-03(실행 구성 고장 내기) | `HarnessDocsTest`, `RunConfigurationTest` (빌드 명령이 `clean build` 라 정식 빌드에서는 해당 없음 — 문서·`.run/` 만 고치고 단독 실행할 때 `--rerun`) |
 | S-042 | - | T03-01 (일부러 고장 내기 중 발견) | `SecurityRulesIntegrationTest#productMenuWritesRequireAdmin` |
+| S-045 | - | T11-01 (전체 빌드 중 발견 — MockMvc 통합 테스트에 `SESSION` 쿠키) | `LoginFlowIntegrationTest#successfulLogin`, `CsrfRealServerIntegrationTest#loginPageIssuesCsrfCookieAndMeta` |
+| S-046 | - | T11-01 (전체 빌드 중 발견 — 변조 쿠키 테스트가 가끔 500) | `SessionIdCookieSerializer`, `SecurityRulesIntegrationTest#tamperedSessionCookieRejected`, `SessionIdCookieSerializerTest` |
 | S-043 | - | T03-02 (설계 중 예상 → 속성 제거로 실패 확인) | `ProductCategoryMapper.xml#nextProductSeq`, `ProductMapperTest#nextProductSeq` |
 | S-044 | - | T07-01 (일부러 고장 내기 중 발견) | `DashboardApiControllerTest#user` |
 | S-050 | TS-050 | T00-03 | - |
 | S-051 | TS-051 | T00-06 | `TemplateSecurityRulesTest` |
 | S-052 | TS-052 | T00-03 | - |
 | S-060 | TS-060 | T01-03 | - |
-| S-061 | TS-062 | T00-05 | `RedisConfigTest` |
+| S-061 | TS-062 | T00-05 | - (T11-02 에서 Redis 삭제 — 함정 기록만 유지) |
 | S-070 | TS-070 | T00-04 | - |
 | S-071 | TS-073 | T00-04 | - |
 | S-017 | - | T02-01 | `UserSearchMapperTest#sorting`, `PagingTest#sortRejectsUnknown` |
 | S-018 | - | T02-01 | `UserQueryServiceTest#likePatternEscapes`, `UserSearchMapperTest#wildcardsAreLiteral` |
 | S-019 | - | T02-02 | `UserMapperTest#lockActiveAdmins`, `UserCommandServiceTest#demoteWhenAnotherAdminExists` |
-| S-028 | - | T01-02 | `JwtProviderTest` |
+| S-028 | - | T01-02 | - (T11-01 에서 JWT 삭제 — 함정 기록만 유지) |
 | S-029 | - | T00-06 | `DashboardControllerTest`(meta 토큰) |
 | S-032 | - | T01-03 | `LoginServiceTest#unknownLoginIdFailsLikeWrongPassword` |
 | S-053 | - | T02-03 | - |
@@ -76,15 +78,11 @@
 - **해결**: 테스트 속성 `mirae.auth.rate-limit-delay=0s`, 요청마다 다른 `remoteAddr` (`r.setRemoteAddr("xx-" + UUID)`)
 - **출처**: T01-03
 
-### P-003 테스트 후 Redis 15번 DB 에 키가 남는다 (S-035 의 이 프로젝트 키 목록)
-- **이 프로젝트가 만드는 키**: `auth:session:{sid}`(로그인), `auth:user-sessions:{userId}`(로그인 — 사용자별 목록), `auth:blacklist:{jti}`(로그아웃), `auth:login-rate:{ip}`(로그인 시도)
-- **해결**: 로그인 성공 시 세션 키 자동 등록, 로그아웃 테스트는 블랙리스트 키 등록, 사용자 ID 고유. 확인: `CLAUDE.md` 11장 "테스트 데이터 정리 확인" 의 OS 별 명령
-- **출처**: T01-05, T01-06, T01-08
+### P-003 테스트 후 Redis 15번 DB 에 키가 남는다 — **해당 없음 (T11-02 에서 Redis 삭제)**
+- 로그인 세션은 PostgreSQL(테스트마다 새 embedded DB), 로그인 요청 제한은 앱 메모리라 정리할 외부 데이터가 없다. 번호는 작업 기록에 남아 있어 유지
 
-### P-004 health 테스트가 "expected 200 but was 503"
-- **원인**: 로컬 Redis 꺼짐 → 같은 빌드의 `RedisIntegrationTest` 실패 메시지가 해결 방법 안내 (S-040)
-- **해결**: Redis 실행 — macOS `brew services start redis` / Windows `docs/10-dev-environment.md` 2.3
-- **출처**: T00-05
+### P-004 health 테스트가 "expected 200 but was 503" — **해당 없음 (T11-02 에서 Redis 삭제)**
+- 이전 원인은 로컬 Redis 꺼짐. 지금 health 는 DB 만 보며, 테스트 DB 는 자동으로 뜬다. 다시 503 이면 DB 기동 실패 로그부터 본다 (S-070)
 
 ### P-005 개발 서버 기동 시 DB 포트 사용 중 (S-070)
 - **해결**: `LocalDevDatabaseStarter` 가 기동 로그에 남은 PID·종료 방법을 안내하고 중단 — 확인 후 종료. 서버 종료는 IntelliJ Stop 한 번
@@ -94,7 +92,7 @@
 - **규칙**: AI 는 `bootRun` 등으로 서버를 띄우지 않는다 (CLAUDE.md 규칙 5, 사용자 지시 2026-12-01). 검증은 자동 테스트(필요하면 RANDOM_PORT 실제 서버 테스트), 사람 확인은 IntelliJ `MiraeApplication` 실행 안내
 
 ### P-007 커밋에 비밀 값이 섞일 위험
-- **해결**: 커밋 전 `git diff --cached` 에서 `~/.mirae/mirae.env` 의 `MIRAE_JWT_SECRET`·`MIRAE_REDIS_PASSWORD` 값과 개발 비밀번호가 0건인지 확인 (SKILL 7단계, 하네스 원칙)
+- **해결**: 커밋 전 `git diff --cached` 에서 `~/.mirae/mirae.env` 에 있는 **모든 값**과 개발 비밀번호가 0건인지 확인 — 명령은 `CLAUDE.md` 11장 "비밀 값 점검 대상" (SKILL 7단계, 하네스 원칙)
 
 ### P-008 `mirae.env` 의 한글 값(관리자 이름 등)이 깨진다 (S-005 적용)
 - **해결**: `application-local.yml` 의 `spring.config.import: optional:file:${user.home}/.mirae/mirae.env[.properties][encoding=utf-8]`

@@ -1,4 +1,4 @@
-# 스택 팩 — Spring Boot 4 · MyBatis · PostgreSQL · Spring Security(JWT 쿠키) · Redis · Thymeleaf
+# 스택 팩 — Spring Boot 4 · MyBatis · PostgreSQL · Spring Security(세션 쿠키 또는 JWT 쿠키) · Redis(선택) · Thymeleaf
 
 > 이 스택을 쓰는 프로젝트에 **폴더째 복사**해서 쓰는 지식 묶음. 특정 프로젝트 내용(이름·파일·업무)은 넣지 않는다.
 

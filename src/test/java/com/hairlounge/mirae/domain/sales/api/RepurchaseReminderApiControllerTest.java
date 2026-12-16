@@ -1,7 +1,6 @@
 package com.hairlounge.mirae.domain.sales.api;
 
-import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
-import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
+import com.hairlounge.mirae.domain.auth.service.LoginSessionManager;
 import com.hairlounge.mirae.domain.sales.dto.RepurchaseReminderItem;
 import com.hairlounge.mirae.domain.sales.dto.RepurchaseReminderResponse;
 import com.hairlounge.mirae.domain.sales.service.SalesStatisticsQueryService;
@@ -18,7 +17,6 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -34,7 +32,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * ({@code @WebMvcTest} + 실제 SecurityConfig — 서비스는 Mock)
  */
 @WebMvcTest(RepurchaseReminderApiController.class)
-@Import({SecurityConfig.class, AuthConfig.class, AuthCookieWriter.class})
+@Import({SecurityConfig.class, AuthConfig.class})
 class RepurchaseReminderApiControllerTest {
 
     @Autowired
@@ -43,7 +41,7 @@ class RepurchaseReminderApiControllerTest {
     @MockitoBean
     private SalesStatisticsQueryService queryService;
     @MockitoBean
-    private AuthSessionService authSessionService;
+    private LoginSessionManager loginSessionManager;
 
     @Test
     @DisplayName("조회: 일반 사용자도 200 — {baseDate, fromDate, totalCount, content:[…]} (날짜는 yyyy-MM-dd, 지난 거래처는 daysUntil 음수, 대표자 휴대폰 칸 없음)")
@@ -93,7 +91,7 @@ class RepurchaseReminderApiControllerTest {
     }
 
     private static UsernamePasswordAuthenticationToken as(UserRole role) {
-        LoginUser user = new LoginUser(1L, "테스트", role, "sid", "jti", Instant.now().plusSeconds(600));
+        LoginUser user = new LoginUser(1L, "테스트", role);
         return UsernamePasswordAuthenticationToken.authenticated(user, null, user.authorities());
     }
 }

@@ -1,13 +1,13 @@
 package com.hairlounge.mirae.domain.user.api;
 
-import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
+import com.hairlounge.mirae.domain.auth.service.LoginSessionManager;
 import com.hairlounge.mirae.domain.user.dto.MeResponse;
 import com.hairlounge.mirae.domain.user.dto.PasswordChangeRequest;
 import com.hairlounge.mirae.domain.user.service.PasswordChangeService;
 import com.hairlounge.mirae.global.security.LoginUser;
-import com.hairlounge.mirae.global.security.jwt.JwtProvider;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -27,14 +27,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class UserMeApiController {
 
     private final PasswordChangeService passwordChangeService;
-    private final JwtProvider jwtProvider;
-    private final AuthCookieWriter cookieWriter;
+    private final LoginSessionManager sessionManager;
 
-    public UserMeApiController(PasswordChangeService passwordChangeService, JwtProvider jwtProvider,
-                               AuthCookieWriter cookieWriter) {
+    public UserMeApiController(PasswordChangeService passwordChangeService, LoginSessionManager sessionManager) {
         this.passwordChangeService = passwordChangeService;
-        this.jwtProvider = jwtProvider;
-        this.cookieWriter = cookieWriter;
+        this.sessionManager = sessionManager;
     }
 
     /** 내 정보 → 200 */
@@ -44,19 +41,17 @@ public class UserMeApiController {
     }
 
     /**
-     * 비밀번호를 바꾼다 → 204 + 새 Access Token 쿠키.
+     * 비밀번호를 바꾼다 → 204.
      *
-     * <p>새 토큰을 바로 내려주는 이유: 기존 토큰에는 "비밀번호 변경 필요" 표시가 남아 있어, 바꾸지 않으면 다음 요청도
-     * 비밀번호 변경 화면으로 막히기 때문이다. 다른 세션은 서비스에서 모두 종료된다.</p>
+     * <p>지금 쓰는 세션만 남기고 같은 사용자의 다른 세션은 서비스에서 모두 종료한다. 이어서 현재 세션의 로그인 사용자에서
+     * "비밀번호 변경 필요" 표시를 내린다 — 내리지 않으면 다음 요청도 비밀번호 변경 화면으로 막히기 때문이다 (T11-01: 토큰 재발급 대신 세션 갱신).</p>
      */
     @PutMapping("/password")
     public ResponseEntity<Void> changePassword(@AuthenticationPrincipal LoginUser loginUser,
-                                               @Valid @RequestBody PasswordChangeRequest request) {
-        passwordChangeService.changePassword(loginUser, request);
-        String accessToken = jwtProvider.createAccessToken(loginUser.userId(), loginUser.role(), loginUser.sessionId(),
-                loginUser.userName(), false);
-        HttpHeaders headers = new HttpHeaders();
-        cookieWriter.refreshedCookies(accessToken, null).forEach(cookie -> headers.add(HttpHeaders.SET_COOKIE, cookie));
-        return ResponseEntity.noContent().headers(headers).build();
+                                               @Valid @RequestBody PasswordChangeRequest request,
+                                               HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
+        passwordChangeService.changePassword(loginUser, request, LoginSessionManager.currentSessionId(httpRequest));
+        sessionManager.updateCurrentUser(loginUser.passwordChanged(), httpRequest, httpResponse);
+        return ResponseEntity.noContent().build();
     }
 }

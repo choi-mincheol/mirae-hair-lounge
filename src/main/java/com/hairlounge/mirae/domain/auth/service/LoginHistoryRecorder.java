@@ -12,7 +12,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 접속기록 저장기 — 로그인 성공·실패·잠금·로그아웃·토큰 재사용을 login_history 에 남긴다.
+ * 접속기록 저장기 — 로그인 성공·실패·잠금·로그아웃을 login_history 에 남긴다.
  * (T01-08 — F-AUTH-08, ISMS L-1 접속기록 보관, 2.9.4)
  *
  * <p><b>별도 트랜잭션(REQUIRES_NEW)</b>으로 저장하는 이유</p>
@@ -26,7 +26,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 접속기록 장애가 곧 업무 중단이 되지 않게 하기 위함이며, 운영자는 ERROR 로그로 장애를 알 수 있다.</p>
  *
  * <p>길이 제한: 아이디 50자, IP 45자, 브라우저 정보 300자 — 넘는 부분은 잘라서 저장한다 (긴 값으로 저장이 실패하지 않게).
- * 비밀번호·토큰은 받지도 저장하지도 않는다. (ISMS L-4)</p>
+ * 비밀번호·세션 ID 는 받지도 저장하지도 않는다. (ISMS L-4)</p>
  */
 @Component
 public class LoginHistoryRecorder {
@@ -70,14 +70,9 @@ public class LoginHistoryRecorder {
         record(userId, loginId, LoginEventType.ACCOUNT_LOCKED, LoginFailReason.LOCKED, client);
     }
 
-    /** 로그아웃 — 토큰에는 아이디가 없으므로 DB 에서 찾는다 */
+    /** 로그아웃 — 세션의 로그인 사용자에는 아이디가 없으므로 DB 에서 찾는다 */
     public void logout(long userId, ClientInfo client) {
         recordForUser(userId, LoginEventType.LOGOUT, client);
-    }
-
-    /** Refresh Token 재사용 탐지 (탈취 의심) */
-    public void tokenReuse(long userId, ClientInfo client) {
-        recordForUser(userId, LoginEventType.TOKEN_REUSE, client);
     }
 
     private void recordForUser(long userId, LoginEventType eventType, ClientInfo client) {

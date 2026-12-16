@@ -1,10 +1,8 @@
 package com.hairlounge.mirae.global.error;
 
-import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
-import com.hairlounge.mirae.domain.auth.service.LoginSession;
-import com.hairlounge.mirae.domain.auth.service.SessionStore;
 import com.hairlounge.mirae.domain.user.domain.UserRole;
-import com.hairlounge.mirae.global.security.jwt.JwtProvider;
+import com.hairlounge.mirae.global.security.LoginUser;
+import com.hairlounge.mirae.support.auth.TestSessions;
 import com.hairlounge.mirae.support.db.UseEmbeddedPostgres;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,7 +11,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextImpl;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.session.FindByIndexNameSessionRepository;
+import org.springframework.session.Session;
 
 import java.io.IOException;
 import java.net.URI;
@@ -21,8 +23,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
-import java.util.UUID;
+import java.util.Base64;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -32,37 +33,40 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>없는 URL 은 컨트롤러를 거치지 않아 {@link GlobalExceptionHandler} 가 아닌 서블릿 오류 처리(/error)로 넘어간다.
  * 이 경로는 MockMvc 로 재현되지 않으므로 랜덤 포트로 서버를 띄워 JDK 내장 HttpClient 로 요청한다. (새 의존성 없음)</p>
  *
- * <p>인증 (T01-04~): 실제 로그인과 같은 방식으로 Access Token(JWT) 쿠키 + Redis 로그인 세션을 만들어 요청한다.
- * Redis 는 로컬 Redis 15번 DB 를 쓰고, 만든 세션 키는 테스트 후 지운다. 로그인하지 않은 요청의 401·로그인 화면 이동도 함께 확인한다.</p>
+ * <p>인증 (T11-01~): 세션 저장소(PostgreSQL)에 로그인한 것과 같은 세션(보안 컨텍스트 + 사용자 색인)을 직접 만들고
+ * 세션 쿠키 {@code MIRAE_SID} 로 요청한다 — 이 테스트의 관심사는 오류 처리라서 로그인 화면·CSRF 절차는 생략한다
+ * (실제 로그인 흐름은 CsrfRealServerIntegrationTest). 만든 세션은 테스트 후 지운다. 로그인하지 않은 요청의 401·로그인 화면 이동도 함께 확인한다.</p>
  *
  * <p>DB: 앱 전체를 띄우므로 테스트용 embedded PostgreSQL 에 접속한다. (T00-04)</p>
  */
 @UseEmbeddedPostgres
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "spring.data.redis.database=15")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ErrorDispatchIntegrationTest {
 
     @Autowired
-    private JwtProvider jwtProvider;
-    @Autowired
-    private SessionStore sessionStore;
-    @Autowired
-    private StringRedisTemplate redis;
+    private FindByIndexNameSessionRepository<? extends Session> sessionRepository;
 
-    /** 테스트용 로그인 세션 ID 와 Access Token 쿠키 */
-    private final String sessionId = "it-" + UUID.randomUUID();
-    private String accessToken;
+    /** 테스트용 로그인 세션 ID */
+    private String sessionId;
 
-    /** 실제 로그인과 같은 형태의 세션·토큰을 만든다 (DB 사용자 조회는 인증 필터가 하지 않으므로 가상의 사용자 ID 사용) */
+    /** 로그인한 것과 같은 형태의 세션을 만든다 (인증은 세션의 보안 컨텍스트만 보므로 가상의 사용자 ID 사용) */
     @BeforeEach
     void login() {
-        sessionStore.create(new LoginSession(sessionId, 999L, UserRole.USER, "통합테스트", "rt-hash", Instant.now(), "127.0.0.1", "it"));
-        accessToken = jwtProvider.createAccessToken(999L, UserRole.USER, sessionId, "통합테스트");
+        sessionId = createLoginSession(sessionRepository, new LoginUser(999L, "통합테스트", UserRole.USER));
     }
 
     @AfterEach
     void logout() {
-        redis.delete(java.util.List.of("auth:session:" + sessionId, "auth:user-sessions:999"));
+        sessionRepository.deleteById(sessionId);
+    }
+
+    private static <S extends Session> String createLoginSession(FindByIndexNameSessionRepository<S> repository, LoginUser user) {
+        S session = repository.createSession();
+        session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, new SecurityContextImpl(
+                UsernamePasswordAuthenticationToken.authenticated(user, null, user.authorities())));
+        session.setAttribute(FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME, String.valueOf(user.userId()));
+        repository.save(session);
+        return session.getId();
     }
 
     @LocalServerPort
@@ -157,19 +161,20 @@ class ErrorDispatchIntegrationTest {
     }
 
     @Test
-    @DisplayName("로그인 세션이 없어진 토큰(로그아웃·유휴 만료)은 401 로 거부한다 (T01-04)")
-    void tokenWithoutSessionIsRejected() throws Exception {
-        redis.delete("auth:session:" + sessionId);
+    @DisplayName("DB 에서 지워진 세션의 쿠키(로그아웃·만료·강제 종료)는 401 로 거부한다 (T01-04 → T11-01)")
+    void cookieWithoutSessionIsRejected() throws Exception {
+        sessionRepository.deleteById(sessionId);
 
         HttpResponse<String> response = send("/api/v1/no-such-resources", "application/json");
 
         assertThat(response.statusCode()).isEqualTo(401);
     }
 
-    /** 로그인한 사용자(Access Token 쿠키)로 GET 요청을 보낸다. */
+    /** 로그인한 사용자(세션 쿠키 — 값은 세션 ID 의 Base64)로 GET 요청을 보낸다. */
     private HttpResponse<String> send(String path, String accept) throws IOException, InterruptedException {
+        String cookieValue = Base64.getEncoder().encodeToString(sessionId.getBytes(StandardCharsets.UTF_8));
         return client.send(request(path, accept)
-                        .header("Cookie", AuthCookieWriter.ACCESS_TOKEN_COOKIE + "=" + accessToken).build(),
+                        .header("Cookie", TestSessions.SESSION_COOKIE + "=" + cookieValue).build(),
                 HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
     }
 

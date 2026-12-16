@@ -1,7 +1,6 @@
 package com.hairlounge.mirae.domain.user.api;
 
-import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
-import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
+import com.hairlounge.mirae.domain.auth.service.LoginSessionManager;
 import com.hairlounge.mirae.domain.user.domain.UserRole;
 import com.hairlounge.mirae.domain.user.dto.MeResponse;
 import com.hairlounge.mirae.domain.user.dto.PasswordChangeRequest;
@@ -12,7 +11,6 @@ import com.hairlounge.mirae.global.error.BusinessException;
 import com.hairlounge.mirae.global.error.ErrorCode;
 import com.hairlounge.mirae.global.error.FieldErrorDetail;
 import com.hairlounge.mirae.global.security.LoginUser;
-import com.hairlounge.mirae.global.security.jwt.JwtProvider;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,17 +18,15 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-import java.time.Instant;
 import java.util.List;
 
-import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
-import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -51,7 +47,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * {@link UserMeApiController} 테스트. (T01-06, {@code @WebMvcTest} + 실제 SecurityConfig — 서비스는 Mock)
  */
 @WebMvcTest(UserMeApiController.class)
-@Import({SecurityConfig.class, AuthConfig.class, AuthCookieWriter.class})
+@Import({SecurityConfig.class, AuthConfig.class})
 class UserMeApiControllerTest {
 
     private static final String URL = "/api/v1/users/me/password";
@@ -64,24 +60,18 @@ class UserMeApiControllerTest {
     @MockitoBean
     private PasswordChangeService passwordChangeService;
     @MockitoBean
-    private JwtProvider jwtProvider;
-    @MockitoBean
-    private AuthSessionService authSessionService;
+    private LoginSessionManager loginSessionManager;
 
-    private final LoginUser user = new LoginUser(7L, "김직원", UserRole.USER, "sid-1", "jti-1",
-            Instant.now().plusSeconds(600), true);
+    private final LoginUser user = new LoginUser(7L, "김직원", UserRole.USER, true);
 
     @Test
-    @DisplayName("비밀번호 변경 성공: 204 + 변경 필요 표시가 없는 새 Access Token 쿠키 (변경 강제 즉시 해제)")
+    @DisplayName("비밀번호 변경 성공: 204 + 현재 세션의 로그인 사용자에서 '변경 필요' 표시를 내림 (변경 강제 즉시 해제)")
     void changeSuccess() throws Exception {
-        given(jwtProvider.createAccessToken(7L, UserRole.USER, "sid-1", "김직원", false)).willReturn("fresh-at");
-
-        mockMvc.perform(changeRequest(BODY))
-                .andExpect(status().isNoContent())
-                .andExpect(header().stringValues(HttpHeaders.SET_COOKIE, hasItem(allOf(
-                        containsString("MIRAE_AT=fresh-at"), containsString("HttpOnly"), containsString("SameSite=Strict")))))
-                .andExpect(header().stringValues(HttpHeaders.SET_COOKIE, not(hasItem(containsString("MIRAE_RT=")))));
-        verify(passwordChangeService).changePassword(eq(user), any(PasswordChangeRequest.class));
+        mockMvc.perform(changeRequest(BODY).session(new MockHttpSession(null, "sid-current")))
+                .andExpect(status().isNoContent());
+        // 지금 요청의 세션 ID 를 서비스에 넘긴다 — 이 세션만 남기고 같은 사용자의 다른 세션은 종료
+        verify(passwordChangeService).changePassword(eq(user), any(PasswordChangeRequest.class), eq("sid-current"));
+        verify(loginSessionManager).updateCurrentUser(eq(new LoginUser(7L, "김직원", UserRole.USER, false)), any(), any());
     }
 
     @Test
@@ -89,7 +79,7 @@ class UserMeApiControllerTest {
     void policyViolation() throws Exception {
         willThrow(new BusinessException(ErrorCode.PASSWORD_POLICY_VIOLATION, null,
                 List.of(new FieldErrorDetail("newPassword", "같은 문자를 3번 이상 연속으로 쓸 수 없습니다."))))
-                .given(passwordChangeService).changePassword(any(), any());
+                .given(passwordChangeService).changePassword(any(), any(), any());
 
         mockMvc.perform(changeRequest(BODY))
                 .andExpect(status().isBadRequest())
@@ -98,12 +88,13 @@ class UserMeApiControllerTest {
                 .andExpect(jsonPath("$.errors[0].field").value("newPassword"))
                 .andExpect(jsonPath("$.errors[0].reason").value("같은 문자를 3번 이상 연속으로 쓸 수 없습니다."))
                 .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+        verifyNoInteractions(loginSessionManager);
     }
 
     @Test
     @DisplayName("현재 비밀번호 불일치는 401 이 아니라 400 (화면이 로그인 화면으로 튕기지 않게)")
     void wrongCurrentPasswordIs400() throws Exception {
-        willThrow(new BusinessException(ErrorCode.CURRENT_PASSWORD_MISMATCH)).given(passwordChangeService).changePassword(any(), any());
+        willThrow(new BusinessException(ErrorCode.CURRENT_PASSWORD_MISMATCH)).given(passwordChangeService).changePassword(any(), any(), any());
 
         mockMvc.perform(changeRequest(BODY))
                 .andExpect(status().isBadRequest())
@@ -147,7 +138,6 @@ class UserMeApiControllerTest {
     @DisplayName("변경 필요 사용자라도 내 정보·비밀번호 변경 API 는 막히지 않는다 (PasswordChangeRequiredFilter 허용 목록)")
     void allowedWhileChangeRequired() throws Exception {
         given(passwordChangeService.me(any())).willReturn(new MeResponse(7L, "user07", "김직원", UserRole.USER, true, false));
-        given(jwtProvider.createAccessToken(7L, UserRole.USER, "sid-1", "김직원", false)).willReturn("fresh-at");
 
         mockMvc.perform(get("/api/v1/users/me").with(authentication(auth()))).andExpect(status().isOk());
         mockMvc.perform(changeRequest(BODY)).andExpect(status().isNoContent());

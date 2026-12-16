@@ -4,8 +4,8 @@
 # - 실행: IntelliJ 에서 MiraeApplication 실행 또는 ./gradlew bootRun
 #   → 앱이 개발용 embedded PostgreSQL 18 을 스스로 띄우고, 앱 종료 시 함께 끈다. (global/config/devdb/LocalDevDatabaseConfig)
 #     PostgreSQL 설치 불필요. 데이터는 ~/.mirae/dev-pgdata 에 저장되어 재시작해도 유지된다.
-# - 비밀 값(Redis 비밀번호 등)은 저장소 밖 ~/.mirae/mirae.env 를 앱이 직접 읽는다. (아래 spring.config.import)
-#   → IntelliJ 실행 구성에 환경변수를 넣지 않아도 된다. 같은 이름의 OS 환경변수가 있으면 환경변수가 우선한다.
+# - 필수 비밀 값은 없다 (T11-02 — Redis 삭제). 개인 설정(최초 관리자 등)이 필요하면 저장소 밖 ~/.mirae/mirae.env 에 두면
+#   앱이 직접 읽는다 (아래 spring.config.import). 같은 이름의 OS 환경변수가 있으면 환경변수가 우선한다.
 # =====================================================================
 server:
   # 개발 중에도 외부 네트워크에서 접근하지 못하도록 루프백에만 바인딩
@@ -28,13 +28,9 @@ spring:
     # - mirae.env 는 "키=값" 형식이라 [.properties] 힌트로 properties 파일처럼 읽는다.
     # - [encoding=utf-8] 필수: Spring Boot 는 .properties 를 기본 ISO-8859-1 로 읽어, UTF-8 로 저장된 한글 값(예: 관리자 이름)이 깨진다.
     #   (T01-07 보완 — 초기 관리자 이름이 깨져 DB 에 저장된 문제의 원인, 회귀 테스트: EnvFileEncodingTest)
-    # - optional: 파일이 없어도 기동 오류는 나지 않지만, 아래 ${MIRAE_REDIS_PASSWORD} 를 못 찾아 기동이 실패한다.
-    #   → 파일 만드는 방법: docs/06-local-pc-operation.md 2.3
+    # - optional: 파일이 없어도 그대로 기동한다 (필수 값 없음 — T11-02). 파일 형식: docs/10-dev-environment.md
     # - 주의: properties 형식이라 값에 역슬래시(\)가 있으면 이스케이프로 해석된다. 비밀번호는 openssl rand -hex 로 만든다.
     import: optional:file:${user.home}/.mirae/mirae.env[.properties][encoding=utf-8]
-  data:
-    redis:
-      password: ${MIRAE_REDIS_PASSWORD}
   datasource:
     url: jdbc:postgresql://127.0.0.1:${mirae.dev-db.port}/mirae
     username: mirae_app

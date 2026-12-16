@@ -1,14 +1,14 @@
 package com.hairlounge.mirae.global.config;
 
-import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
 import com.hairlounge.mirae.domain.auth.service.AuthProperties;
-import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
 import com.hairlounge.mirae.domain.auth.service.ClientInfo;
-import com.hairlounge.mirae.global.security.JwtAuthenticationFilter;
+import com.hairlounge.mirae.domain.auth.service.LoginSessionManager;
+import com.hairlounge.mirae.global.security.AbsoluteSessionTimeoutFilter;
 import com.hairlounge.mirae.global.security.LoginUser;
 import com.hairlounge.mirae.global.security.PasswordChangeRequiredFilter;
 import com.hairlounge.mirae.global.security.SecurityErrorHandler;
 import jakarta.servlet.DispatcherType;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -23,17 +23,26 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.logout.LogoutFilter;
 import org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
+import org.springframework.security.web.savedrequest.NullRequestCache;
 
+import java.time.Clock;
 import java.util.Map;
 
 /**
- * Spring Security 설정. (T00-06 보안 헤더, T01-01 비밀번호 암호화, T01-03 로그인 API, T01-04 JWT 쿠키 인증·권한 — 2026-12-01 승인)
+ * Spring Security 설정. (T00-06 보안 헤더, T01-01 비밀번호 암호화, T01-03 로그인 API, T01-04 인증·권한 — 2026-12-01 승인,
+ * T11-01 세션 로그인으로 전환 — 2026-12-16 승인)
  *
- * <p><b>인증 방식 (T01-04)</b>: 서버 세션 없이(STATELESS) 매 요청 {@code MIRAE_AT} 쿠키의 JWT 와 Redis 로그인 세션으로 인증한다.
- * ({@link JwtAuthenticationFilter}) Spring 기본 로그인 폼·HTTP Basic·기본 계정은 쓰지 않는다.</p>
+ * <p><b>인증 방식 (T11-01)</b>: 표준 서버 세션. 로그인 API 가 성공하면 {@link LoginSessionManager} 가 세션을 만들어
+ * 로그인 사용자({@link LoginUser})를 보안 컨텍스트로 저장하고, 이후 요청은 세션 쿠키 {@code MIRAE_SID} 로 세션(PostgreSQL —
+ * Spring Session JDBC)을 찾아 인증한다. Spring 기본 로그인 폼·HTTP Basic·기본 계정은 쓰지 않는다.</p>
+ * <ul>
+ *   <li>세션은 <b>로그인할 때만</b> 만든다 (생성 정책 NEVER, 요청 캐시 없음) — 로그인 전 화면·실패한 요청은 세션을 만들지 않는다</li>
+ *   <li>유휴 30분은 세션 만료, 절대 12시간은 {@link AbsoluteSessionTimeoutFilter}, 동시 2개·강제 종료는 {@link LoginSessionManager}</li>
+ * </ul>
  *
  * <p><b>접근 규칙 (ISMS A-10 최소 권한)</b> — 위에서부터 먼저 맞는 규칙 적용</p>
  * <table>
@@ -54,7 +63,7 @@ import java.util.Map;
  * </table>
  * 기능별 세부 권한(예: 상품 등록은 ADMIN)은 각 컨트롤러의 {@code @PreAuthorize} 로 지정한다. ({@code @EnableMethodSecurity})
  *
- * <p><b>CSRF (ISMS W-3)</b>: 켜 둔다. 서버 세션이 없으므로 토큰은 쿠키({@code XSRF-TOKEN}, HttpOnly·SameSite=Strict)에 저장하고,
+ * <p><b>CSRF (ISMS W-3)</b>: 켜 둔다. 로그인 전 화면에서도 세션을 만들지 않도록 토큰은 쿠키({@code XSRF-TOKEN}, HttpOnly·SameSite=Strict)에 저장하고,
  * 화면은 레이아웃의 {@code <meta name="_csrf">} 로 받아 {@code api.js} 가 헤더에 붙인다. (토큰은 요청마다 마스킹되어 전달)</p>
  *
  * <p><b>비밀번호 변경 강제 (T01-06)</b>: {@link PasswordChangeRequiredFilter} — 첫 로그인·초기화 후 변경 전에는 변경 화면·API 만 허용.</p>
@@ -63,8 +72,8 @@ import java.util.Map;
  *
  * <p><b>보안 헤더 (ISMS W-5)</b>: CSP·X-Frame-Options·nosniff·Referrer-Policy·Permissions-Policy (T00-06)</p>
  *
- * <p><b>로그아웃 (T01-05)</b>: 화면의 POST /logout(폼)과 API DELETE /api/v1/auth/sessions/current 모두
- * Redis 세션 삭제 + Access Token 블랙리스트 + 인증 쿠키 삭제. 인증 필터를 LogoutFilter 앞에 두어 누가 로그아웃하는지 알 수 있게 한다.</p>
+ * <p><b>로그아웃</b>: 화면의 POST /logout(폼)과 API DELETE /api/v1/auth/sessions/current 모두 세션 삭제(즉시 무효) + 접속기록.
+ * 세션 쿠키는 Spring Session 이 만료시킨다.</p>
  */
 @Configuration(proxyBeanMethods = false)
 @EnableMethodSecurity
@@ -119,19 +128,26 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http, AuthSessionService authSessionService,
-                                                   AuthCookieWriter cookieWriter, CsrfTokenRepository csrfTokenRepository)
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, LoginSessionManager sessionManager,
+                                                   CsrfTokenRepository csrfTokenRepository, AuthProperties authProperties,
+                                                   ObjectProvider<Clock> clock)
             throws Exception {
         SecurityErrorHandler errorHandler = new SecurityErrorHandler();
 
         http
-                // ===== 인증: JWT 쿠키 + Redis 세션 (서버 세션 없음) =====
-                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                // ===== 인증: 서버 세션 (Spring Session JDBC — PostgreSQL) =====
+                // 세션은 로그인 API 에서만 만든다(LoginSessionManager.start) — 여기서는 있는 세션을 읽기만 한다
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.NEVER))
+                .securityContext(context -> context.securityContextRepository(new HttpSessionSecurityContextRepository()))
+                // 로그인 전 요청을 세션에 저장해 두었다가 로그인 후 되돌리는 기능은 쓰지 않는다 (익명 세션이 생기지 않게)
+                .requestCache(cache -> cache.requestCache(new NullRequestCache()))
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
-                .addFilterBefore(new JwtAuthenticationFilter(authSessionService, cookieWriter), LogoutFilter.class)
-                // 비밀번호 변경이 필요한 사용자는 변경 화면·API 외 차단 (T01-06, ISMS A-6) — 인증 필터 다음
-                .addFilterAfter(new PasswordChangeRequiredFilter(errorHandler), JwtAuthenticationFilter.class)
+                // 로그인 후 12시간이 지난 세션 종료 (ISMS A-8) — 로그아웃·권한 판단보다 먼저
+                .addFilterBefore(new AbsoluteSessionTimeoutFilter(authProperties.sessionAbsoluteTimeout(),
+                        clock.getIfAvailable(Clock::systemUTC)), LogoutFilter.class)
+                // 비밀번호 변경이 필요한 사용자는 변경 화면·API 외 차단 (T01-06, ISMS A-6) — 세션 확인 다음
+                .addFilterAfter(new PasswordChangeRequiredFilter(errorHandler), AbsoluteSessionTimeoutFilter.class)
 
                 // ===== 접근 규칙 =====
                 .authorizeHttpRequests(authorize -> authorize
@@ -161,22 +177,22 @@ public class SecurityConfig {
                         .accessDeniedHandler(errorHandler))
 
                 // ===== CSRF: 쿠키 저장 (HttpOnly·SameSite=Strict) — 화면은 meta 태그로 토큰 전달 =====
-                // 요청마다 토큰을 바꾸지 않는다: 서버 세션이 없어(STATELESS) 기본 설정은 매 요청을 "새 로그인"으로 보고 토큰을 교체한다
+                // 요청마다 토큰을 바꾸지 않는다: (JWT 시절 STATELESS 에서) 기본 설정이 매 요청을 "새 로그인"으로 보고 토큰을 교체했다
                 // → 화면을 연 뒤 다른 요청(예: 내 정보·상태 조회)이 오가면 화면의 토큰이 낡아 변경 요청이 403 이 되던 버그 수정.
                 //   토큰 고정 공격 방어용 교체는 로그인 성공 시 한 번만 한다 (AuthApiController). (T01-04 버그 수정, 사용자 승인 2026-12-02)
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(csrfTokenRepository)
                         .sessionAuthenticationStrategy(new NullAuthenticatedSessionStrategy()))
 
-                // ===== 로그아웃 (화면 폼): Redis 세션 삭제 + 블랙리스트 + 쿠키 삭제 후 로그인 화면 (T01-05) =====
+                // ===== 로그아웃 (화면 폼): 접속기록 → 세션 삭제(Spring Security 기본, 쿠키는 Spring Session 이 만료) → 로그인 화면 =====
                 .logout(logout -> logout
                         .logoutUrl("/logout")
                         .addLogoutHandler((request, response, authentication) -> {
                             if (authentication != null && authentication.getPrincipal() instanceof LoginUser loginUser) {
-                                authSessionService.logout(loginUser, ClientInfo.from(request));
+                                sessionManager.recordLogout(loginUser, ClientInfo.from(request));
                             }
                         })
-                        .deleteCookies(AuthCookieWriter.ACCESS_TOKEN_COOKIE, AuthCookieWriter.REFRESH_TOKEN_COOKIE)
+                        .invalidateHttpSession(true)
                         .logoutSuccessUrl("/login?logout"))
 
                 // ===== 보안 헤더 (T00-06, ISMS W-5) =====
@@ -192,6 +208,7 @@ public class SecurityConfig {
     /**
      * CSRF 토큰 저장소 — 쿠키 XSRF-TOKEN. JS 는 쿠키가 아닌 화면의 meta 태그로 토큰을 받으므로 HttpOnly 로 둔다.
      * 로그인 성공 시 토큰을 교체하려고 빈으로 등록한다 (AuthApiController).
+     * 세션 저장소를 쓰지 않는 이유: 로그인 전 화면(로그인 폼)에도 토큰이 필요한데, 세션에 두면 방문자마다 세션이 생긴다.
      */
     @Bean
     public CsrfTokenRepository csrfTokenRepository(AuthProperties authProperties) {

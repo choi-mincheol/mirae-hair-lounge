@@ -53,7 +53,7 @@ class LoginHistoryQueryServiceTest {
     private final LoginHistoryMapper mapper = mock(LoginHistoryMapper.class);
     /** 잠금 기준 7회 (기본 5 와 다르게 — 설정값을 따르는지 확인) */
     private final AuthProperties properties = new AuthProperties(7, Duration.ofMinutes(30), 20, Duration.ZERO,
-            Duration.ofMinutes(30), false, Duration.ofHours(12), 2, Duration.ofSeconds(10));
+            Duration.ofMinutes(30), false, Duration.ofHours(12), 2);
     private final LoginHistoryQueryService service = new LoginHistoryQueryService(mapper, properties, CLOCK);
 
     @Test

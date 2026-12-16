@@ -7,6 +7,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mybatis.spring.boot.test.autoconfigure.MybatisTest;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -14,6 +15,7 @@ import javax.sql.DataSource;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * {@link LoginHistoryMapper} 테스트. (T01-08, 실제 PostgreSQL 18 — 각 테스트는 끝나면 롤백)
@@ -73,6 +75,14 @@ class LoginHistoryMapperTest {
         assertThat(count).isEqualTo(LoginEventType.values().length + LoginFailReason.values().length);
     }
 
+    @Test
+    @DisplayName("V9: 없어진 이벤트 TOKEN_REUSE(Refresh Token 재사용 — JWT 시절)는 DB 가 거부한다 (T11-01)")
+    void removedTokenReuseEventRejected() {
+        assertThatThrownBy(() -> history(null, unique("tr"), "TOKEN_REUSE", null, "10.0.0.9", at(9, 3)))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_login_history_event_type");
+    }
+
     // ===== 조회 (T08-02b) — 공유 DB 라 아주 먼 미래(2092년)와 고유 아이디로 내 기록만 =====
 
     private static final java.time.LocalDate DAY = java.time.LocalDate.of(2092, 5, 20);
@@ -108,12 +118,12 @@ class LoginHistoryMapperTest {
         String id = unique("lf");
         history(null, id, "LOGIN_FAIL", "BAD_CREDENTIALS", "10.0.0.2", at(9, 0));
         history(null, id, "LOGIN_FAIL", "RATE_LIMITED", "10.0.0.3", at(9, 1));
-        history(null, id, "TOKEN_REUSE", null, "10.0.0.3", at(9, 2));
+        history(null, id, "LOGOUT", null, "10.0.0.3", at(9, 2));
 
         assertThat(mapper.count(new LoginHistorySearchCondition(at(0, 0), at(24, 0), id.substring(0, 6), null, null))).isZero();
         assertThat(mapper.count(new LoginHistorySearchCondition(at(0, 0), at(24, 0), id, LoginEventType.LOGIN_FAIL, null))).isEqualTo(2);
         assertThat(mapper.search(new LoginHistorySearchCondition(at(0, 0), at(24, 0), id, null, "10.0.0.3"), 20, 0))
-                .extracting(LoginHistoryRow::eventType).containsExactly(LoginEventType.TOKEN_REUSE, LoginEventType.LOGIN_FAIL);
+                .extracting(LoginHistoryRow::eventType).containsExactly(LoginEventType.LOGOUT, LoginEventType.LOGIN_FAIL);
         assertThat(mapper.search(new LoginHistorySearchCondition(at(0, 0), at(24, 0), id, null, null), 20, 0))
                 .allSatisfy(r -> assertThat(r.userName()).isNull());
     }

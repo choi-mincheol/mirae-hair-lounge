@@ -1,6 +1,6 @@
 # 02. 현재 코드 구조
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-11, T09-03 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-16, T11-03 완료 시점)
 > **언제 읽나**: 작업 시작 시 — 어디에 무엇이 있는지, 새 파일을 어디에 둘지
 > **언제 고치나**: 새 패키지·주요 파일이 생기거나 옮겨질 때 — 코드와 같은 커밋에서. 목차: [README.md](README.md) · 갱신 규칙: [../harness/maintenance.md](../harness/maintenance.md)
 
@@ -8,8 +8,8 @@
 com.hairlounge.mirae
 ├─ global/
 │  ├─ common/    PageRequest · PageResponse · Sort · SortColumn · SortDirection   (목록 API 공통, T02-01) · LikePattern (검색어 이스케이프, T03-02) · BusinessTime (한국 날짜·시간대, T06-01) · DownloadReason · ExportReasonRequest(사유 검사·다운로드 감사 상세) · CsvFile(CSV 응답 헤더 — T09-04)
-│  ├─ config/    SecurityConfig(필터 체인·권한·CSRF·헤더, PRODUCT_MENU_APIS 변경=ADMIN, CUSTOMER_MENU_APIS 비활성·삭제=ADMIN, RECEIPT_MENU_APIS 수금 삭제=ADMIN, SYSTEM_MENU_APIS 전부 ADMIN) · AuthConfig(@ConfigurationProperties 등록) · CompanyConfig(회사 정보 mirae.company.* 등록)
-│  │             ClockConfig(Clock 빈) · JwtConfig · RedisConfig · RedisConnectionChecker
+│  ├─ config/    SecurityConfig(필터 체인·권한·CSRF·헤더, PRODUCT_MENU_APIS 변경=ADMIN, CUSTOMER_MENU_APIS 비활성·삭제=ADMIN, RECEIPT_MENU_APIS 수금 삭제=ADMIN, SYSTEM_MENU_APIS 전부 ADMIN) · AuthConfig(@ConfigurationProperties 등록 · 세션 쿠키 MIRAE_SID 속성 sessionCookieSerializer) · CompanyConfig(회사 정보 mirae.company.* 등록)
+│  │             ClockConfig(Clock 빈)
 │  │             devdb/ LocalDevDatabaseConfig·Starter·MiraeDatabaseBootstrap (local 전용 embedded DB)
 │  ├─ audit/     AuditLogger(감사 로그 기록 — record 같은 트랜잭션 MANDATORY · recordSeparately 별도 트랜잭션) · AuditChanges(상세 만들기, 비밀 값 이름 차단)
 │  │             AuditAction · AuditTargetType (DB CHECK 와 같은 값) · AuditLogMapper(insert · search · count) · AuditLogInsertParam   (T08-01, mapper/audit/AuditLogMapper.xml)
@@ -17,13 +17,13 @@ com.hairlounge.mirae
 │  ├─ util/      Masking (개인정보 마스킹 이름·휴대폰, 전화·사업자번호 하이픈 표시 — T04-01, 로그인 시도 아이디 loginId — T08-02b) · CsvWriter (BOM·RFC 4180·수식 주입 방지 — T09-04)
 │  ├─ error/     ErrorCode · BusinessException · FieldErrorDetail · ProblemDetailFactory
 │  │             GlobalExceptionHandler(API 예외 → ProblemDetail) · GlobalErrorController(/error)
-│  └─ security/  JwtAuthenticationFilter · PasswordChangeRequiredFilter · SecurityErrorHandler(401/403)
-│                LoginUser(인증 주체) · PasswordPolicy · jwt/JwtProvider·AccessTokenClaims·JwtProperties
+│  └─ security/  AbsoluteSessionTimeoutFilter(로그인 후 12시간) · SessionIdCookieSerializer(세션 쿠키 형식 검사) · PasswordChangeRequiredFilter · SecurityErrorHandler(401/403)
+│                LoginUser(인증 주체 — 세션에 직렬화 저장, 비밀번호 없음) · PasswordPolicy
 └─ domain/
-   ├─ auth/      로그인·세션·토큰·접속기록
+   ├─ auth/      로그인·세션·접속기록 (T11-01 — 서버 세션, PostgreSQL spring_session)
    │   api/AuthApiController   web/LoginPageController
-   │   service/ LoginService · AuthSessionService(매 요청 인증·재발급·로그아웃) · SessionStore/RedisSessionStore(Lua)
-   │            LoginRateLimiter · LoginHistoryRecorder(REQUIRES_NEW) · AuthCookieWriter · SecureTokens · ClientInfo
+   │   service/ LoginService(로그인 규칙 → LoginResult) · LoginSessionManager(세션 시작·고정 방지·동시 2개·현재 사용자 갱신·로그아웃·사용자 세션 종료)
+   │            LoginRateLimiter(앱 메모리) · LoginHistoryRecorder(REQUIRES_NEW) · ClientInfo
    │            LoginHistoryQueryService(T08-02b 접속기록 조회 — 기본 30일·최대 3개월, 없는 아이디 마스킹, 반복 실패 = 잠금 기준 이상)
    │   mapper/LoginHistoryMapper(insert · search · count · repeatedFailures) · LoginHistorySearchCondition · LoginHistoryRow   domain/LoginEventType·LoginFailReason
    │   dto/LoginHistoryResponse · RepeatedLoginFailureResponse(masked())
@@ -95,13 +95,15 @@ com.hairlounge.mirae
 
 src/main/resources
 ├─ application.yml (공통·mirae.* 정책값) / application-local.yml / application-prod.yml
-├─ db/migration/  V1__create_schema.sql · V2__create_app_user_and_login_history.sql · V3__create_product_and_category.sql · V4__create_customer.sql · V5__create_inventory.sql · V6__create_sales_order.sql · V7__create_audit_log.sql · V8__create_receipt.sql
+├─ db/migration/  V1__create_schema.sql · V2__create_app_user_and_login_history.sql · V3__create_product_and_category.sql · V4__create_customer.sql · V5__create_inventory.sql · V6__create_sales_order.sql · V7__create_audit_log.sql · V8__create_receipt.sql · V9__create_session_store.sql(로그인 세션 — T11-01)
 ├─ mapper/{auth,user,product,customer,inventory,sales,audit,receivable}/*.xml
 ├─ templates/ fragments/layout.html · fragments/export-dialog.html(CSV 사유 대화상자 — T09-04) · auth/login · dashboard/index · user/password · user/admin-users · product/products·categories · customer/customers · inventory/inventories·transactions · system/audit-logs·login-histories · receivable/receivables(수금 등록 대화상자)·receipts · sales/orders·order-form(등록·수정 공용)·order-detail·statement(인쇄용, 사이드바 없음) · help/index(사용 설명서 — 절 id = 메뉴 키) · error/4xx·5xx
 └─ static/ css/app.css(섹션 번호로 구분, 3절 레이아웃 — 좌측 메뉴는 상단 바 아래 화면 고정(860px 이하 해제), 21절 대시보드 막대 단계, 22절 감사 로그, 23절 접속 기록, 24절 미수금·수금, 27절 사용 설명서·화면 모형 .mock) · js/common/{api,notify,ui,autocomplete,download}.js · js/{auth,dashboard,user,product,customer,inventory,sales,system,receivable,help}/*.js · images/help/(설명서 흐름도 SVG)
            (dashboard/index.js — 요약·일별 30일·TOP5·재고 부족·서버 상태를 칸마다 따로 조회)
+
+.run/MiraeApplication.run.xml   IntelliJ 공유 실행 구성 "MiraeApplication (local)" — 환경변수 없음 (RunConfigurationTest, T11-03)
 ```
 
-**구현된 테이블**: `app_user`, `password_history`, `login_history`, `product_category`(기본 8개), `product`, `product_sku`, `customer`(+ 시퀀스 `customer_code_seq`), `inventory`, `inventory_transaction`(앱 계정 조회·등록만), `doc_sequence`, `sales_order`, `sales_order_item` (명세: `docs/tables/`). 나머지는 `docs/08-table-spec.md` 의 설계 기준.
+**구현된 테이블**: `app_user`, `password_history`, `login_history`, `product_category`(기본 8개), `product`, `product_sku`, `customer`(+ 시퀀스 `customer_code_seq`), `inventory`, `inventory_transaction`(앱 계정 조회·등록만), `doc_sequence`, `sales_order`, `sales_order_item`, `audit_log`, `receipt`, `spring_session`·`spring_session_attributes`(로그인 세션, Spring Session 이 관리 — T11-01) (명세: `docs/tables/`). 나머지는 `docs/08-table-spec.md` 의 설계 기준.
 
 ---

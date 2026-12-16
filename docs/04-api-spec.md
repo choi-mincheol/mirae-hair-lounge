@@ -11,7 +11,7 @@
 | 메서드 | 조회 GET / 생성 POST / 전체 수정 PUT / 부분 수정 PATCH / 삭제 DELETE |
 | 성공 응답 | 조회 200, 생성 **201 + Location**, 본문 없는 성공 **204** |
 | 오류 응답 | `application/problem+json` (ProblemDetail), 400/401/403/404/409/500 |
-| 인증 | HttpOnly 쿠키(`MIRAE_AT`) — 상세 `02-architecture.md` 4장 |
+| 인증 | 서버 세션 — HttpOnly 세션 쿠키(`MIRAE_SID`) — 상세 `02-architecture.md` 4장 (T11-01) |
 | CSRF | 변경 요청에 `X-XSRF-TOKEN` 헤더 필수 |
 | 날짜 | `yyyy-MM-dd`, 일시 ISO-8601 (`2026-11-27T10:15:30+09:00`) |
 | 문자 인코딩 | UTF-8 |
@@ -40,7 +40,6 @@ GET /api/v1/products?keyword=파마&categoryId=1&status=ON_SALE&page=0&size=20&s
 | 메서드 | URI | 설명 | 성공 | 권한 |
 |---|---|---|---|---|
 | POST | `/auth/sessions` | 로그인 (세션 생성) | 201 + 쿠키 | 모두 |
-| PUT | `/auth/sessions/current` | 토큰 재발급(회전) | 204 + 쿠키 | RT 보유 |
 | DELETE | `/auth/sessions/current` | 로그아웃 | 204 | 로그인 |
 | GET | `/users/me` | 내 정보 | 200 | 로그인 |
 | PUT | `/users/me/password` | 내 비밀번호 변경 | 204 | 로그인 |

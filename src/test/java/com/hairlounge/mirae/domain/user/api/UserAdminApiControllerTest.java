@@ -1,7 +1,6 @@
 package com.hairlounge.mirae.domain.user.api;
 
-import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
-import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
+import com.hairlounge.mirae.domain.auth.service.LoginSessionManager;
 import com.hairlounge.mirae.domain.user.domain.UserRole;
 import com.hairlounge.mirae.domain.user.domain.UserStatus;
 import com.hairlounge.mirae.domain.user.dto.TemporaryPasswordResponse;
@@ -31,7 +30,6 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -60,7 +58,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * {@link UserAdminApiController} 테스트 — 목록·상세(T02-01), 등록·수정·비밀번호 초기화(T02-02). ( {@code @WebMvcTest} + 실제 SecurityConfig — 서비스는 Mock)
  */
 @WebMvcTest(UserAdminApiController.class)
-@Import({SecurityConfig.class, AuthConfig.class, AuthCookieWriter.class})
+@Import({SecurityConfig.class, AuthConfig.class})
 class UserAdminApiControllerTest {
 
     private static final OffsetDateTime T = OffsetDateTime.of(2026, 12, 1, 9, 10, 0, 0, ZoneOffset.ofHours(9));
@@ -73,7 +71,7 @@ class UserAdminApiControllerTest {
     @MockitoBean
     private UserCommandService userCommandService;
     @MockitoBean
-    private AuthSessionService authSessionService;
+    private LoginSessionManager loginSessionManager;
 
     @Test
     @DisplayName("목록: 200 + 공통 페이지 응답(content·page·size·totalElements·totalPages), 조건을 서비스에 그대로 전달")
@@ -264,7 +262,7 @@ class UserAdminApiControllerTest {
     }
 
     private static UsernamePasswordAuthenticationToken as(UserRole role) {
-        LoginUser user = new LoginUser(1L, "테스트", role, "sid", "jti", Instant.now().plusSeconds(600));
+        LoginUser user = new LoginUser(1L, "테스트", role);
         return UsernamePasswordAuthenticationToken.authenticated(user, null, user.authorities());
     }
 }

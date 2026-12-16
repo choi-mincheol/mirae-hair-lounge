@@ -1,7 +1,6 @@
 package com.hairlounge.mirae.domain.user.web;
 
-import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
-import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
+import com.hairlounge.mirae.domain.auth.service.LoginSessionManager;
 import com.hairlounge.mirae.global.config.AuthConfig;
 import com.hairlounge.mirae.global.config.SecurityConfig;
 import org.junit.jupiter.api.DisplayName;
@@ -27,11 +26,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * {@link UserAdminPageController} 테스트 — 사용자 관리 화면 골격·권한·메뉴. (T02-03)
  */
 @WebMvcTest(UserAdminPageController.class)
-@Import({SecurityConfig.class, AuthConfig.class, AuthCookieWriter.class})
+@Import({SecurityConfig.class, AuthConfig.class})
 class UserAdminPageControllerTest {
 
     @MockitoBean
-    private AuthSessionService authSessionService;
+    private LoginSessionManager loginSessionManager;
 
     @Autowired
     private MockMvc mockMvc;

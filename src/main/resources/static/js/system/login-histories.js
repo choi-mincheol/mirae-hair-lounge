@@ -3,7 +3,6 @@
  *
  * - 목록: GET /api/v1/login-histories (기간·아이디·이벤트·IP, 페이지) — 최신순 고정, 수정·삭제 동작 없음
  * - 반복 실패: GET /api/v1/login-histories/repeated-failures (같은 기간) — 실패가 잠금 기준 이상인 아이디
- * - 토큰 재사용 경고: 같은 기간 TOKEN_REUSE 목록의 건수(size=1 의 totalElements)가 1 이상이면 위쪽에 경고
  * - 기간 기본값: 최근 30일 (오늘 포함, 브라우저 날짜 — 서버는 한국 날짜로 해석). 최대 3개월은 서버가 400
  * - 없는 아이디 시도의 아이디는 서버가 가려서 보낸다 → 그 아이디로는 거르지 않는다(링크 없음)
  *
@@ -16,14 +15,14 @@
     const $ = (id) => document.getElementById(id);
 
     const EVENT_LABEL = {
-        LOGIN_SUCCESS: '로그인 성공', LOGIN_FAIL: '로그인 실패', ACCOUNT_LOCKED: '계정 잠금', LOGOUT: '로그아웃', TOKEN_REUSE: '토큰 재사용'
+        LOGIN_SUCCESS: '로그인 성공', LOGIN_FAIL: '로그인 실패', ACCOUNT_LOCKED: '계정 잠금', LOGOUT: '로그아웃'
     };
     /** 이벤트 칸 태그 색 — 색만으로 구분하지 않도록 글자(이벤트 이름)와 함께 */
     const EVENT_TAG = {
-        LOGIN_SUCCESS: 'tag-success', LOGIN_FAIL: 'tag-warning', ACCOUNT_LOCKED: 'tag-danger', LOGOUT: 'tag-info', TOKEN_REUSE: 'tag-danger'
+        LOGIN_SUCCESS: 'tag-success', LOGIN_FAIL: 'tag-warning', ACCOUNT_LOCKED: 'tag-danger', LOGOUT: 'tag-info'
     };
-    /** 줄 강조 — 잠금·토큰 재사용은 진하게, 실패는 옅게 */
-    const ROW_CLASS = { ACCOUNT_LOCKED: 'is-alert', TOKEN_REUSE: 'is-alert', LOGIN_FAIL: 'is-warn' };
+    /** 줄 강조 — 잠금은 진하게, 실패는 옅게 */
+    const ROW_CLASS = { ACCOUNT_LOCKED: 'is-alert', LOGIN_FAIL: 'is-warn' };
     const REASON_LABEL = { BAD_CREDENTIALS: '아이디·비밀번호 틀림', LOCKED: '잠긴 계정', DISABLED: '비활성 계정', RATE_LIMITED: '요청 과다' };
     const AGENT_MAX = 60;
     const COLUMN_COUNT = 6;
@@ -34,11 +33,10 @@
 
     // ===== 조회 =====
 
-    /** 목록 + (기간이 바뀌었을 수 있으니) 반복 실패·토큰 재사용 경고를 함께 */
+    /** 목록 + (기간이 바뀌었을 수 있으니) 반복 실패 계정을 함께 */
     function loadAll() {
         load();
         loadRepeated();
-        loadTokenReuse();
     }
 
     async function load() {
@@ -71,20 +69,6 @@
             tbody.replaceChildren(...rows.map(repeatedRow));
         } catch (e) {
             $('repeated-rows').replaceChildren(emptyRow('반복 실패 계정을 불러오지 못했습니다.', REPEATED_COLUMNS));
-        }
-    }
-
-    async function loadTokenReuse() {
-        try {
-            const page = await window.api.get('/api/v1/login-histories', {
-                query: { from: state.from, to: state.to, eventType: 'TOKEN_REUSE', page: 0, size: 1 }, silent: true
-            });
-            const count = page.totalElements;
-            $('token-reuse-warning').hidden = count === 0;
-            $('token-reuse-text').textContent =
-                `조회 기간에 토큰 재사용이 ${formatNumber(count)}건 있습니다 — 로그인 정보 탈취가 의심됩니다. 해당 계정의 비밀번호를 초기화해 주세요.`;
-        } catch (e) {
-            $('token-reuse-warning').hidden = true;
         }
     }
 
@@ -235,12 +219,6 @@
         setDefaultPeriod();
         applySearchForm();
         loadAll();
-    });
-    $('token-reuse-filter').addEventListener('click', () => {
-        $('search-event').value = 'TOKEN_REUSE';
-        if (applySearchForm()) {
-            load();
-        }
     });
     $('page-prev').addEventListener('click', () => {
         if (state.page > 0) {

@@ -1,11 +1,10 @@
 package com.hairlounge.mirae.domain.inventory;
 
-import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
 import com.hairlounge.mirae.domain.user.domain.UserRole;
 import com.hairlounge.mirae.domain.user.mapper.UserInsertParam;
 import com.hairlounge.mirae.domain.user.mapper.UserMapper;
-import com.hairlounge.mirae.global.security.jwt.JwtProvider;
 import com.hairlounge.mirae.support.db.UseEmbeddedPostgres;
+import com.hairlounge.mirae.support.auth.TestSessions;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
@@ -15,7 +14,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -23,11 +21,11 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
+import static com.hairlounge.mirae.support.auth.TestSessions.cookies;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
@@ -41,11 +39,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * 재고 통합 테스트 — 상품 등록·옵션 추가 시 재고 행 자동 생성, 재고 현황 조회, 재고가 남은 상품·옵션 삭제 금지. (T05-01)
  *
- * <p>실제 앱 + embedded PostgreSQL + 로컬 Redis(15번 DB). 테스트마다 <b>전용 카테고리</b>를 만들어 그 안에서만 등록·조회하고,
- * 끝나면 재고 행·옵션·상품·카테고리와 Redis 키를 지운다. 입고 API 는 T05-02 라서, 재고가 있는 상황은 DB 에 직접 수량을 넣어 만든다
+ * <p>실제 앱 + embedded PostgreSQL. 테스트마다 <b>전용 카테고리</b>를 만들어 그 안에서만 등록·조회하고,
+ * 끝나면 재고 행·옵션·상품·카테고리를 지운다. 입고 API 는 T05-02 라서, 재고가 있는 상황은 DB 에 직접 수량을 넣어 만든다
  * (이력은 만들지 않는다 — 앱 계정은 이력을 지울 수 없다).</p>
  */
-@SpringBootTest(properties = {"spring.data.redis.database=15", "mirae.auth.rate-limit-delay=0s"})
+@SpringBootTest(properties = {"mirae.auth.rate-limit-delay=0s"})
 @AutoConfigureMockMvc
 @UseEmbeddedPostgres
 class InventoryIntegrationTest {
@@ -59,13 +57,8 @@ class InventoryIntegrationTest {
     @Autowired
     private PasswordEncoder passwordEncoder;
     @Autowired
-    private JwtProvider jwtProvider;
-    @Autowired
-    private StringRedisTemplate redis;
-    @Autowired
     private JdbcTemplate jdbc;
 
-    private final List<String> redisKeys = new ArrayList<>();
     private Cookie[] admin;
     private Cookie[] user;
     private long categoryId;
@@ -87,7 +80,6 @@ class InventoryIntegrationTest {
         jdbc.update("DELETE FROM product_sku WHERE product_id IN (SELECT product_id FROM product WHERE category_id = ?)", categoryId);
         jdbc.update("DELETE FROM product WHERE category_id = ?", categoryId);
         jdbc.update("DELETE FROM product_category WHERE category_id = ?", categoryId);
-        redis.delete(redisKeys);
     }
 
     @Test
@@ -232,28 +224,12 @@ class InventoryIntegrationTest {
         String loginId = "iv" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
         UserInsertParam param = new UserInsertParam(loginId, passwordEncoder.encode(PASSWORD), "재고테스트", role, false, null, null);
         userMapper.insert(param);
-        redisKeys.add("auth:user-sessions:" + param.getUserId());
         return loginId;
     }
 
     private ResultActions login(String loginId) throws Exception {
-        String ip = "iv-" + UUID.randomUUID();
-        redisKeys.add("auth:login-rate:" + ip);
-        ResultActions result = mockMvc.perform(post("/api/v1/auth/sessions").with(csrf()).with(r -> {
-                    r.setRemoteAddr(ip);
-                    return r;
-                })
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"loginId\":\"" + loginId + "\",\"password\":\"" + PASSWORD + "\"}"))
+        return TestSessions.login(mockMvc, loginId, PASSWORD)
                 .andExpect(status().isCreated());
-        Cookie at = result.andReturn().getResponse().getCookie(AuthCookieWriter.ACCESS_TOKEN_COOKIE);
-        redisKeys.add("auth:session:" + jwtProvider.parse(at.getValue()).sessionId());
-        return result;
     }
 
-    private static Cookie[] cookies(ResultActions login) {
-        MvcResult r = login.andReturn();
-        return new Cookie[]{r.getResponse().getCookie(AuthCookieWriter.ACCESS_TOKEN_COOKIE),
-                r.getResponse().getCookie(AuthCookieWriter.REFRESH_TOKEN_COOKIE)};
-    }
 }

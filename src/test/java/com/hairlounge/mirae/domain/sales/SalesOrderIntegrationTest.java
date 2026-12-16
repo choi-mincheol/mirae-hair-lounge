@@ -1,12 +1,11 @@
 package com.hairlounge.mirae.domain.sales;
 
-import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
 import com.hairlounge.mirae.domain.user.domain.UserRole;
 import com.hairlounge.mirae.domain.user.mapper.UserInsertParam;
 import com.hairlounge.mirae.domain.user.mapper.UserMapper;
 import com.hairlounge.mirae.global.common.BusinessTime;
-import com.hairlounge.mirae.global.security.jwt.JwtProvider;
 import com.hairlounge.mirae.support.db.UseEmbeddedPostgres;
+import com.hairlounge.mirae.support.auth.TestSessions;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
@@ -16,7 +15,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -40,6 +38,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 
+import static com.hairlounge.mirae.support.auth.TestSessions.cookies;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -55,13 +54,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 판매 통합 테스트 — T06-01 등록 (시나리오: docs/menus/M05-sales.md 5장 1·2·3), T06-02 상세·목록·수정·삭제·확정 건 잠금(시나리오 7)·
  * 동시 확정 중 삭제 대기·판매 이력 있는 거래처 삭제 409, T06-03 확정·취소 재고 연동(시나리오 4·5·6·8·9)·취소 권한·확정 시 재검사.
  *
- * <p>실제 앱 + embedded PostgreSQL + 로컬 Redis(15번 DB). 테스트마다 전용 거래처·카테고리·상품을 DB 에 직접 만들고,
- * 끝나면 그 거래처의 판매(품목은 함께 삭제)·옵션·상품·카테고리·거래처와 Redis 키를 지운다.
+ * <p>실제 앱 + embedded PostgreSQL. 테스트마다 전용 거래처·카테고리·상품을 DB 에 직접 만들고,
+ * 끝나면 그 거래처의 판매(품목은 함께 삭제)·옵션·상품·카테고리·거래처를 지운다.
  * 판매일은 오늘(한국 날짜)이라 doc_sequence 의 오늘 번호는 남는다 (다른 테스트와 함께 써도 번호가 겹치지 않는 것이 확인 대상).
  * 확정·취소로 재고 이력이 생긴 옵션은 지울 수 없다(재고 이력은 앱 계정이 지울 수 없음 V5 + FK) — 그 옵션·상품·카테고리는
  * 전용 코드로 격리된 채 남기고, 이력이 없는 것만 지운다 (재고 이력 통합 테스트와 같은 방식).</p>
  */
-@SpringBootTest(properties = {"spring.data.redis.database=15", "mirae.auth.rate-limit-delay=0s"})
+@SpringBootTest(properties = {"mirae.auth.rate-limit-delay=0s"})
 @AutoConfigureMockMvc
 @UseEmbeddedPostgres
 class SalesOrderIntegrationTest {
@@ -76,17 +75,12 @@ class SalesOrderIntegrationTest {
     @Autowired
     private PasswordEncoder passwordEncoder;
     @Autowired
-    private JwtProvider jwtProvider;
-    @Autowired
-    private StringRedisTemplate redis;
-    @Autowired
     private JdbcTemplate jdbc;
     @Autowired
     private Clock clock;
     @Autowired
     private PlatformTransactionManager transactionManager;
 
-    private final List<String> redisKeys = new ArrayList<>();
     private Cookie[] user;
     private long userId;
     private long customerId;
@@ -124,7 +118,6 @@ class SalesOrderIntegrationTest {
         jdbc.update("DELETE FROM product_category WHERE category_id = ? AND NOT EXISTS (SELECT 1 FROM product p WHERE p.category_id = ?)",
                 categoryId, categoryId);
         jdbc.update("DELETE FROM customer WHERE customer_id = ?", customerId);
-        redis.delete(redisKeys);
     }
 
     @Test
@@ -583,28 +576,12 @@ class SalesOrderIntegrationTest {
         String loginId = "so" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
         UserInsertParam param = new UserInsertParam(loginId, passwordEncoder.encode(PASSWORD), "판매테스트", role, false, null, null);
         userMapper.insert(param);
-        redisKeys.add("auth:user-sessions:" + param.getUserId());
         return loginId;
     }
 
     private ResultActions login(String loginId) throws Exception {
-        String ip = "so-" + UUID.randomUUID();
-        redisKeys.add("auth:login-rate:" + ip);
-        ResultActions result = mockMvc.perform(post("/api/v1/auth/sessions").with(csrf()).with(r -> {
-                    r.setRemoteAddr(ip);
-                    return r;
-                })
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"loginId\":\"" + loginId + "\",\"password\":\"" + PASSWORD + "\"}"))
+        return TestSessions.login(mockMvc, loginId, PASSWORD)
                 .andExpect(status().isCreated());
-        Cookie at = result.andReturn().getResponse().getCookie(AuthCookieWriter.ACCESS_TOKEN_COOKIE);
-        redisKeys.add("auth:session:" + jwtProvider.parse(at.getValue()).sessionId());
-        return result;
     }
 
-    private static Cookie[] cookies(ResultActions login) {
-        MvcResult r = login.andReturn();
-        return new Cookie[]{r.getResponse().getCookie(AuthCookieWriter.ACCESS_TOKEN_COOKIE),
-                r.getResponse().getCookie(AuthCookieWriter.REFRESH_TOKEN_COOKIE)};
-    }
 }

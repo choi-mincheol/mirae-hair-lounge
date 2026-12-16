@@ -1,7 +1,6 @@
 package com.hairlounge.mirae.domain.help.web;
 
-import com.hairlounge.mirae.domain.auth.service.AuthCookieWriter;
-import com.hairlounge.mirae.domain.auth.service.AuthSessionService;
+import com.hairlounge.mirae.domain.auth.service.LoginSessionManager;
 import com.hairlounge.mirae.global.config.AuthConfig;
 import com.hairlounge.mirae.global.config.SecurityConfig;
 import org.junit.jupiter.api.DisplayName;
@@ -32,7 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * <p>메뉴마다 절이 있는지는 {@code HelpCoverageTest}.</p>
  */
 @WebMvcTest(HelpPageController.class)
-@Import({SecurityConfig.class, AuthConfig.class, AuthCookieWriter.class})
+@Import({SecurityConfig.class, AuthConfig.class})
 class HelpPageControllerTest {
 
     /** 좌측 메뉴 '이 화면 사용법' 이 활성이고 이 화면 자신의 절(#help, "이 설명서 사용법")로 간다 — 속성 순서와 관계없이 */
@@ -42,7 +41,7 @@ class HelpPageControllerTest {
     private static final Pattern MENU_HOW_TO = Pattern.compile("<a class=\"nav-link[^\"]*\"[^>]*>\\s*이 화면 사용법\\s*</a>");
 
     @MockitoBean
-    private AuthSessionService authSessionService;
+    private LoginSessionManager loginSessionManager;
 
     @Autowired
     private MockMvc mockMvc;
