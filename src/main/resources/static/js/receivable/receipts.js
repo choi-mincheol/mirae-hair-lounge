@@ -12,7 +12,7 @@
 (function (window, document) {
     'use strict';
 
-    const { el, button, formatNumber, emptyRow } = window.ui;
+    const { el, button, formatNumber, emptyRow, thisMonth } = window.ui;
     const $ = (id) => document.getElementById(id);
 
     /** 수금 방법 → 표시 문구 (서버 ReceiptMethod) */
@@ -109,16 +109,11 @@
 
     // ===== 날짜 =====
 
-    function toDateValue(d) {
-        const pad = (n) => String(n).padStart(2, '0');
-        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-    }
-
     /** 기간 기본값: 이번 달 1일 ~ 말일 */
     function setDefaultPeriod() {
-        const today = new Date();
-        $('search-from').value = toDateValue(new Date(today.getFullYear(), today.getMonth(), 1));
-        $('search-to').value = toDateValue(new Date(today.getFullYear(), today.getMonth() + 1, 0));
+        const period = thisMonth();
+        $('search-from').value = period.from;
+        $('search-to').value = period.to;
     }
 
     /** 검색 칸 → 조건. 시작일이 종료일보다 늦으면 알리고 false (서버도 400 으로 막는다). 첫 쪽으로 옮기기·조회는 listPage 가 한다 */

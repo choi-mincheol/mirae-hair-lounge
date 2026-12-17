@@ -15,7 +15,7 @@
 (function (window, document) {
     'use strict';
 
-    const { el, button, showError, clearError, emptyRow, bindDialogClose } = window.ui;
+    const { el, button, showError, clearError, emptyRow, bindDialogClose, formatDateTime } = window.ui;
     const $ = (id) => document.getElementById(id);
 
     const STATUS_LABEL = { ACTIVE: '거래중', INACTIVE: '비활성' };
@@ -141,18 +141,6 @@
     function clearDetail() {
         detailCustomer = null;
         $('detail-owner-phone').textContent = '';
-    }
-
-    function formatDateTime(value) {
-        if (!value) {
-            return '-';
-        }
-        const d = new Date(value);
-        if (Number.isNaN(d.getTime())) {
-            return value;
-        }
-        const pad = (n) => String(n).padStart(2, '0');
-        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
     }
 
     // ===== 등록 · 수정 =====

@@ -11,7 +11,7 @@
 (function (window, document) {
     'use strict';
 
-    const { el, formatNumber, emptyRow } = window.ui;
+    const { el, formatNumber, emptyRow, recentDays, formatDateTime } = window.ui;
     const $ = (id) => document.getElementById(id);
 
     const EVENT_LABEL = {
@@ -28,6 +28,8 @@
     const COLUMN_COUNT = 6;
     const REPEATED_COLUMNS = 6;
     const DEFAULT_DAYS = 30;
+    /** 기록 화면이라 일시는 초까지 (2026-12-17 사용자 결정 — 지금 모양 유지) */
+    const SECONDS = { seconds: true };
 
     const state = { page: 0, size: 20, from: '', to: '', loginId: '', eventType: '', clientIp: '' };
 
@@ -89,8 +91,8 @@
         tr.appendChild(idCell);
         tr.appendChild(el('td', 'col-num', formatNumber(r.failCount)));
         tr.appendChild(el('td', 'col-num', formatNumber(r.ipCount)));
-        tr.appendChild(el('td', 'col-muted', formatDateTime(r.firstFailedAt)));
-        tr.appendChild(el('td', 'col-muted', formatDateTime(r.lastFailedAt)));
+        tr.appendChild(el('td', 'col-muted', formatDateTime(r.firstFailedAt, SECONDS)));
+        tr.appendChild(el('td', 'col-muted', formatDateTime(r.lastFailedAt, SECONDS)));
         tr.appendChild(el('td', null, r.locked ? '잠김' : '-'));
         return tr;
     }
@@ -106,7 +108,7 @@
 
     function loginRow(h) {
         const tr = el('tr', 'login-row' + (ROW_CLASS[h.eventType] ? ' ' + ROW_CLASS[h.eventType] : ''));
-        tr.appendChild(el('td', 'col-muted', formatDateTime(h.createdAt)));
+        tr.appendChild(el('td', 'col-muted', formatDateTime(h.createdAt, SECONDS)));
 
         const idCell = el('td');
         idCell.appendChild(document.createTextNode(h.loginId));
@@ -142,29 +144,11 @@
 
     // ===== 날짜 =====
 
-    function toDateValue(d) {
-        const pad = (n) => String(n).padStart(2, '0');
-        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-    }
-
     /** 기간 기본값: 오늘 포함 최근 30일 */
     function setDefaultPeriod() {
-        const today = new Date();
-        const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (DEFAULT_DAYS - 1));
-        $('search-from').value = toDateValue(start);
-        $('search-to').value = toDateValue(today);
-    }
-
-    function formatDateTime(value) {
-        if (!value) {
-            return '-';
-        }
-        const d = new Date(value);
-        if (Number.isNaN(d.getTime())) {
-            return value;
-        }
-        const pad = (n) => String(n).padStart(2, '0');
-        return `${toDateValue(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+        const period = recentDays(DEFAULT_DAYS);
+        $('search-from').value = period.from;
+        $('search-to').value = period.to;
     }
 
     // ===== 검색 =====

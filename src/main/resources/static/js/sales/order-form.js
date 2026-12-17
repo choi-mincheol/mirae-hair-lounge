@@ -20,7 +20,7 @@
 (function (window, document) {
     'use strict';
 
-    const { el, button, formatNumber, intValue } = window.ui;
+    const { el, button, formatNumber, intValue, today } = window.ui;
     const $ = (id) => document.getElementById(id);
 
     const FLASH_KEY = 'mirae.sales.flash';
@@ -478,12 +478,6 @@
         $('form-locked').textContent = message;
         $('form-locked').hidden = false;
         $('order-form').querySelectorAll('input, textarea, button').forEach((n) => { n.disabled = true; });
-    }
-
-    function today() {
-        const d = new Date();
-        const pad = (n) => String(n).padStart(2, '0');
-        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
     }
 
     // ===== 이벤트 연결 =====

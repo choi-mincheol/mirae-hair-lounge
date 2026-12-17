@@ -20,7 +20,7 @@
 (function (window, document) {
     'use strict';
 
-    const { el, formatNumber } = window.ui;
+    const { el, formatNumber, today } = window.ui;
     const $ = (id) => document.getElementById(id);
 
     const DAYS = 30;
@@ -47,12 +47,6 @@
         const [y, m, d] = isoDate.split('-').map(Number);
         const date = new Date(Date.UTC(y, m - 1, d + days));
         return date.toISOString().slice(0, 10);
-    }
-
-    /** 브라우저 날짜 'yyyy-MM-dd' (요약을 못 받았을 때만 사용) */
-    function browserToday() {
-        const now = new Date();
-        return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
     }
 
     /** '2026-12-08' → '12월 8일' */
@@ -132,7 +126,7 @@
     // ===== 일별 매출 (최근 30일) =====
 
     async function loadDaily(baseDate) {
-        const to = baseDate || browserToday();
+        const to = baseDate || today(); // 서버 기준일을 못 받았을 때만 브라우저 날짜
         const from = addDays(to, -(DAYS - 1));
         const chart = $('daily-chart');
         try {

@@ -13,7 +13,7 @@
 (function (window, document) {
     'use strict';
 
-    const { el, button, formatNumber, intValue, emptyRow, showError, clearError, bindDialogClose } = window.ui;
+    const { el, button, formatNumber, intValue, emptyRow, showError, clearError, bindDialogClose, toDateValue, today } = window.ui;
     const $ = (id) => document.getElementById(id);
 
     const COLUMN_COUNT = 6;
@@ -97,15 +97,6 @@
     }
 
     // ===== 날짜 =====
-
-    function toDateValue(d) {
-        const pad = (n) => String(n).padStart(2, '0');
-        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-    }
-
-    function today() {
-        return toDateValue(new Date());
-    }
 
     /** 수금일 하한 = 오늘에서 1년 전 (서버 ReceiptCommandService 와 같은 규칙) */
     function oneYearAgo() {

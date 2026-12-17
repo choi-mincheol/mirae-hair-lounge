@@ -14,7 +14,7 @@
 (function (window, document) {
     'use strict';
 
-    const { el, button, showError, clearError, formatNumber, intValue, emptyRow, bindDialogClose } = window.ui;
+    const { el, button, showError, clearError, formatNumber, intValue, emptyRow, bindDialogClose, formatDate } = window.ui;
     const $ = (id) => document.getElementById(id);
 
     const UNIT_LABEL = { EA: '개', BOTTLE: '병', BOX: '박스', SET: '세트' };
@@ -105,19 +105,6 @@
             $('valuation-total').textContent = '-';
             $('valuation-count').textContent = '재고 금액을 불러오지 못했습니다.';
         }
-    }
-
-    /** "2026-12-03" (한국 시간 — 브라우저 시간대 기준), 없으면 "-" */
-    function formatDate(value) {
-        if (!value) {
-            return '-';
-        }
-        const d = new Date(value);
-        if (Number.isNaN(d.getTime())) {
-            return value;
-        }
-        const pad = (n) => String(n).padStart(2, '0');
-        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
     }
 
     async function loadCategories() {

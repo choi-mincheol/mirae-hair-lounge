@@ -1,6 +1,6 @@
 # 00. 하네스 지도 — AI 가 따르는 장치
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-16, T10-02 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-17, T10-03 완료 시점)
 > **언제 읽나**: **항상 (CLAUDE.md 가 자동으로 읽음)**
 > **언제 고치나**: 하네스 장치(규칙·절차·지침·가드 테스트)가 바뀔 때 — 코드와 같은 커밋에서. 목차: [README.md](README.md) · 갱신 규칙: [../harness/maintenance.md](../harness/maintenance.md)
 
@@ -33,6 +33,7 @@
 | `support/db/FlywayMigrationTest`, `user/mapper/UserSchemaTest`, `product/mapper/ProductSchemaTest`, `customer/mapper/CustomerSchemaTest`, `inventory/mapper/InventorySchemaTest`, `sales/mapper/SalesSchemaTest`, `global/audit/AuditSchemaTest`, `receivable/mapper/ReceiptSchemaTest` | 마이그레이션 적용, 제약·권한(공급가액+세액=합계·확정/취소 일시, 로그 테이블·재고 원장·감사 로그 수정·삭제 불가, 감사 로그 행위·대상 enum ↔ CHECK, 수금 금액 > 0·방법 enum ↔ CHECK, 재고 음수 불가, 기존 옵션 재고 행 채움, 옵션명 중복·코드 재사용 금지, 번호 숫자만·사업자번호 부분 유일 등) |
 | `config/ToolbarMarkupTest` | 목록 화면 검색 줄: 체크박스는 `toolbar-check`(같은 줄), 카드(요약·반복 실패 목록 등)는 검색 줄 아래 (화면마다 검색 줄 자리 같게) |
 | `config/ListPageGuardTest` | **목록 화면 공통 부품** (T10-02): 화면 템플릿에 쪽 넘기기 버튼·안내 id 직접 작성 금지(공통 조각 `fragments/list :: pagination` 만), 조각을 쓰는 화면은 스크립트가 `listPage.attach` 로 연결·표가 `page-info` 를 가리킴, 화면 JS 에 `renderPagination` 사본·버튼 직접 연결 금지, `scripts` 조각이 `list-page.js` 를 실음 |
+| `config/DateHelperGuardTest` | **날짜 도우미** (T10-03): 화면 JS 에 `toDateValue`·`today`·`formatDateTime`·`formatDate` 사본·`padStart` 날짜 조립 금지, `ui.js` 가 날짜 함수 6개를 `window.ui` 로 내보냄 |
 | `config/HelpCoverageTest` | **사용 설명서 누락**: 좌측 메뉴 키·화면의 `sidebar('키')`(설명서 자신 `help` 포함)마다 `templates/help/index.html` 의 절·목차, 모든 절에 찾기용 핵심어(`data-keywords`), 설명서 그림은 흐름도 SVG 만·파일 존재·쓰이지 않는 SVG, 관리자 절은 관리자 블록 안 (T10-01) |
 | `config/HarnessDocsTest` | **하네스 문서 ↔ 코드 불일치**: 깨진 링크·`@` 자동 로드 경로, 지침의 파일·클래스·메서드 이름, 함정 번호(`S-`/`P-`), 범용·스택 층의 프로젝트 정보, 자동 로드 파일 길이(60줄), 스택 팩 원본과 동기화. 프로젝트 값은 `.claude/project/harness-check.properties` (외부 라이브러리 클래스는 `refs.external` 에) |
 

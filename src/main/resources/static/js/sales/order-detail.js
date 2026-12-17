@@ -13,7 +13,7 @@
 (function (window, document) {
     'use strict';
 
-    const { el, formatNumber, showError, clearError, bindDialogClose } = window.ui;
+    const { el, formatNumber, showError, clearError, bindDialogClose, formatDateTime } = window.ui;
     const $ = (id) => document.getElementById(id);
 
     const FLASH_KEY = 'mirae.sales.flash';
@@ -100,19 +100,8 @@
 
     /** "2026-12-08 14:30 · 홍길동" (이름이 없으면 일시만) */
     function who(at, name) {
-        return [formatDateTime(at), name].filter(Boolean).join(' · ') || '-';
-    }
-
-    function formatDateTime(value) {
-        if (!value) {
-            return '';
-        }
-        const d = new Date(value);
-        if (Number.isNaN(d.getTime())) {
-            return value;
-        }
-        const pad = (n) => String(n).padStart(2, '0');
-        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+        // 일시가 없으면 그 칸을 빼고 이름만 (공통 formatDateTime 은 빈 값을 "-" 로 돌려주므로 여기서 거른다)
+        return [at ? formatDateTime(at) : null, name].filter(Boolean).join(' · ') || '-';
     }
 
     // ===== 오류 표시 (품목 줄 강조) =====

@@ -11,7 +11,7 @@
 (function (window, document) {
     'use strict';
 
-    const { el, formatNumber, emptyRow } = window.ui;
+    const { el, formatNumber, emptyRow, recentDays, formatDateTime } = window.ui;
     const $ = (id) => document.getElementById(id);
 
     const TYPE_LABEL = {
@@ -110,29 +110,11 @@
 
     // ===== 날짜 =====
 
-    function toDateValue(d) {
-        const pad = (n) => String(n).padStart(2, '0');
-        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-    }
-
     /** 기간 기본값: 오늘 포함 최근 30일 */
     function setDefaultPeriod() {
-        const today = new Date();
-        const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (DEFAULT_DAYS - 1));
-        $('search-from').value = toDateValue(start);
-        $('search-to').value = toDateValue(today);
-    }
-
-    function formatDateTime(value) {
-        if (!value) {
-            return '-';
-        }
-        const d = new Date(value);
-        if (Number.isNaN(d.getTime())) {
-            return value;
-        }
-        const pad = (n) => String(n).padStart(2, '0');
-        return `${toDateValue(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+        const period = recentDays(DEFAULT_DAYS);
+        $('search-from').value = period.from;
+        $('search-to').value = period.to;
     }
 
     /** 검색 칸 → 조건. 시작일이 종료일보다 늦으면 알리고 false (서버도 400 으로 막는다). 첫 쪽으로 옮기기·조회는 listPage 가 한다 */

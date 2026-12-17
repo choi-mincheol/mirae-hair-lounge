@@ -21,6 +21,7 @@
     const INACTIVE_DAYS = 90;
 
     const $ = (id) => document.getElementById(id);
+    const { formatDateTime } = window.ui;
 
     /** 현재 검색 조건과 페이지 */
     const state = { page: 0, size: 20, keyword: '', role: '', status: '', inactiveDays: '' };
@@ -30,16 +31,6 @@
     let editing = null;
 
     // ===== 공통 도구 =====
-
-    /** ISO 일시 → "2026-12-01 09:10" (없으면 "-") */
-    function formatDateTime(iso) {
-        if (!iso) {
-            return '-';
-        }
-        const d = new Date(iso);
-        const pad = (n) => String(n).padStart(2, '0');
-        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-    }
 
     function el(tag, className, text) {
         const node = document.createElement(tag);
