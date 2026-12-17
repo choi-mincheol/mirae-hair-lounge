@@ -53,7 +53,12 @@ class CustomerPageControllerTest {
                         containsString("id=\"search-region\""),
                         containsString("<option value=\"ACTIVE\" selected"),
                         containsString("id=\"customer-rows\""),
+                        // 쪽 넘기기: 공통 조각(fragments/list :: pagination) + 공통 스크립트가 화면 스크립트보다 먼저 (T10-02)
+                        containsString("id=\"page-prev\""),
+                        containsString("id=\"page-info\""),
                         containsString("id=\"page-next\""),
+                        containsString("aria-describedby=\"page-info\""),
+                        matchesPattern("(?s).*src=\"/js/common/list-page\\.js\".*src=\"/js/customer/customers\\.js\".*"),
                         containsString("id=\"customer-create-open\""),
                         containsString("<dialog id=\"customer-detail-dialog\""),
                         containsString("<dialog id=\"customer-dialog\""),

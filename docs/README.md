@@ -14,7 +14,7 @@
 | - | [**생성된 테이블 명세서 · DDL**](tables/README.md) | 실제 생성된 테이블마다 명세 + DDL (`docs/tables/`) |
 | 09 | ~~Redis 활용 가이드~~ | T11-02 에서 Redis 와 함께 삭제 (2026-12-16) — 이전 내용은 Git 이력 |
 | 10 | [개발 환경 준비 · 두 PC 인수인계](10-dev-environment.md) | 맥북·윈도우 PC 개발 준비(Git·JDK 25·IntelliJ 만 — 공유 실행 구성), 두 PC 를 오가며 이어서 작업하는 절차, 윈도우 첫 점검, 개발 DB 초기화 |
-| 11 | [공통 부품 정리 계획](11-common-parts-plan.md) | 화면·서버에 복사된 코드(쪽 넘기기·날짜·기간 검사 등)를 공통 부품으로 옮기는 계획 — T10-02~04 (착수 전) |
+| 11 | [공통 부품 정리 계획](11-common-parts-plan.md) | 화면·서버에 복사된 코드(쪽 넘기기·날짜·기간 검사 등)를 공통 부품으로 옮기는 계획 — T10-02~04 (T10-02 완료, T10-03·04 착수 전) |
 | - | [**AI 개발 하네스 ① 범용** → `.claude/harness/`](../.claude/harness/README.md) | 원칙(자동 로드)·지침 유지보수 규칙·템플릿(CLAUDE.md·계획서·작업 기록·보고·보안 체크리스트) — **다른 프로젝트에 재사용** |
 | - | [**② 스택 공통** → `.claude/stacks/spring-boot4-mybatis-pg/`](../.claude/stacks/spring-boot4-mybatis-pg/README.md) | Spring Boot 4·MyBatis·PostgreSQL·Security·Redis·Thymeleaf 공통 패턴과 함정(S-) — 같은 스택 프로젝트에 재사용 |
 | - | [**③ 이 프로젝트** → `.claude/project/`](../.claude/project/README.md) | 하네스 구성·불변 규칙(자동 로드), 현재 구조, 공통 부품, 테스트 기준, 레시피, 고유 함정(P-) |
@@ -87,6 +87,7 @@
 - [T09-04 CSV 다운로드 — 공통 부품 + 판매 목록](tasks/T09-04.md)
 - [T09-04b CSV 다운로드 — 상품·거래처 목록](tasks/T09-04b.md)
 - [T10-01 사용 설명서(도움말) 화면](tasks/T10-01.md)
+- [T10-02 목록 화면 쪽 넘기기·조회·초기화 공통화](tasks/T10-02.md)
 - [T11-01 서버 세션 로그인 전환 (JWT 삭제, 세션은 PostgreSQL)](tasks/T11-01.md)
 - [T11-02 Redis 완전 제거](tasks/T11-02.md)
 - [T11-03 어느 PC 에서 받아도 바로 실행 (실행 구성 공유)](tasks/T11-03.md)

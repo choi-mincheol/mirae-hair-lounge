@@ -34,14 +34,13 @@
 
     async function load() {
         try {
-            const page = await window.api.get('/api/v1/sales-orders', {
+            const page = await list.fetch(() => window.api.get('/api/v1/sales-orders', {
                 query: {
                     keyword: state.keyword, from: state.from, to: state.to, status: state.status, customerId: state.customerId,
                     sort: state.sort, page: state.page, size: state.size
                 }
-            });
+            }));
             renderRows(page);
-            renderPagination(page);
             $('total-confirmed').textContent = formatNumber(page.confirmedTotal) + ' 원';
             $('total-draft').textContent = formatNumber(page.draftTotal) + ' 원';
         } catch (e) {
@@ -96,13 +95,6 @@
         return el('span', 'tag ' + cls, label);
     }
 
-    function renderPagination(page) {
-        const current = page.totalPages === 0 ? 0 : page.page + 1;
-        $('order-page-info').textContent = `${current} / ${page.totalPages} 페이지 · 총 ${page.totalElements}건`;
-        $('page-prev').disabled = page.page <= 0;
-        $('page-next').disabled = page.page + 1 >= page.totalPages;
-    }
-
     /** 거래처 하나만 볼 때 위에 표시 — 이름은 거래처 상세 API 에서 (실패하면 번호) */
     async function renderCustomerFilter() {
         $('customer-filter').hidden = !state.customerId;
@@ -132,7 +124,7 @@
         $('search-to').value = toDateValue(new Date(today.getFullYear(), today.getMonth() + 1, 0));
     }
 
-    /** 검색 칸 → 조건. 시작일이 종료일보다 늦으면 알리고 false (서버도 400 으로 막는다) */
+    /** 검색 칸 → 조건. 시작일이 종료일보다 늦으면 알리고 false (서버도 400 으로 막는다). 첫 쪽으로 옮기기·조회는 listPage 가 한다 */
     function applySearchForm() {
         const from = $('search-from').value;
         const to = $('search-to').value;
@@ -145,7 +137,6 @@
         state.to = to;
         state.status = $('search-status').value;
         state.sort = $('search-sort').value;
-        state.page = 0;
         return true;
     }
 
@@ -201,34 +192,21 @@
 
     $('order-export').addEventListener('click', openExport);
 
-    $('order-search').addEventListener('submit', (event) => {
-        event.preventDefault();
-        if (applySearchForm()) {
-            load();
+    // [조회]·[초기화]·[이전]/[다음] — 공통 목록 동작 (T10-02).
+    // [초기화] 하면 주소의 ?status= 를 지우고 기간은 이번 달로 (거래처 조건 ?customerId= 는 [거래처 조건 해제] 로만 지운다)
+    const list = window.listPage.attach({
+        form: $('order-search'), state, unit: '건', readForm: applySearchForm, load,
+        resetForm: () => {
+            removeStatusParam();
+            setDefaultPeriod();
         }
     });
-    $('search-reset').addEventListener('click', () => {
-        $('order-search').reset();
-        removeStatusParam();
-        setDefaultPeriod();
-        applySearchForm();
-        load();
-    });
+
     $('customer-filter-clear').addEventListener('click', () => {
         state.customerId = '';
         state.page = 0;
         window.history.replaceState(null, '', window.location.pathname); // 주소의 ?customerId= 도 지운다
         renderCustomerFilter();
-        load();
-    });
-    $('page-prev').addEventListener('click', () => {
-        if (state.page > 0) {
-            state.page -= 1;
-            load();
-        }
-    });
-    $('page-next').addEventListener('click', () => {
-        state.page += 1;
         load();
     });
 

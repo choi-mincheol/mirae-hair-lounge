@@ -35,16 +35,10 @@
 
     async function load() {
         try {
-            const page = await window.api.get('/api/v1/customers', {
+            const page = await list.fetch(() => window.api.get('/api/v1/customers', {
                 query: { keyword: state.keyword, region: state.region, status: state.status, page: state.page, size: state.size }
-            });
-            // 마지막 페이지의 거래처를 삭제·비활성해 현재 페이지가 비면 앞 페이지로
-            if (page.content.length === 0 && state.page > 0 && page.totalPages > 0) {
-                state.page = page.totalPages - 1;
-                return load();
-            }
+            }));
             renderRows(page);
-            renderPagination(page);
         } catch (e) {
             $('customer-rows').replaceChildren(emptyRow('목록을 불러오지 못했습니다.', COLUMN_COUNT));
         }
@@ -88,18 +82,11 @@
         return el('span', status === 'ACTIVE' ? 'tag tag-success' : 'tag tag-muted', STATUS_LABEL[status] || status);
     }
 
-    function renderPagination(page) {
-        const current = page.totalPages === 0 ? 0 : page.page + 1;
-        $('customer-page-info').textContent = `${current} / ${page.totalPages} 페이지 · 총 ${page.totalElements}곳`;
-        $('page-prev').disabled = page.page <= 0;
-        $('page-next').disabled = page.page + 1 >= page.totalPages;
-    }
-
+    /** 검색 칸 → 검색 조건 (첫 쪽으로 옮기기·조회는 listPage 가 한다) */
     function applySearchForm() {
         state.keyword = $('search-keyword').value.trim();
         state.region = $('search-region').value.trim();
         state.status = $('search-status').value;
-        state.page = 0;
     }
 
     // ===== 상세 =====
@@ -310,25 +297,9 @@
     // ===== 이벤트 연결 =====
 
     $('customer-export').addEventListener('click', openExport);
-    $('customer-search').addEventListener('submit', (event) => {
-        event.preventDefault();
-        applySearchForm();
-        load();
-    });
-    $('search-reset').addEventListener('click', () => {
-        $('customer-search').reset(); // 상태는 기본값(거래중)으로 돌아간다
-        applySearchForm();
-        load();
-    });
-    $('page-prev').addEventListener('click', () => {
-        if (state.page > 0) {
-            state.page -= 1;
-            load();
-        }
-    });
-    $('page-next').addEventListener('click', () => {
-        state.page += 1;
-        load();
+    // [조회]·[초기화]·[이전]/[다음] — 공통 목록 동작 (T10-02). [초기화] 하면 상태는 기본값(거래중)으로 돌아간다
+    const list = window.listPage.attach({
+        form: $('customer-search'), state, unit: '곳', readForm: applySearchForm, load
     });
 
     $('customer-create-open').addEventListener('click', openCreate);

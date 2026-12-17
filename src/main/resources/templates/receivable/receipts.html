@@ -76,7 +76,7 @@
         </section>
 
         <section class="card table-card">
-            <table class="table receipt-table" aria-describedby="receipt-page-info">
+            <table class="table receipt-table" aria-describedby="page-info">
                 <thead>
                 <tr>
                     <th scope="col">수금일</th>
@@ -92,11 +92,7 @@
                 <tr><td colspan="7" class="table-empty">불러오는 중…</td></tr>
                 </tbody>
             </table>
-            <div class="pagination">
-                <button type="button" class="btn btn-secondary btn-sm" id="page-prev">이전</button>
-                <span id="receipt-page-info" class="pagination-info"></span>
-                <button type="button" class="btn btn-secondary btn-sm" id="page-next">다음</button>
-            </div>
+            <div th:replace="~{fragments/list :: pagination}"></div>
         </section>
     </main>
 </div>

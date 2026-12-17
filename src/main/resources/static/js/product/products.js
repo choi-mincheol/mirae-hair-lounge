@@ -104,19 +104,13 @@
 
     async function load() {
         try {
-            const page = await window.api.get('/api/v1/products', {
+            const page = await list.fetch(() => window.api.get('/api/v1/products', {
                 query: { keyword: state.keyword, categoryId: state.categoryId, status: state.status, page: state.page, size: state.size }
-            });
-            // 마지막 페이지의 상품을 삭제해 현재 페이지가 비면 앞 페이지로
-            if (page.content.length === 0 && state.page > 0 && page.totalPages > 0) {
-                state.page = page.totalPages - 1;
-                return load();
-            }
+            }));
             showPurchase = page.content.some((p) => p.skus.some((s) => s.purchasePrice !== undefined));
             document.querySelectorAll('[data-col="purchase"]').forEach((th) => { th.hidden = !showPurchase; });
             lastPage = page;
             renderRows(page);
-            renderPagination(page);
         } catch (e) {
             $('product-rows').replaceChildren(emptyRow('목록을 불러오지 못했습니다.', columnCount()));
         }
@@ -219,18 +213,11 @@
         return tr;
     }
 
-    function renderPagination(page) {
-        const current = page.totalPages === 0 ? 0 : page.page + 1;
-        $('product-page-info').textContent = `${current} / ${page.totalPages} 페이지 · 총 ${page.totalElements}개 상품`;
-        $('page-prev').disabled = page.page <= 0;
-        $('page-next').disabled = page.page + 1 >= page.totalPages;
-    }
-
+    /** 검색 칸 → 검색 조건 (첫 쪽으로 옮기기·조회는 listPage 가 한다) */
     function applySearchForm() {
         state.keyword = $('search-keyword').value.trim();
         state.categoryId = $('search-category').value;
         state.status = $('search-status').value;
-        state.page = 0;
     }
 
     // ===== 입력값 도구 =====
@@ -648,25 +635,9 @@
     // ===== 이벤트 연결 =====
 
     $('product-export').addEventListener('click', openExport);
-    $('product-search').addEventListener('submit', (event) => {
-        event.preventDefault();
-        applySearchForm();
-        load();
-    });
-    $('search-reset').addEventListener('click', () => {
-        $('product-search').reset();
-        applySearchForm();
-        load();
-    });
-    $('page-prev').addEventListener('click', () => {
-        if (state.page > 0) {
-            state.page -= 1;
-            load();
-        }
-    });
-    $('page-next').addEventListener('click', () => {
-        state.page += 1;
-        load();
+    // [조회]·[초기화]·[이전]/[다음] — 공통 목록 동작 (T10-02)
+    const list = window.listPage.attach({
+        form: $('product-search'), state, unit: '개 상품', readForm: applySearchForm, load
     });
 
     if (isAdmin) {

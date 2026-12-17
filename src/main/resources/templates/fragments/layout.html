@@ -150,11 +150,12 @@
     </ul>
 </nav>
 
-<!--/* ===== 공통 스크립트 : 알림(notify) → API 호출(api) → 화면 도우미(ui, T03-04) 순서로 로드 (api.js 가 notify 를 사용) ===== */-->
+<!--/* ===== 공통 스크립트 : 알림(notify) → API 호출(api) → 화면 도우미(ui, T03-04) → 목록 쪽 넘기기(listPage, T10-02) 순서로 로드 (api.js 가 notify 를 사용) ===== */-->
 <th:block th:fragment="scripts">
     <script th:src="@{/js/common/notify.js}" src="/js/common/notify.js" defer></script>
     <script th:src="@{/js/common/api.js}" src="/js/common/api.js" defer></script>
     <script th:src="@{/js/common/ui.js}" src="/js/common/ui.js" defer></script>
+    <script th:src="@{/js/common/list-page.js}" src="/js/common/list-page.js" defer></script>
 </th:block>
 
 </body>

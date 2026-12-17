@@ -31,14 +31,13 @@
 
     async function load() {
         try {
-            const page = await window.api.get('/api/v1/receipts', {
+            const page = await list.fetch(() => window.api.get('/api/v1/receipts', {
                 query: {
                     keyword: state.keyword, from: state.from, to: state.to, method: state.method, customerId: state.customerId,
                     sort: state.sort, page: state.page, size: state.size
                 }
-            });
+            }));
             renderRows(page);
-            renderPagination(page);
             $('total-amount').textContent = formatNumber(page.amountTotal) + ' 원';
         } catch (e) {
             // 기간 오류 등 서버 문구는 api.js 가 공통 알림으로 보여 준다
@@ -73,13 +72,6 @@
         }
         tr.appendChild(actions);
         return tr;
-    }
-
-    function renderPagination(page) {
-        const current = page.totalPages === 0 ? 0 : page.page + 1;
-        $('receipt-page-info').textContent = `${current} / ${page.totalPages} 페이지 · 총 ${page.totalElements}건`;
-        $('page-prev').disabled = page.page <= 0;
-        $('page-next').disabled = page.page + 1 >= page.totalPages;
     }
 
     /** 거래처 하나만 볼 때 위에 표시 — 이름은 거래처 상세 API 에서 (실패하면 번호) */
@@ -129,7 +121,7 @@
         $('search-to').value = toDateValue(new Date(today.getFullYear(), today.getMonth() + 1, 0));
     }
 
-    /** 검색 칸 → 조건. 시작일이 종료일보다 늦으면 알리고 false (서버도 400 으로 막는다) */
+    /** 검색 칸 → 조건. 시작일이 종료일보다 늦으면 알리고 false (서버도 400 으로 막는다). 첫 쪽으로 옮기기·조회는 listPage 가 한다 */
     function applySearchForm() {
         const from = $('search-from').value;
         const to = $('search-to').value;
@@ -142,41 +134,21 @@
         state.to = to;
         state.method = $('search-method').value;
         state.sort = $('search-sort').value;
-        state.page = 0;
         return true;
     }
 
     // ===== 이벤트 연결 =====
 
-    $('receipt-search').addEventListener('submit', (event) => {
-        event.preventDefault();
-        if (applySearchForm()) {
-            load();
-        }
-    });
-    $('search-reset').addEventListener('click', () => {
-        $('receipt-search').reset();
-        setDefaultPeriod();
-        applySearchForm();
-        load();
+    // [조회]·[초기화]·[이전]/[다음] — 공통 목록 동작 (T10-02). [초기화] 하면 기간은 이번 달로
+    const list = window.listPage.attach({
+        form: $('receipt-search'), state, unit: '건', readForm: applySearchForm, resetForm: setDefaultPeriod, load
     });
     $('customer-filter-clear').addEventListener('click', () => {
         state.customerId = '';
         window.history.replaceState(null, '', window.location.pathname); // 주소의 ?customerId= 도 지운다
         setDefaultPeriod();
-        applySearchForm();
         renderCustomerFilter();
-        load();
-    });
-    $('page-prev').addEventListener('click', () => {
-        if (state.page > 0) {
-            state.page -= 1;
-            load();
-        }
-    });
-    $('page-next').addEventListener('click', () => {
-        state.page += 1;
-        load();
+        list.search(); // 기본 기간으로 첫 쪽부터
     });
 
     // ===== 시작 =====

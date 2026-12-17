@@ -55,7 +55,7 @@
         </form>
 
         <section class="card table-card">
-            <table class="table product-table" aria-describedby="product-page-info">
+            <table class="table product-table" aria-describedby="page-info">
                 <thead>
                 <tr id="product-head">
                     <th scope="col" class="col-toggle"><span class="sr-only">옵션 펼치기</span></th>
@@ -74,11 +74,7 @@
                 <tr><td colspan="10" class="table-empty">불러오는 중…</td></tr>
                 </tbody>
             </table>
-            <div class="pagination">
-                <button type="button" class="btn btn-secondary btn-sm" id="page-prev">이전</button>
-                <span id="product-page-info" class="pagination-info"></span>
-                <button type="button" class="btn btn-secondary btn-sm" id="page-next">다음</button>
-            </div>
+            <div th:replace="~{fragments/list :: pagination}"></div>
         </section>
     </main>
 </div>

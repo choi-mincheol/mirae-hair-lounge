@@ -96,7 +96,12 @@ class SalesOrderPageControllerTest {
                         containsString("id=\"total-confirmed\""),
                         containsString("id=\"total-draft\""),
                         containsString("id=\"order-rows\""),
+                        // 쪽 넘기기: 공통 조각(fragments/list :: pagination) + 공통 스크립트가 화면 스크립트보다 먼저 (T10-02)
+                        containsString("id=\"page-prev\""),
+                        containsString("id=\"page-info\""),
                         containsString("id=\"page-next\""),
+                        containsString("aria-describedby=\"page-info\""),
+                        matchesPattern("(?s).*src=\"/js/common/list-page\\.js\".*src=\"/js/sales/orders\\.js\".*"),
                         containsString("href=\"/sales-orders/new\""),
                         containsString("src=\"/js/common/ui.js\""),
                         containsString("src=\"/js/sales/orders.js\""),

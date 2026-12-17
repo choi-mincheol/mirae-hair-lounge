@@ -1,6 +1,6 @@
 # 03. 공통 부품 — 새로 만들지 말고 이것을 쓴다
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-08, T08-01b 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-16, T10-02 완료 시점)
 > **언제 읽나**: 구현 전 (매 기능 개발) — 같은 기능을 다시 만들지 않기 위해
 > **언제 고치나**: 새 공통 부품·패턴을 만들거나 사용법이 바뀔 때 — 코드와 같은 커밋에서. 목차: [README.md](README.md) · 갱신 규칙: [../harness/maintenance.md](../harness/maintenance.md)
 
@@ -108,6 +108,7 @@
   - 오류 객체: `e.status`, `e.code`, `e.detail`, `e.errors[{field, reason}]`
 - 알림: `window.notify.success|info|error(message, title?)`
 - **화면 도우미 `window.ui`** (`static/js/common/ui.js`, `scripts` 조각이 자동 로드 — T03-04): `el(tag, class, text)`, `button(text, class, onClick)`, `showError(box, apiError)`/`clearError(box)`(대화상자 오류 상자), `formatNumber(n)`("9,000"), `intValue(input)`(정수·null·NaN), `emptyRow(message, colSpan)`, `bindDialogClose()`. 새 화면은 이것을 쓰고 다시 만들지 않는다 (`admin-users.js` 는 이전에 만들어져 자체 사본 보유)
+- **목록 화면 쪽 넘기기·조회·초기화 `window.listPage.attach({ form, state, unit, readForm, resetForm, load, search })`** (`static/js/common/list-page.js`, `scripts` 조각이 자동 로드 — T10-02): 표 아래에 `<div th:replace="~{fragments/list :: pagination}"></div>`(id 고정 `page-prev`·`page-info`·`page-next` — 한 화면에 목록 하나), 표에 `aria-describedby="page-info"`. 화면 JS 는 `const list = window.listPage.attach({...})` 로 연결하고 `load` 안에서 요청을 `list.fetch(() => window.api.get(url, { query: { ..., page: state.page, size: state.size } }))` 로 감싼다 → 쪽 안내 "1 / 3 페이지 · 총 N{unit}"·[이전]/[다음] 비활성·**마지막 쪽이 비면 앞 쪽으로 다시 요청**까지 공통. [조회] = `readForm()`(false 면 중단 — 기간 오류 등) → 첫 쪽 → `search`(없으면 `load`), [초기화] = `form.reset()` → `resetForm()`(기본 기간·주소 조건 지우기 등) → 같은 순서, [이전]/[다음] = 쪽만 옮겨 `load`. `readForm` 은 검색 칸 → `state` 만 하고 `state.page` 는 건드리지 않는다. 다른 버튼에서 "검색 칸 읽기 → 첫 쪽 → 조회" 는 `list.search()`. 화면에 `renderPagination`·쪽 넘기기 버튼 연결을 다시 만들지 않는다 (본보기: 단순 `customers.js`, 기본 기간 `transactions.js`, 주소 조건·초기화 추가 동작 `orders.js`, 조회 때만 다른 카드도 `login-histories.js` `search: loadAll`, 가드 `ListPageGuardTest`)
 - **자동완성 `window.autocomplete.attach({ input, list, search, render, onSelect })`** (`static/js/common/autocomplete.js` — T06-04, 필요한 화면만 `scripts` 조각 뒤·화면 스크립트 앞에 직접 싣는다): 입력 칸(`role="combobox"`) + 바로 아래 `<ul class="ac-list" role="listbox" hidden>` 을 `.ac-field` 로 감싼다. `search(term)` 은 배열을 돌려주는 async 함수(`silent: true` 로 호출 — 실패는 목록 안에 표시), `render(item)` 은 `{ label, meta, note, disabled }`. ↓/↑·Enter·Esc, 250ms 지연, 늦게 온 결과 버림, `clear()` 로 비우기. 새 검색 칸은 이것을 쓰고 다시 만들지 않는다 (본보기: `order-form.js` 거래처·상품 검색, `receivables.js` 거래처 검색 — 거래중지 포함이라 상태 조건 없음)
 - **화면 간 결과 전달**(저장 후 다른 화면으로 이동해 안내): `sessionStorage` 에 대상 ID·문구·오류만 잠깐 담고, 도착 화면이 ID 가 맞을 때 한 번 보여 주고 지운다 — 개인정보·비밀 값은 담지 않는다 (본보기: `order-form.js` `goDetail` → `order-detail.js` `readFlash`)
 - **입력 줄 표(품목 여러 줄)**: 줄 상태는 JS 배열에 두고, 입력할 때는 그 줄의 금액·경고만 갱신(줄 전체를 다시 그리면 커서가 사라짐), 추가·삭제 때만 다시 그린다. 서버 오류 `errors[].field` 의 `items[n].x` 로 해당 줄·칸을 강조(`aria-invalid`, `.is-error`). 화면 금액은 미리보기 — 요청엔 금액을 보내지 않는다 (본보기: `order-form.js`, `order-detail.js` `showOrderError`)

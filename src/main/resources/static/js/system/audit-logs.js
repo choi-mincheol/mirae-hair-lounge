@@ -75,14 +75,13 @@
 
     async function load() {
         try {
-            const page = await window.api.get('/api/v1/audit-logs', {
+            const page = await list.fetch(() => window.api.get('/api/v1/audit-logs', {
                 query: {
                     from: state.from, to: state.to, loginId: state.loginId, action: state.action,
                     targetType: state.targetType, page: state.page, size: state.size
                 }
-            });
+            }));
             renderRows(page);
-            renderPagination(page);
         } catch (e) {
             // 기간 3개월 초과 등 서버 오류 문구는 api.js 가 공통 알림으로 보여 준다
             $('audit-rows').replaceChildren(emptyRow('감사 로그를 불러오지 못했습니다.', COLUMN_COUNT));
@@ -166,13 +165,6 @@
 
     function shortValue(value, field) {
         return value == null || value === '' ? '없음' : formatValue(field || null, value);
-    }
-
-    function renderPagination(page) {
-        const current = page.totalPages === 0 ? 0 : page.page + 1;
-        $('audit-page-info').textContent = `${current} / ${page.totalPages} 페이지 · 총 ${page.totalElements}건`;
-        $('page-prev').disabled = page.page <= 0;
-        $('page-next').disabled = page.page + 1 >= page.totalPages;
     }
 
     // ===== 상세 =====
@@ -281,7 +273,7 @@
         return `${toDateValue(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
     }
 
-    /** 검색 칸 → 조건. 날짜는 둘 다 넣거나 둘 다 비워야 한다 (서버 규칙과 같음) */
+    /** 검색 칸 → 조건. 날짜는 둘 다 넣거나 둘 다 비워야 한다 (서버 규칙과 같음). 첫 쪽으로 옮기기·조회는 listPage 가 한다 */
     function applySearchForm() {
         const from = $('search-from').value;
         const to = $('search-to').value;
@@ -298,33 +290,14 @@
         state.loginId = $('search-login-id').value.trim();
         state.action = $('search-action').value;
         state.targetType = $('search-target-type').value;
-        state.page = 0;
         return true;
     }
 
     // ===== 이벤트 연결 =====
 
-    $('audit-search').addEventListener('submit', (event) => {
-        event.preventDefault();
-        if (applySearchForm()) {
-            load();
-        }
-    });
-    $('search-reset').addEventListener('click', () => {
-        $('audit-search').reset();
-        setDefaultPeriod();
-        applySearchForm();
-        load();
-    });
-    $('page-prev').addEventListener('click', () => {
-        if (state.page > 0) {
-            state.page -= 1;
-            load();
-        }
-    });
-    $('page-next').addEventListener('click', () => {
-        state.page += 1;
-        load();
+    // [조회]·[초기화]·[이전]/[다음] — 공통 목록 동작 (T10-02). [초기화] 하면 기간은 최근 7일로
+    const list = window.listPage.attach({
+        form: $('audit-search'), state, unit: '건', readForm: applySearchForm, resetForm: setDefaultPeriod, load
     });
     bindDialogClose();
 

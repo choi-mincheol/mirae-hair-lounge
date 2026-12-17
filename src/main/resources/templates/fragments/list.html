@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/*
+    목록 화면 공통 조각 — T10-02 (계획: docs/11-common-parts-plan.md 3장)
+
+    pagination : 표 아래 쪽 넘기기 줄  [이전]  1 / 3 페이지 · 총 N건  [다음]
+      - 표(.table-card) 안, <table> 바로 아래에 넣는다:
+            <div th:replace="~{fragments/list :: pagination}"></div>
+      - 표에는 aria-describedby="page-info" 를 달아 화면 낭독기가 쪽 안내를 함께 읽게 한다
+      - 동작은 /js/common/list-page.js 의 window.listPage.attach(...) 가 연결한다 (화면 JS 가 버튼을 직접 다루지 않는다)
+      - id 가 고정이라 한 화면에 목록(쪽 넘기기)은 하나만 둔다
+      - 화면에 이 줄을 직접 쓰지 않는다 — ListPageGuardTest 가 검사
+*/-->
+<div th:fragment="pagination" class="pagination">
+    <button type="button" class="btn btn-secondary btn-sm" id="page-prev">이전</button>
+    <span id="page-info" class="pagination-info"></span>
+    <button type="button" class="btn btn-secondary btn-sm" id="page-next">다음</button>
+</div>
+</body>
+</html>

@@ -31,14 +31,13 @@
 
     async function load() {
         try {
-            const page = await window.api.get('/api/v1/inventory-transactions', {
+            const page = await list.fetch(() => window.api.get('/api/v1/inventory-transactions', {
                 query: {
                     keyword: state.keyword, from: state.from, to: state.to, txnType: state.txnType, skuId: state.skuId,
                     page: state.page, size: state.size
                 }
-            });
+            }));
             renderRows(page);
-            renderPagination(page);
             renderSkuFilter(page);
         } catch (e) {
             // 기간 1년 초과 등 서버 오류 문구는 api.js 가 공통 알림으로 보여 준다
@@ -97,13 +96,6 @@
         return parts.length ? parts.join(' · ') : '-';
     }
 
-    function renderPagination(page) {
-        const current = page.totalPages === 0 ? 0 : page.page + 1;
-        $('history-page-info').textContent = `${current} / ${page.totalPages} 페이지 · 총 ${page.totalElements}건`;
-        $('page-prev').disabled = page.page <= 0;
-        $('page-next').disabled = page.page + 1 >= page.totalPages;
-    }
-
     /** 옵션 하나만 볼 때 위에 표시 — 이름은 받은 이력에서 (없으면 옵션 번호) */
     function renderSkuFilter(page) {
         $('sku-filter').hidden = !state.skuId;
@@ -143,7 +135,7 @@
         return `${toDateValue(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
     }
 
-    /** 검색 칸 → 조건. 시작일이 종료일보다 늦으면 알리고 false (서버도 400 으로 막는다) */
+    /** 검색 칸 → 조건. 시작일이 종료일보다 늦으면 알리고 false (서버도 400 으로 막는다). 첫 쪽으로 옮기기·조회는 listPage 가 한다 */
     function applySearchForm() {
         const from = $('search-from').value;
         const to = $('search-to').value;
@@ -155,38 +147,19 @@
         state.from = from;
         state.to = to;
         state.txnType = $('search-type').value;
-        state.page = 0;
         return true;
     }
 
     // ===== 이벤트 연결 =====
 
-    $('history-search').addEventListener('submit', (event) => {
-        event.preventDefault();
-        if (applySearchForm()) {
-            load();
-        }
-    });
-    $('search-reset').addEventListener('click', () => {
-        $('history-search').reset();
-        setDefaultPeriod();
-        applySearchForm();
-        load();
+    // [조회]·[초기화]·[이전]/[다음] — 공통 목록 동작 (T10-02). [초기화] 하면 기간은 기본 기간으로
+    const list = window.listPage.attach({
+        form: $('history-search'), state, unit: '건', readForm: applySearchForm, resetForm: setDefaultPeriod, load
     });
     $('sku-filter-clear').addEventListener('click', () => {
         state.skuId = '';
         state.page = 0;
         window.history.replaceState(null, '', window.location.pathname); // 주소의 ?skuId= 도 지운다
-        load();
-    });
-    $('page-prev').addEventListener('click', () => {
-        if (state.page > 0) {
-            state.page -= 1;
-            load();
-        }
-    });
-    $('page-next').addEventListener('click', () => {
-        state.page += 1;
         load();
     });
 

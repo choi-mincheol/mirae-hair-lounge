@@ -54,7 +54,12 @@ class ProductPageControllerTest {
                         containsString("id=\"product-search\""),
                         containsString("id=\"search-category\""),
                         containsString("id=\"product-rows\""),
+                        // 쪽 넘기기: 공통 조각(fragments/list :: pagination) + 공통 스크립트가 화면 스크립트보다 먼저 (T10-02)
+                        containsString("id=\"page-prev\""),
+                        containsString("id=\"page-info\""),
                         containsString("id=\"page-next\""),
+                        containsString("aria-describedby=\"page-info\""),
+                        matchesPattern("(?s).*src=\"/js/common/list-page\\.js\".*src=\"/js/product/products\\.js\".*"),
                         containsString("id=\"product-create-open\""),
                         containsString("<dialog id=\"product-dialog\""),
                         containsString("<dialog id=\"sku-dialog\""),

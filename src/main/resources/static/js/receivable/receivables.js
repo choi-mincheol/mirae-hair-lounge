@@ -28,14 +28,13 @@
 
     async function load() {
         try {
-            const page = await window.api.get('/api/v1/receivables', {
+            const page = await list.fetch(() => window.api.get('/api/v1/receivables', {
                 query: {
                     asOf: state.asOf, keyword: state.keyword, onlyOutstanding: state.onlyOutstanding,
                     sort: state.sort, page: state.page, size: state.size
                 }
-            });
+            }));
             renderRows(page);
-            renderPagination(page);
             $('total-sales').textContent = formatNumber(page.salesTotal) + ' 원';
             $('total-receipts').textContent = formatNumber(page.receiptTotal) + ' 원';
             $('total-outstanding').textContent = balanceText(page.outstandingTotal);
@@ -97,13 +96,6 @@
         return tr;
     }
 
-    function renderPagination(page) {
-        const current = page.totalPages === 0 ? 0 : page.page + 1;
-        $('receivable-page-info').textContent = `${current} / ${page.totalPages} 페이지 · 총 ${page.totalElements}곳`;
-        $('page-prev').disabled = page.page <= 0;
-        $('page-next').disabled = page.page + 1 >= page.totalPages;
-    }
-
     // ===== 날짜 =====
 
     function toDateValue(d) {
@@ -122,12 +114,12 @@
         return toDateValue(d);
     }
 
+    /** 검색 칸 → 검색 조건 (첫 쪽으로 옮기기·조회는 listPage 가 한다) */
     function applySearchForm() {
         state.asOf = $('search-as-of').value;
         state.keyword = $('search-keyword').value.trim();
         state.onlyOutstanding = $('search-only-outstanding').checked;
         state.sort = $('search-sort').value;
-        state.page = 0;
     }
 
     // ===== 수금 등록 대화상자 =====
@@ -231,26 +223,10 @@
 
     // ===== 이벤트 연결 =====
 
-    $('receivable-search').addEventListener('submit', (event) => {
-        event.preventDefault();
-        applySearchForm();
-        load();
-    });
-    $('search-reset').addEventListener('click', () => {
-        $('receivable-search').reset();
-        $('search-as-of').value = today();
-        applySearchForm();
-        load();
-    });
-    $('page-prev').addEventListener('click', () => {
-        if (state.page > 0) {
-            state.page -= 1;
-            load();
-        }
-    });
-    $('page-next').addEventListener('click', () => {
-        state.page += 1;
-        load();
+    // [조회]·[초기화]·[이전]/[다음] — 공통 목록 동작 (T10-02). [초기화] 하면 기준일은 오늘로
+    const list = window.listPage.attach({
+        form: $('receivable-search'), state, unit: '곳', readForm: applySearchForm, load,
+        resetForm: () => { $('search-as-of').value = today(); }
     });
     $('receipt-create-open').addEventListener('click', () => openDialog(null));
     $('receipt-form').addEventListener('submit', submitForm);

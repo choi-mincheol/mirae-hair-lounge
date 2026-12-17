@@ -81,19 +81,13 @@
     async function load() {
         const tbody = $('user-rows');
         try {
-            const page = await window.api.get('/api/v1/users', {
+            const page = await list.fetch(() => window.api.get('/api/v1/users', {
                 query: {
                     keyword: state.keyword, role: state.role, status: state.status,
                     inactiveDays: state.inactiveDays, page: state.page, size: state.size
                 }
-            });
-            // 마지막 페이지의 항목을 모두 비활성화하는 등으로 현재 페이지가 비면 앞 페이지로
-            if (page.content.length === 0 && state.page > 0 && page.totalPages > 0) {
-                state.page = page.totalPages - 1;
-                return load();
-            }
+            }));
             renderRows(page);
-            renderPagination(page);
         } catch (e) {
             tbody.replaceChildren(emptyRow('목록을 불러오지 못했습니다.'));
         }
@@ -146,13 +140,6 @@
         }));
     }
 
-    function renderPagination(page) {
-        const current = page.totalPages === 0 ? 0 : page.page + 1;
-        $('user-page-info').textContent = `${current} / ${page.totalPages} 페이지 · 총 ${page.totalElements}명`;
-        $('page-prev').disabled = page.page <= 0;
-        $('page-next').disabled = page.page + 1 >= page.totalPages;
-    }
-
     /** 90일 이상 접속하지 않은 정상 계정 건수 → 경고 (ISMS A-12) */
     async function loadInactiveWarning() {
         try {
@@ -168,12 +155,12 @@
         }
     }
 
+    /** 검색 칸 → 검색 조건 (첫 쪽으로 옮기기·조회는 listPage 가 한다) */
     function applySearchForm() {
         state.keyword = $('search-keyword').value.trim();
         state.role = $('search-role').value;
         state.status = $('search-status').value;
         state.inactiveDays = $('search-inactive').value;
-        state.page = 0;
     }
 
     // ===== 등록 =====
@@ -344,31 +331,14 @@
 
     // ===== 이벤트 연결 =====
 
-    $('user-search').addEventListener('submit', (event) => {
-        event.preventDefault();
-        applySearchForm();
-        load();
-    });
-    $('search-reset').addEventListener('click', () => {
-        $('user-search').reset();
-        applySearchForm();
-        load();
+    // [조회]·[초기화]·[이전]/[다음] — 공통 목록 동작 (T10-02)
+    const list = window.listPage.attach({
+        form: $('user-search'), state, unit: '명', readForm: applySearchForm, load
     });
     $('inactive-filter').addEventListener('click', () => {
         $('search-inactive').value = String(INACTIVE_DAYS);
         $('search-status').value = 'ACTIVE';
-        applySearchForm();
-        load();
-    });
-    $('page-prev').addEventListener('click', () => {
-        if (state.page > 0) {
-            state.page -= 1;
-            load();
-        }
-    });
-    $('page-next').addEventListener('click', () => {
-        state.page += 1;
-        load();
+        list.search(); // 바꾼 검색 칸으로 첫 쪽부터
     });
 
     $('user-create-open').addEventListener('click', openCreate);

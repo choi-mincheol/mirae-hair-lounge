@@ -41,14 +41,13 @@
 
     async function load() {
         try {
-            const page = await window.api.get('/api/v1/login-histories', {
+            const page = await list.fetch(() => window.api.get('/api/v1/login-histories', {
                 query: {
                     from: state.from, to: state.to, loginId: state.loginId, eventType: state.eventType,
                     clientIp: state.clientIp, page: state.page, size: state.size
                 }
-            });
+            }));
             renderRows(page);
-            renderPagination(page);
         } catch (e) {
             // 기간 3개월 초과 등 서버 오류 문구는 api.js 가 공통 알림으로 보여 준다
             $('login-rows').replaceChildren(emptyRow('접속 기록을 불러오지 못했습니다.', COLUMN_COUNT));
@@ -141,13 +140,6 @@
         return value.length > AGENT_MAX ? value.slice(0, AGENT_MAX) + '…' : value;
     }
 
-    function renderPagination(page) {
-        const current = page.totalPages === 0 ? 0 : page.page + 1;
-        $('login-page-info').textContent = `${current} / ${page.totalPages} 페이지 · 총 ${page.totalElements}건`;
-        $('page-prev').disabled = page.page <= 0;
-        $('page-next').disabled = page.page + 1 >= page.totalPages;
-    }
-
     // ===== 날짜 =====
 
     function toDateValue(d) {
@@ -177,7 +169,7 @@
 
     // ===== 검색 =====
 
-    /** 검색 칸 → 조건. 날짜는 둘 다 넣거나 둘 다 비워야 한다 (서버 규칙과 같음) */
+    /** 검색 칸 → 조건. 날짜는 둘 다 넣거나 둘 다 비워야 한다 (서버 규칙과 같음). 첫 쪽으로 옮기기·조회는 listPage 가 한다 */
     function applySearchForm() {
         const from = $('search-from').value;
         const to = $('search-to').value;
@@ -194,7 +186,6 @@
         state.loginId = $('search-login-id').value.trim();
         state.eventType = $('search-event').value;
         state.clientIp = $('search-ip').value.trim();
-        state.page = 0;
         return true;
     }
 
@@ -208,27 +199,10 @@
 
     // ===== 이벤트 연결 =====
 
-    $('login-search').addEventListener('submit', (event) => {
-        event.preventDefault();
-        if (applySearchForm()) {
-            loadAll();
-        }
-    });
-    $('search-reset').addEventListener('click', () => {
-        $('login-search').reset();
-        setDefaultPeriod();
-        applySearchForm();
-        loadAll();
-    });
-    $('page-prev').addEventListener('click', () => {
-        if (state.page > 0) {
-            state.page -= 1;
-            load();
-        }
-    });
-    $('page-next').addEventListener('click', () => {
-        state.page += 1;
-        load();
+    // [조회]·[초기화]·[이전]/[다음] — 공통 목록 동작 (T10-02). [초기화] 하면 기간은 최근 30일로.
+    // 조회·초기화는 기간이 바뀌었을 수 있어 반복 실패 카드도 함께(loadAll), [이전]/[다음] 은 목록만(load)
+    const list = window.listPage.attach({
+        form: $('login-search'), state, unit: '건', readForm: applySearchForm, resetForm: setDefaultPeriod, load, search: loadAll
     });
 
     // ===== 시작 =====

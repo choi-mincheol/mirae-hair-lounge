@@ -34,18 +34,13 @@
 
     async function load() {
         try {
-            const page = await window.api.get('/api/v1/inventories', {
+            const page = await list.fetch(() => window.api.get('/api/v1/inventories', {
                 query: {
                     keyword: state.keyword, categoryId: state.categoryId, sort: state.sort,
                     belowSafety: state.belowSafety ? 'true' : '', page: state.page, size: state.size
                 }
-            });
-            if (page.content.length === 0 && state.page > 0 && page.totalPages > 0) {
-                state.page = page.totalPages - 1;
-                return load();
-            }
+            }));
             renderRows(page);
-            renderPagination(page);
         } catch (e) {
             $('inventory-rows').replaceChildren(emptyRow('목록을 불러오지 못했습니다.', COLUMN_COUNT));
         }
@@ -97,13 +92,6 @@
         return tr;
     }
 
-    function renderPagination(page) {
-        const current = page.totalPages === 0 ? 0 : page.page + 1;
-        $('inventory-page-info').textContent = `${current} / ${page.totalPages} 페이지 · 총 ${page.totalElements}개 옵션`;
-        $('page-prev').disabled = page.page <= 0;
-        $('page-next').disabled = page.page + 1 >= page.totalPages;
-    }
-
     /** 재고 금액 (관리자에게만 칸이 있다) — 입고·조정 뒤에도 다시 읽는다 */
     async function loadValuation() {
         if (!$('valuation-total')) {
@@ -143,12 +131,12 @@
             ...categories.map((c) => new Option(c.active ? c.categoryName : `${c.categoryName} (미사용)`, String(c.categoryId))));
     }
 
+    /** 검색 칸 → 검색 조건 (첫 쪽으로 옮기기·조회는 listPage 가 한다) */
     function applySearchForm() {
         state.keyword = $('search-keyword').value.trim();
         state.categoryId = $('search-category').value;
         state.sort = $('search-sort').value;
         state.belowSafety = $('search-below-safety').checked;
-        state.page = 0;
     }
 
     function targetLabel(stock) {
@@ -277,26 +265,10 @@
 
     // ===== 이벤트 연결 =====
 
-    $('inventory-search').addEventListener('submit', (event) => {
-        event.preventDefault();
-        applySearchForm();
-        load();
-    });
-    $('search-reset').addEventListener('click', () => {
-        $('inventory-search').reset();
-        window.history.replaceState(null, '', window.location.pathname); // 주소의 ?belowSafety= 도 지운다
-        applySearchForm();
-        load();
-    });
-    $('page-prev').addEventListener('click', () => {
-        if (state.page > 0) {
-            state.page -= 1;
-            load();
-        }
-    });
-    $('page-next').addEventListener('click', () => {
-        state.page += 1;
-        load();
+    // [조회]·[초기화]·[이전]/[다음] — 공통 목록 동작 (T10-02)
+    const list = window.listPage.attach({
+        form: $('inventory-search'), state, unit: '개 옵션', readForm: applySearchForm, load,
+        resetForm: () => window.history.replaceState(null, '', window.location.pathname) // 주소의 ?belowSafety= 도 지운다
     });
     $('inbound-form').addEventListener('submit', submitInbound);
     $('inbound-dialog').addEventListener('close', () => { target = null; });
