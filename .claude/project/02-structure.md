@@ -1,20 +1,20 @@
 # 02. 현재 코드 구조
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-16, T10-02 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-17, T10-04 완료 시점)
 > **언제 읽나**: 작업 시작 시 — 어디에 무엇이 있는지, 새 파일을 어디에 둘지
 > **언제 고치나**: 새 패키지·주요 파일이 생기거나 옮겨질 때 — 코드와 같은 커밋에서. 목차: [README.md](README.md) · 갱신 규칙: [../harness/maintenance.md](../harness/maintenance.md)
 
 ```
 com.hairlounge.mirae
 ├─ global/
-│  ├─ common/    PageRequest · PageResponse · Sort · SortColumn · SortDirection   (목록 API 공통, T02-01) · LikePattern (검색어 이스케이프, T03-02) · BusinessTime (한국 날짜·시간대, T06-01) · DownloadReason · ExportReasonRequest(사유 검사·다운로드 감사 상세) · CsvFile(CSV 응답 헤더 — T09-04)
+│  ├─ common/    PageRequest · PageResponse · Sort · SortColumn · SortDirection   (목록 API 공통, T02-01) · LikePattern (검색어 이스케이프, T03-02) · BusinessTime (한국 날짜·시간대, T06-01) · SearchPeriod (조회 기간 검사·기본 기간·시각 범위, T10-04) · DownloadReason · ExportReasonRequest(사유 검사·다운로드 감사 상세) · CsvFile(CSV 응답 헤더 — T09-04)
 │  ├─ config/    SecurityConfig(필터 체인·권한·CSRF·헤더, PRODUCT_MENU_APIS 변경=ADMIN, CUSTOMER_MENU_APIS 비활성·삭제=ADMIN, RECEIPT_MENU_APIS 수금 삭제=ADMIN, SYSTEM_MENU_APIS 전부 ADMIN) · AuthConfig(@ConfigurationProperties 등록 · 세션 쿠키 MIRAE_SID 속성 sessionCookieSerializer) · CompanyConfig(회사 정보 mirae.company.* 등록)
 │  │             ClockConfig(Clock 빈)
 │  │             devdb/ LocalDevDatabaseConfig·Starter·MiraeDatabaseBootstrap (local 전용 embedded DB)
 │  ├─ audit/     AuditLogger(감사 로그 기록 — record 같은 트랜잭션 MANDATORY · recordSeparately 별도 트랜잭션) · AuditChanges(상세 만들기, 비밀 값 이름 차단)
 │  │             AuditAction · AuditTargetType (DB CHECK 와 같은 값) · AuditLogMapper(insert · search · count) · AuditLogInsertParam   (T08-01, mapper/audit/AuditLogMapper.xml)
 │  │             조회(T08-02): AuditLogQueryService(기간 기본 7일·최대 3개월) · AuditLogSearchCondition · AuditLogRow · AuditLogResponse(상세 JSON 객체)
-│  ├─ util/      Masking (개인정보 마스킹 이름·휴대폰, 전화·사업자번호 하이픈 표시 — T04-01, 로그인 시도 아이디 loginId — T08-02b) · CsvWriter (BOM·RFC 4180·수식 주입 방지 — T09-04)
+│  ├─ util/      Masking (개인정보 마스킹 이름·휴대폰, 전화·사업자번호 하이픈 표시 — T04-01, 로그인 시도 아이디 loginId — T08-02b) · CsvWriter (BOM·RFC 4180·수식 주입 방지 — T09-04) · Texts (선택 입력 칸 정리 blankToNull — T10-04)
 │  ├─ error/     ErrorCode · BusinessException · FieldErrorDetail · ProblemDetailFactory
 │  │             GlobalExceptionHandler(API 예외 → ProblemDetail) · GlobalErrorController(/error)
 │  └─ security/  AbsoluteSessionTimeoutFilter(로그인 후 12시간) · SessionIdCookieSerializer(세션 쿠키 형식 검사) · PasswordChangeRequiredFilter · SecurityErrorHandler(401/403)

@@ -8,14 +8,15 @@ import com.hairlounge.mirae.global.common.BusinessTime;
 import com.hairlounge.mirae.global.common.LikePattern;
 import com.hairlounge.mirae.global.common.PageRequest;
 import com.hairlounge.mirae.global.common.PageResponse;
+import com.hairlounge.mirae.global.common.SearchPeriod;
 import com.hairlounge.mirae.global.error.BusinessException;
 import com.hairlounge.mirae.global.error.ErrorCode;
-import com.hairlounge.mirae.global.error.FieldErrorDetail;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.Period;
 import java.util.List;
 
 /**
@@ -27,6 +28,9 @@ import java.util.List;
 @Service
 @Transactional(readOnly = true)
 public class InventoryHistoryQueryService {
+
+    /** 조회 기간 최대 1년 (예: 2026-01-01 ~ 2027-01-01 까지 — 공통 {@link SearchPeriod}) */
+    static final Period MAX_PERIOD = Period.ofYears(1);
 
     private final InventoryTransactionMapper transactionMapper;
 
@@ -46,7 +50,7 @@ public class InventoryHistoryQueryService {
      */
     public PageResponse<InventoryHistoryResponse> search(String keyword, Long skuId, InventoryTxnType txnType,
                                                          LocalDate from, LocalDate to, PageRequest page) {
-        checkPeriod(from, to);
+        SearchPeriod.check(from, to, MAX_PERIOD);
         InventoryTransactionSearchCondition condition = new InventoryTransactionSearchCondition(
                 LikePattern.escape(keyword), skuId, txnType, startOf(from), to == null ? null : startOf(to.plusDays(1)));
 
@@ -64,21 +68,6 @@ public class InventoryHistoryQueryService {
     public InventoryHistoryResponse detail(long txnId) {
         return transactionMapper.findById(txnId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "요청한 재고 이력을 찾을 수 없습니다."));
-    }
-
-    /** 시작일 ≤ 종료일, 기간 최대 1년 (예: 2026-01-01 ~ 2027-01-01 까지) */
-    private static void checkPeriod(LocalDate from, LocalDate to) {
-        if (from == null || to == null) {
-            return;
-        }
-        if (from.isAfter(to)) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, null,
-                    List.of(new FieldErrorDetail("from", "시작일은 종료일보다 늦을 수 없습니다.")));
-        }
-        if (to.isAfter(from.plusYears(1))) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, null,
-                    List.of(new FieldErrorDetail("to", "조회 기간은 최대 1년입니다.")));
-        }
     }
 
     /** 그 날짜의 00:00 (한국 시간 — 공통 {@link BusinessTime}) */

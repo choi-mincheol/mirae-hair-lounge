@@ -27,6 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 
+import static com.hairlounge.mirae.global.util.Texts.blankToNull;
+
 /**
  * 거래처 등록·수정·상태 변경·삭제. (T04-01 — F-CUS-01 등록, T04-02 — F-CUS-03·04 수정·비활성·삭제, 설계: docs/menus/M04-customer.md 2장)
  *
@@ -253,9 +255,5 @@ public class CustomerCommandService {
         }
         String digits = value.replaceAll("[^0-9]", "");
         return digits.isEmpty() ? null : digits;
-    }
-
-    private static String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value.trim();
     }
 }

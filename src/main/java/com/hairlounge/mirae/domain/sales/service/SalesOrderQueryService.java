@@ -13,6 +13,7 @@ import com.hairlounge.mirae.domain.sales.mapper.SalesOrderSearchCondition;
 import com.hairlounge.mirae.global.common.LikePattern;
 import com.hairlounge.mirae.global.common.PageRequest;
 import com.hairlounge.mirae.global.common.PageResponse;
+import com.hairlounge.mirae.global.common.SearchPeriod;
 import com.hairlounge.mirae.global.common.Sort;
 import com.hairlounge.mirae.global.common.SortDirection;
 import com.hairlounge.mirae.global.error.BusinessException;
@@ -22,6 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.Period;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -47,6 +49,9 @@ public class SalesOrderQueryService {
     /** 지난번 판매 단가를 한 번에 물을 수 있는 옵션 수 — 판매 한 건의 품목 최대 수와 같다 */
     static final int MAX_LAST_PRICE_SKUS = 100;
 
+    /** 조회 기간 최대 1년 (예: 2026-01-01 ~ 2027-01-01 까지 — 공통 {@link SearchPeriod}). 매출 통계·판매 CSV 도 같은 규칙 */
+    static final Period MAX_PERIOD = Period.ofYears(1);
+
     private final SalesOrderMapper orderMapper;
     private final CustomerQueryService customerQueryService;
 
@@ -68,7 +73,7 @@ public class SalesOrderQueryService {
      */
     public SalesOrderPageResponse search(String keyword, Long customerId, SalesOrderStatus status, LocalDate from, LocalDate to,
                                          PageRequest page, String sort) {
-        checkPeriod(from, to);
+        SearchPeriod.check(from, to, MAX_PERIOD);
         Sort<SalesOrderSortColumn> order = Sort.parse(sort, SalesOrderSortColumn.class, DEFAULT_SORT);
         SalesOrderSearchCondition condition = new SalesOrderSearchCondition(LikePattern.escape(keyword), customerId, status, from, to);
 
@@ -115,20 +120,5 @@ public class SalesOrderQueryService {
         }
         customerQueryService.findForSale(customerId).orElseThrow(() -> new BusinessException(ErrorCode.CUSTOMER_NOT_FOUND));
         return orderMapper.findLastPrices(customerId, ids);
-    }
-
-    /** 시작일 ≤ 종료일, 기간 최대 1년 (재고 이력 조회와 같은 규칙) — 매출 통계(SalesStatisticsQueryService)도 같은 규칙을 쓴다 */
-    static void checkPeriod(LocalDate from, LocalDate to) {
-        if (from == null || to == null) {
-            return;
-        }
-        if (from.isAfter(to)) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, null,
-                    List.of(new FieldErrorDetail("from", "시작일은 종료일보다 늦을 수 없습니다.")));
-        }
-        if (to.isAfter(from.plusYears(1))) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, null,
-                    List.of(new FieldErrorDetail("to", "조회 기간은 최대 1년입니다.")));
-        }
     }
 }

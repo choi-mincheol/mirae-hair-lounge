@@ -6,20 +6,20 @@ import com.hairlounge.mirae.domain.auth.dto.RepeatedLoginFailureResponse;
 import com.hairlounge.mirae.domain.auth.mapper.LoginHistoryMapper;
 import com.hairlounge.mirae.domain.auth.mapper.LoginHistoryRow;
 import com.hairlounge.mirae.domain.auth.mapper.LoginHistorySearchCondition;
-import com.hairlounge.mirae.global.common.BusinessTime;
 import com.hairlounge.mirae.global.common.PageRequest;
 import com.hairlounge.mirae.global.common.PageResponse;
+import com.hairlounge.mirae.global.common.SearchPeriod;
 import com.hairlounge.mirae.global.error.BusinessException;
-import com.hairlounge.mirae.global.error.ErrorCode;
-import com.hairlounge.mirae.global.error.FieldErrorDetail;
 import com.hairlounge.mirae.global.util.Masking;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
+import java.time.Period;
 import java.util.List;
+
+import static com.hairlounge.mirae.global.util.Texts.blankToNull;
 
 /**
  * 접속기록 조회 (관리자 전용 — 컨트롤러 {@code @PreAuthorize} + URL 규칙). T08-02b — F-SYS-03·ISMS L-5, 설계: docs/menus/M09-system.md 1.3
@@ -39,8 +39,8 @@ public class LoginHistoryQueryService {
 
     /** 기간을 비웠을 때 보여 줄 날 수 (오늘 포함) */
     static final int DEFAULT_DAYS = 30;
-    /** 한 번에 조회할 수 있는 최대 개월 수 */
-    static final int MAX_MONTHS = 3;
+    /** 한 번에 조회할 수 있는 최대 기간 (3개월 — 공통 {@link SearchPeriod}) */
+    static final Period MAX_PERIOD = Period.ofMonths(3);
     /** 반복 실패 계정 최대 표시 수 */
     static final int REPEATED_LIMIT = 20;
 
@@ -64,9 +64,9 @@ public class LoginHistoryQueryService {
      */
     public PageResponse<LoginHistoryResponse> search(LocalDate from, LocalDate to, String loginId, LoginEventType eventType,
                                                      String clientIp, PageRequest page) {
-        OffsetDateTime[] range = range(from, to);
-        LoginHistorySearchCondition condition = new LoginHistorySearchCondition(range[0], range[1], blankToNull(loginId),
-                eventType, blankToNull(clientIp));
+        SearchPeriod period = period(from, to);
+        LoginHistorySearchCondition condition = new LoginHistorySearchCondition(period.startInclusive(), period.endExclusive(),
+                blankToNull(loginId), eventType, blankToNull(clientIp));
 
         long total = mapper.count(condition);
         List<LoginHistoryResponse> content = total == 0 ? List.of()
@@ -80,29 +80,14 @@ public class LoginHistoryQueryService {
      * @throws BusinessException 400 {@code INVALID_INPUT} — 기간 규칙은 목록과 같다
      */
     public List<RepeatedLoginFailureResponse> repeatedFailures(LocalDate from, LocalDate to) {
-        OffsetDateTime[] range = range(from, to);
-        return mapper.repeatedFailures(range[0], range[1], authProperties.maxFailedAttempts(), REPEATED_LIMIT).stream()
+        SearchPeriod period = period(from, to);
+        return mapper.repeatedFailures(period.startInclusive(), period.endExclusive(), authProperties.maxFailedAttempts(), REPEATED_LIMIT).stream()
                 .map(RepeatedLoginFailureResponse::masked).toList();
     }
 
-    /** 기간 확정 → [시작 시각, 끝 시각) */
-    private OffsetDateTime[] range(LocalDate from, LocalDate to) {
-        LocalDate start = from;
-        LocalDate end = to;
-        if (from == null && to == null) {
-            end = BusinessTime.today(clock);
-            start = end.minusDays(DEFAULT_DAYS - 1);
-        } else if (from == null || to == null) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, null,
-                    List.of(new FieldErrorDetail(from == null ? "from" : "to", "시작일과 종료일을 함께 입력해 주세요.")));
-        } else if (from.isAfter(to)) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, null,
-                    List.of(new FieldErrorDetail("from", "시작일은 종료일보다 늦을 수 없습니다.")));
-        } else if (to.isAfter(from.plusMonths(MAX_MONTHS))) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, null,
-                    List.of(new FieldErrorDetail("to", "조회 기간은 최대 3개월입니다.")));
-        }
-        return new OffsetDateTime[]{BusinessTime.startOf(start), BusinessTime.startOf(end.plusDays(1))};
+    /** 기간 확정 (목록·반복 실패 공통) — 둘 다 비면 최근 {@value #DEFAULT_DAYS}일, 최대 3개월 */
+    private SearchPeriod period(LocalDate from, LocalDate to) {
+        return SearchPeriod.resolve(from, to, MAX_PERIOD, SearchPeriod.recentDays(DEFAULT_DAYS, clock));
     }
 
     /** 등록되지 않은 계정의 시도는 아이디를 가린다 */
@@ -111,9 +96,5 @@ public class LoginHistoryQueryService {
         return new LoginHistoryResponse(row.historyId(), row.createdAt(), row.userId(),
                 registered ? row.loginId() : Masking.loginId(row.loginId()), registered, row.userName(),
                 row.eventType(), row.failReason(), row.clientIp(), row.userAgent());
-    }
-
-    private static String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value.strip();
     }
 }

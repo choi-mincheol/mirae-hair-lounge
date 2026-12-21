@@ -39,6 +39,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+import static com.hairlounge.mirae.global.util.Texts.blankToNull;
+
 /**
  * 상품 등록·수정·삭제 (관리자). (T03-02 — F-PRD-02, 설계: docs/menus/M03-product.md 0장·3.2)
  *
@@ -528,10 +530,6 @@ public class ProductCommandService {
 
     private OffsetDateTime now() {
         return OffsetDateTime.now(clock);
-    }
-
-    private static String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value.trim();
     }
 
     private static BusinessException invalid(String field, String reason) {

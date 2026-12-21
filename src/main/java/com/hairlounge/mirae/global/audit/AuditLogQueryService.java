@@ -1,11 +1,9 @@
 package com.hairlounge.mirae.global.audit;
 
-import com.hairlounge.mirae.global.common.BusinessTime;
 import com.hairlounge.mirae.global.common.PageRequest;
 import com.hairlounge.mirae.global.common.PageResponse;
+import com.hairlounge.mirae.global.common.SearchPeriod;
 import com.hairlounge.mirae.global.error.BusinessException;
-import com.hairlounge.mirae.global.error.ErrorCode;
-import com.hairlounge.mirae.global.error.FieldErrorDetail;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.type.TypeReference;
@@ -13,8 +11,11 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.Period;
 import java.util.List;
 import java.util.Map;
+
+import static com.hairlounge.mirae.global.util.Texts.blankToNull;
 
 /**
  * 감사 로그 조회 (관리자 전용 — 컨트롤러 {@code @PreAuthorize} + URL 규칙). T08-02 — F-SYS-02, 설계: docs/menus/M09-system.md 1.2
@@ -31,8 +32,8 @@ public class AuditLogQueryService {
 
     /** 기간을 비웠을 때 보여 줄 날 수 (오늘 포함) */
     static final int DEFAULT_DAYS = 7;
-    /** 한 번에 조회할 수 있는 최대 개월 수 */
-    static final int MAX_MONTHS = 3;
+    /** 한 번에 조회할 수 있는 최대 기간 (3개월 — 공통 {@link SearchPeriod}) */
+    static final Period MAX_PERIOD = Period.ofMonths(3);
 
     private static final TypeReference<Map<String, Object>> DETAIL_TYPE = new TypeReference<>() {
     };
@@ -60,9 +61,9 @@ public class AuditLogQueryService {
      */
     public PageResponse<AuditLogResponse> search(LocalDate from, LocalDate to, String loginId, AuditAction action,
                                                  AuditTargetType targetType, Long targetId, PageRequest page) {
-        LocalDate[] period = period(from, to);
-        AuditLogSearchCondition condition = new AuditLogSearchCondition(BusinessTime.startOf(period[0]),
-                BusinessTime.startOf(period[1].plusDays(1)), blankToNull(loginId), action, targetType, targetId);
+        SearchPeriod period = SearchPeriod.resolve(from, to, MAX_PERIOD, SearchPeriod.recentDays(DEFAULT_DAYS, clock));
+        AuditLogSearchCondition condition = new AuditLogSearchCondition(period.startInclusive(), period.endExclusive(),
+                blankToNull(loginId), action, targetType, targetId);
 
         long total = mapper.count(condition);
         List<AuditLogResponse> content = total == 0 ? List.of()
@@ -70,34 +71,9 @@ public class AuditLogQueryService {
         return PageResponse.of(content, page, total);
     }
 
-    /** 기간 확정 — [시작일, 종료일] */
-    private LocalDate[] period(LocalDate from, LocalDate to) {
-        if (from == null && to == null) {
-            LocalDate today = BusinessTime.today(clock);
-            return new LocalDate[]{today.minusDays(DEFAULT_DAYS - 1), today};
-        }
-        if (from == null || to == null) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, null,
-                    List.of(new FieldErrorDetail(from == null ? "from" : "to", "시작일과 종료일을 함께 입력해 주세요.")));
-        }
-        if (from.isAfter(to)) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, null,
-                    List.of(new FieldErrorDetail("from", "시작일은 종료일보다 늦을 수 없습니다.")));
-        }
-        if (to.isAfter(from.plusMonths(MAX_MONTHS))) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, null,
-                    List.of(new FieldErrorDetail("to", "조회 기간은 최대 3개월입니다.")));
-        }
-        return new LocalDate[]{from, to};
-    }
-
     private AuditLogResponse toResponse(AuditLogRow row) {
         Map<String, Object> detail = row.detail() == null ? null : objectMapper.readValue(row.detail(), DETAIL_TYPE);
         return new AuditLogResponse(row.auditId(), row.createdAt(), row.userId(), row.loginId(), row.userName(),
                 row.action(), row.targetType(), row.targetId(), detail, row.clientIp());
-    }
-
-    private static String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value.strip();
     }
 }

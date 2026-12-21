@@ -30,6 +30,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import static com.hairlounge.mirae.global.util.Texts.blankToNull;
+
 /**
  * 재고 변경 (설계: docs/menus/M06-inventory.md 1장, docs/tables/inventory.md).
  *
@@ -258,9 +260,5 @@ public class InventoryCommandService {
         if (!errors.isEmpty()) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, null, errors);
         }
-    }
-
-    private static String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value.trim();
     }
 }

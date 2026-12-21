@@ -29,6 +29,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Optional;
 
+import static com.hairlounge.mirae.global.util.Texts.blankToNull;
+
 /**
  * 거래처 목록·상세 조회. (T04-01 — F-CUS-02·03, 설계: docs/menus/M04-customer.md)
  *
@@ -65,8 +67,7 @@ public class CustomerQueryService {
     public PageResponse<CustomerSummaryResponse> search(String keyword, String region, CustomerStatus status,
                                                         PageRequest page, String sort) {
         Sort<CustomerSortColumn> order = Sort.parse(sort, CustomerSortColumn.class, DEFAULT_SORT);
-        String regionValue = region == null || region.isBlank() ? null : region.trim();
-        CustomerSearchCondition condition = new CustomerSearchCondition(LikePattern.escape(keyword), regionValue, status);
+        CustomerSearchCondition condition = new CustomerSearchCondition(LikePattern.escape(keyword), blankToNull(region), status);
 
         long total = customerMapper.count(condition);
         List<CustomerSummaryResponse> content = total == 0 ? List.of()

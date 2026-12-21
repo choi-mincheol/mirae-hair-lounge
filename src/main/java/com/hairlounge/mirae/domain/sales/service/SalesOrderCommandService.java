@@ -48,6 +48,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import static com.hairlounge.mirae.global.util.Texts.blankToNull;
+
 /**
  * 판매 등록(임시 저장, DRAFT)·수정·삭제·확정·취소. (T06-01 — F-SAL-01 등록, T06-02 — F-SAL-03 수정·삭제, T06-03 — F-SAL-04·05 확정·취소,
  * 설계: docs/menus/M05-sales.md 3·4장, 2026-12-08 사용자 승인 추천안)
@@ -501,10 +503,6 @@ public class SalesOrderCommandService {
 
     private static String skuField(int index) {
         return "items[" + index + "].skuId";
-    }
-
-    private static String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value.trim();
     }
 
     /** 같은 옵션을 합치는 동안의 임시 값 */

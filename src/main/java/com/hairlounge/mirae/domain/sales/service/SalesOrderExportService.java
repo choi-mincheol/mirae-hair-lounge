@@ -12,6 +12,7 @@ import com.hairlounge.mirae.global.audit.AuditTargetType;
 import com.hairlounge.mirae.global.common.BusinessTime;
 import com.hairlounge.mirae.global.common.CsvFile;
 import com.hairlounge.mirae.global.common.LikePattern;
+import com.hairlounge.mirae.global.common.SearchPeriod;
 import com.hairlounge.mirae.global.common.Sort;
 import com.hairlounge.mirae.global.error.BusinessException;
 import com.hairlounge.mirae.global.error.ErrorCode;
@@ -70,7 +71,7 @@ public class SalesOrderExportService {
             throw new BusinessException(ErrorCode.INVALID_INPUT, null,
                     List.of(new FieldErrorDetail(request.from() == null ? "from" : "to", "내려받을 판매일 기간을 입력해 주세요.")));
         }
-        SalesOrderQueryService.checkPeriod(request.from(), request.to());
+        SearchPeriod.check(request.from(), request.to(), SalesOrderQueryService.MAX_PERIOD);
         Sort<SalesOrderSortColumn> sort = Sort.parse(request.sort(), SalesOrderSortColumn.class, SalesOrderQueryService.DEFAULT_SORT);
         SalesOrderSearchCondition condition = new SalesOrderSearchCondition(LikePattern.escape(request.keyword()),
                 request.customerId(), request.status(), request.from(), request.to());

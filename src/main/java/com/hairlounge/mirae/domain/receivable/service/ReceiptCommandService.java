@@ -26,6 +26,8 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 
+import static com.hairlounge.mirae.global.util.Texts.blankToNull;
+
 /**
  * 수금 등록·삭제. (T09-01 — F-RCV-02·04, 설계: docs/menus/M08-receivable.md 2·4장)
  *
@@ -125,9 +127,5 @@ public class ReceiptCommandService {
         return AuditChanges.create().target("customerCode", customerCode).target("salonName", salonName)
                 .value("receiptDate", receiptDate).value("amount", amount).value("method", method)
                 .value("hasMemo", hasMemo ? true : null);
-    }
-
-    private static String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value.trim();
     }
 }

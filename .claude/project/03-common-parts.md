@@ -1,6 +1,6 @@
 # 03. 공통 부품 — 새로 만들지 말고 이것을 쓴다
 
-> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-16, T10-02 완료 시점)
+> 주 독자: 이 저장소에서 코드를 작성하는 AI (사람 검토자도 같은 문서로 파악) · 기준: 지금 코드 (2026-12-17, T10-04 완료 시점)
 > **언제 읽나**: 구현 전 (매 기능 개발) — 같은 기능을 다시 만들지 않기 위해
 > **언제 고치나**: 새 공통 부품·패턴을 만들거나 사용법이 바뀔 때 — 코드와 같은 커밋에서. 목차: [README.md](README.md) · 갱신 규칙: [../harness/maintenance.md](../harness/maintenance.md)
 
@@ -21,6 +21,7 @@
 - Mapper XML: 정렬 컬럼은 `<choose><when test="sort.column().name() == 'LOGIN_ID'">login_id</when>…` — **`${}` 절대 금지**. 같은 값 정렬 고정용 `, pk ASC` 추가, NULL 위치 명시
 - 응답: `PageResponse.of(content, pageRequest, total)` — 0건이면 목록 조회 생략
 - 검색어 LIKE: 서비스에서 `LikePattern.escape(keyword)`(`global/common`, `\ % _` 이스케이프·공백뿐이면 null) + XML `ILIKE '%' || #{kw} || '%' ESCAPE '\'` (본보기: `ProductQueryService.search`)
+- **선택 입력 칸 정리**(메모·브랜드·지역 검색 등 — 비면 null, 앞뒤 공백 제거): `Texts.blankToNull(value)`(`global/util`, `import static`) — 앞뒤 공백은 `strip()`(전각 공백 포함, 2026-12-17 사용자 결정). 서비스에 `blankToNull` 사본·`isBlank() ? null` 을 다시 만들지 않는다 (가드 `ServerCommonPartsGuardTest`, T10-04)
 - 본보기: `UserAdminApiController.list` → `UserQueryService.search` → `UserMapper.xml#searchWhere·search·count`
 - **부모 + 자식 목록**(상품 + 옵션): 부모 한 페이지를 읽고 자식은 `IN (<foreach> #{id})` 한 번으로 읽어 서비스에서 묶는다 (N+1 금지). 본보기: `ProductQueryService.withSkus`, `ProductSkuMapper.xml#findByProductIds`
 - **목록 + 조건 전체 합계**(판매 목록의 확정·임시 저장 합계): 공통 `PageResponse` 를 바꾸지 말고, 같은 5개 필드에 합계 필드를 더한 메뉴 전용 응답 record 를 만든다 — 합계는 같은 검색 조건 `<sql>` 을 재사용한 `sum(…) FILTER (WHERE …)` 한 문장 (본보기: `SalesOrderPageResponse.of`, `SalesOrderMapper.xml#totals`)
@@ -29,8 +30,13 @@
 ## 3. 로그인 사용자 · 시간 · 권한
 - 컨트롤러에서 로그인 사용자: `@AuthenticationPrincipal LoginUser actor` → `actor.userId()`, `role()`, `sessionId()`
 - 현재 시각은 **`Clock` 빈 주입** (`OffsetDateTime.now(clock)`) — 테스트에서 고정 시계 사용. `now()` 직접 호출 금지
-- **DATE 칼럼 기간 조회**(판매일 등 업무 날짜): 시간대 변환 없이 `>= from`·`<= to` 로 그대로 비교 — 규칙(시작일 ≤ 종료일·최대 1년)만 같다 (본보기: `SalesOrderQueryService.search`). 아래 시각(TIMESTAMPTZ) 기간과 구별
-- **날짜 기간 조회**(이력·매출 등): 요청은 `yyyy-MM-dd` 날짜(`@DateTimeFormat(iso = DATE) LocalDate`), 서비스가 한국 시간(Asia/Seoul) 기준 [시작일 00:00, 종료일 다음 날 00:00) 시각 범위로 바꿔 `>=`·`<` 로 조회 — DB 는 UTC. 시작일 ≤ 종료일·최대 기간은 서비스에서 400 (본보기: `InventoryHistoryQueryService.search`). 한국 날짜·시간대는 공통 `BusinessTime`(`global/common`) — `BusinessTime.today(clock)`(오늘 한국 날짜, 판매일 범위 검사), `BusinessTime.startOf(date)`(그날 00:00) (T06-01 에 공통으로 옮김)
+- **조회 기간 검사는 `SearchPeriod`**(`global/common`, T10-04 — 오류 문구·필드는 여기에만, 가드 `ServerCommonPartsGuardTest`):
+  - 기간을 비워 둘 수 있는 목록(판매·수금·재고 이력): `SearchPeriod.check(from, to, MAX_PERIOD)` — 비면 통과, 시작일 > 종료일 400(`from`), 최대 기간 초과 400(`to` "조회 기간은 최대 1년입니다."). 최대 기간은 서비스 상수 `static final Period MAX_PERIOD = Period.ofYears(1)` (본보기: `SalesOrderQueryService.search` — 매출 통계·판매 CSV 는 `SalesOrderQueryService.MAX_PERIOD` 를 같이 씀)
+  - 기간이 꼭 있어야 하는 조회(감사 로그·접속기록·매출 통계): `SearchPeriod.resolve(from, to, MAX_PERIOD, 기본 기간)` — 둘 다 비면 기본 기간(`SearchPeriod.recentDays(n, clock)` 오늘 포함 최근 n일 / `SearchPeriod.thisMonth(clock)` 이번 달 1일~오늘), 하나만 있으면 400(빈 쪽 "시작일과 종료일을 함께 입력해 주세요."), 그 외는 `check` 와 같음 (본보기: `AuditLogQueryService.search`, `SalesStatisticsQueryService.statistics`)
+  - 시각 범위가 필요하면 `period.startInclusive()`(시작일 00:00 한국)·`period.endExclusive()`(종료일 다음 날 00:00, 미포함)
+  - 판매일·수금일 **입력** 범위(1년 전~30일 후 등)는 조회 기간이 아니라 업무 규칙이라 각 서비스에 둔다
+- **DATE 칼럼 기간 조회**(판매일 등 업무 날짜): 시간대 변환 없이 `>= from`·`<= to` 로 그대로 비교 — 기간 검사는 위 `SearchPeriod.check` (본보기: `SalesOrderQueryService.search`). 아래 시각(TIMESTAMPTZ) 기간과 구별
+- **날짜 기간 조회**(이력·매출 등): 요청은 `yyyy-MM-dd` 날짜(`@DateTimeFormat(iso = DATE) LocalDate`), 서비스가 한국 시간(Asia/Seoul) 기준 [시작일 00:00, 종료일 다음 날 00:00) 시각 범위로 바꿔 `>=`·`<` 로 조회 — DB 는 UTC. 시작일 ≤ 종료일·최대 기간은 위 `SearchPeriod` 로 400 (본보기: `InventoryHistoryQueryService.search`). 한국 날짜·시간대는 공통 `BusinessTime`(`global/common`) — `BusinessTime.today(clock)`(오늘 한국 날짜, 판매일 범위 검사), `BusinessTime.startOf(date)`(그날 00:00) (T06-01 에 공통으로 옮김)
 - 권한: URL 규칙은 `SecurityConfig.authorizeHttpRequests` (관리자 `/admin/**`, `/api/v1/users/**`, 상품 메뉴 변경 요청 `PRODUCT_MENU_APIS`, 거래처 비활성·삭제 `CUSTOMER_MENU_APIS`, 시스템 관리(감사 로그·접속기록) 전부 `SYSTEM_MENU_APIS`, 수금 삭제 `RECEIPT_MENU_APIS`). 기능별 세부 권한은 컨트롤러 `@PreAuthorize("hasRole('ADMIN')")` (이중 방어)
   - 조회는 모두, 변경만 ADMIN 인 메뉴는 **URL 규칙(HttpMethod 별)도 꼭** 둔다 — `@PreAuthorize` 만 있으면 권한 없는 사용자가 403 대신 입력 검증 400 을 받는다 (S-042, 보안 설정 변경이라 승인 필요)
   - **같은 URL 에서 본문 값에 따라 권한이 갈리면**(입고는 모두·조정은 ADMIN): URL 규칙으로 나눌 수 없다. 본문에 `@Valid` 를 붙이지 말고 ① 권한(본문 값 확인) → ② Bean Validation 검증기(jakarta Validator 주입)로 직접 검증(400 `INVALID_INPUT` + `errors[]`) → ③ 서비스 순으로, 서비스도 권한을 한 번 더 검사 (본보기: `InventoryTransactionApiController.create`, `InventoryCommandService.record` — 2026-12-03 사용자 결정, SecurityConfig 변경 없음)
@@ -88,7 +94,7 @@
 - **일자별 문서번호**(판매번호 `SO-yyyyMMdd-0001`): `doc_sequence` 에 `INSERT … ON CONFLICT DO UPDATE SET last_value = last_value + 1 RETURNING last_value` 한 문장 — 동시 요청에도 안 겹침, `flushCache="true" useCache="false"` 필수(S-043). 새 문서 종류는 `DocSequenceType` + CHECK 확장 (본보기: `DocSequenceMapper#next`, `SalesOrderCommandService.create`)
 - **다른 도메인 정보 읽기**(판매 → 거래처·옵션, 거래처 삭제 → 판매 이력): 그 도메인 서비스에 용도별 조회 메서드를 두고(개인정보 없이 필요한 값만 record 로) 호출한다 (본보기: `CustomerQueryService.findForSale`, `ProductQueryService.findSaleInfo` — 여러 ID 는 한 번에 읽어 Map, `SalesOrderQueryService.existsByCustomer`). 서로 호출할 때는 조회 서비스끼리만 의존하게 해 순환을 피한다
 - **여러 도메인을 모으는 요약**(대시보드): 자기 테이블·Mapper 없이 각 도메인 **서비스**를 부른다. 건수는 기존 목록 검색을 한 행짜리 페이지(`new PageRequest(0, 1)`)로 불러 `totalElements` 를 쓴다 — 목록 화면의 필터와 같은 기준이라 카드를 눌러 가도 숫자가 같다. 집계 SQL 은 데이터가 있는 도메인에 둔다 (본보기: `DashboardQueryService.summary`, `SalesStatisticsQueryService`)
-- **집계 SQL**: 기간 안 여러 합계는 한 번 읽고 `sum(…) FILTER (WHERE …)` + `COALESCE(…, 0)` (없어도 0, null 아님). 빈 날을 0 으로 채우는 일별은 `generate_series` 에 `LEFT JOIN`. 묶음 기준(`groupBy`)은 enum 별로 SQL 을 따로 두어 입력이 SQL 에 들어가지 않게, 상위 N 은 `LIMIT #{limit}` + 같은 값이면 코드 순 (본보기: `SalesStatisticsMapper.xml`, `SalesStatisticsGroup.parse`). 기간 검사(시작 ≤ 종료, 최대 1년)는 `SalesOrderQueryService.checkPeriod` 를 같이 쓴다
+- **집계 SQL**: 기간 안 여러 합계는 한 번 읽고 `sum(…) FILTER (WHERE …)` + `COALESCE(…, 0)` (없어도 0, null 아님). 빈 날을 0 으로 채우는 일별은 `generate_series` 에 `LEFT JOIN`. 묶음 기준(`groupBy`)은 enum 별로 SQL 을 따로 두어 입력이 SQL 에 들어가지 않게, 상위 N 은 `LIMIT #{limit}` + 같은 값이면 코드 순 (본보기: `SalesStatisticsMapper.xml`, `SalesStatisticsGroup.parse`). 기간은 `SearchPeriod.resolve(…, SalesOrderQueryService.MAX_PERIOD, SearchPeriod.thisMonth(clock))` (기본 이번 달, 최대 1년)
 - **금액은 서버가 계산**: 요청 record 에 금액·합계 필드를 두지 않는다(보내도 Jackson 이 무시). 서버가 계산해 저장하고 DB CHECK(금액=수량×단가, 공급가액+세액=합계)가 한 번 더 막는다. 공급가액은 `×10/11` 반올림 (본보기: `SalesOrderCommandService.supplyAmount`)
 - **다른 도메인의 부속 행**(옵션 → 재고 행): 그 도메인의 서비스 메서드를 호출해 같은 트랜잭션에서 만든다 — 다른 도메인 Mapper 를 직접 쓰지 않는다 (본보기: `ProductCommandService.create` → `InventoryCommandService.openStock`)
 - **재고 수량은 `inventory` 한 곳**, 증감은 반드시 이력(`inventory_transaction`) 1건과 같은 트랜잭션 — 이력은 앱이 고치거나 지울 수 없다(정정은 반대 방향 조정). 증감 방향은 `InventoryTxnType.increases()`

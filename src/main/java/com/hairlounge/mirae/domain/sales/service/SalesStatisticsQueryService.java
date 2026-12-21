@@ -8,6 +8,7 @@ import com.hairlounge.mirae.domain.sales.dto.SalesStatisticsResponse;
 import com.hairlounge.mirae.domain.sales.mapper.SalesStatisticsMapper;
 import com.hairlounge.mirae.domain.sales.mapper.SalesSummaryRow;
 import com.hairlounge.mirae.global.common.BusinessTime;
+import com.hairlounge.mirae.global.common.SearchPeriod;
 import com.hairlounge.mirae.global.error.BusinessException;
 import com.hairlounge.mirae.global.error.ErrorCode;
 import com.hairlounge.mirae.global.error.FieldErrorDetail;
@@ -73,18 +74,9 @@ public class SalesStatisticsQueryService {
     public List<SalesStatisticsResponse> statistics(LocalDate from, LocalDate to, String groupBy, Integer limit) {
         SalesStatisticsGroup group = SalesStatisticsGroup.parse(groupBy);
         int top = checkLimit(limit);
-        if ((from == null) != (to == null)) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, null,
-                    List.of(new FieldErrorDetail(from == null ? "from" : "to", "시작일과 종료일을 함께 입력해 주세요.")));
-        }
-        LocalDate start = from;
-        LocalDate end = to;
-        if (start == null) {
-            LocalDate today = BusinessTime.today(clock);
-            start = today.withDayOfMonth(1);
-            end = today;
-        }
-        SalesOrderQueryService.checkPeriod(start, end);
+        SearchPeriod period = SearchPeriod.resolve(from, to, SalesOrderQueryService.MAX_PERIOD, SearchPeriod.thisMonth(clock));
+        LocalDate start = period.from();
+        LocalDate end = period.to();
 
         return switch (group) {
             case DAY -> mapper.daily(start, end);

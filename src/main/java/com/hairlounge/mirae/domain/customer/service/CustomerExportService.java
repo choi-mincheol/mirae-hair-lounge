@@ -28,6 +28,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import static com.hairlounge.mirae.global.util.Texts.blankToNull;
+
 /**
  * 거래처 목록 CSV 다운로드 — T09-04b (설계: docs/menus/M04-customer.md F-CUS-06, 공통 규칙 M09 1.4, ISMS P-3).
  *
@@ -67,7 +69,7 @@ public class CustomerExportService {
     public CsvFile export(long actorId, CustomerExportRequest request) {
         request.reason().check();
         Sort<CustomerSortColumn> sort = Sort.parse(request.sort(), CustomerSortColumn.class, CustomerQueryService.DEFAULT_SORT);
-        String region = request.region() == null || request.region().isBlank() ? null : request.region().trim();
+        String region = blankToNull(request.region());
         CustomerSearchCondition condition = new CustomerSearchCondition(LikePattern.escape(request.keyword()), region, request.status());
 
         List<CustomerRow> rows = customerMapper.search(condition, sort, MAX_ROWS + 1, 0);

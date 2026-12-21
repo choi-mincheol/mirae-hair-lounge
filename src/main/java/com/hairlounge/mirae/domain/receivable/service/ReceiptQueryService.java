@@ -9,15 +9,16 @@ import com.hairlounge.mirae.domain.receivable.mapper.ReceiptSearchCondition;
 import com.hairlounge.mirae.global.common.LikePattern;
 import com.hairlounge.mirae.global.common.PageRequest;
 import com.hairlounge.mirae.global.common.PageResponse;
+import com.hairlounge.mirae.global.common.SearchPeriod;
 import com.hairlounge.mirae.global.common.Sort;
 import com.hairlounge.mirae.global.common.SortDirection;
 import com.hairlounge.mirae.global.error.BusinessException;
 import com.hairlounge.mirae.global.error.ErrorCode;
-import com.hairlounge.mirae.global.error.FieldErrorDetail;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.Period;
 import java.util.List;
 
 /**
@@ -33,6 +34,9 @@ public class ReceiptQueryService {
 
     /** 기본 정렬: 수금일 최신순 (같은 날은 최근 등록 먼저) */
     static final Sort<ReceiptSortColumn> DEFAULT_SORT = new Sort<>(ReceiptSortColumn.RECEIPT_DATE, SortDirection.DESC);
+
+    /** 조회 기간 최대 1년 (예: 2026-01-01 ~ 2027-01-01 까지 — 공통 {@link SearchPeriod}) */
+    static final Period MAX_PERIOD = Period.ofYears(1);
 
     private final ReceiptMapper receiptMapper;
 
@@ -53,7 +57,7 @@ public class ReceiptQueryService {
      */
     public ReceiptPageResponse search(String keyword, Long customerId, ReceiptMethod method, LocalDate from, LocalDate to,
                                       PageRequest page, String sort) {
-        checkPeriod(from, to);
+        SearchPeriod.check(from, to, MAX_PERIOD);
         Sort<ReceiptSortColumn> order = Sort.parse(sort, ReceiptSortColumn.class, DEFAULT_SORT);
         ReceiptSearchCondition condition = new ReceiptSearchCondition(LikePattern.escape(keyword), customerId, method, from, to);
 
@@ -78,20 +82,5 @@ public class ReceiptQueryService {
      */
     public boolean existsByCustomer(long customerId) {
         return receiptMapper.existsByCustomer(customerId);
-    }
-
-    /** 시작일 ≤ 종료일, 기간 최대 1년 (판매 목록·재고 이력과 같은 규칙) */
-    static void checkPeriod(LocalDate from, LocalDate to) {
-        if (from == null || to == null) {
-            return;
-        }
-        if (from.isAfter(to)) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, null,
-                    List.of(new FieldErrorDetail("from", "시작일은 종료일보다 늦을 수 없습니다.")));
-        }
-        if (to.isAfter(from.plusYears(1))) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT, null,
-                    List.of(new FieldErrorDetail("to", "조회 기간은 최대 1년입니다.")));
-        }
     }
 }
